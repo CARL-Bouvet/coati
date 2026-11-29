@@ -12,6 +12,7 @@ import { createKeyInput } from "./key-input.js";
 import { chatgptSignInNodes, createOauthSignIn } from "./oauth-sign-in.js";
 import { groupModels, moduleLabelsFrom, readHost, renderModelList } from "./model-list.js";
 import { OLLAMA, OLLAMA_LIBRARY_URL, ONLINE_PROVIDERS, keyStoredFor } from "./setup-data.js";
+import { openWelcome } from "./welcome-tab.js";
 
 // ChatGPT first, then the key services in lib/setup-data.js order.
 const SERVICES = [...ONLINE_PROVIDERS].sort((a, b) => Number(b.group === "plan") - Number(a.group === "plan"));
@@ -96,11 +97,13 @@ function modelOption(entry) {
  * @param {() => void} [opts.onModelSlot]  given: the page places its own model chooser in
  *   modelSlot() (settings page); absent: the block shows a plain list there
  * @param {{ local?: Node[], online?: Node[] }} [opts.extras]  the page's own blocks, under each side
- * @returns {{ element: HTMLElement, onStatus(connected: boolean): void, onBrokerMessage(reply: object): void,
+ * @returns {{ element: HTMLElement, onStatus(connected: boolean, outdated?: boolean): void, onBrokerMessage(reply: object): void,
  *   showSide(side: "local"|"online"): void, modelSlot(): HTMLElement|null }}
  */
 export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
   let connected = false;
+  // The program answers but is older than this extension: ChatGPT's sign-in can only fail.
+  let outdated = false;
   let settings = null;
   let modelsReply = null;
   // The user (or a deep link) chose the side; until then the first replies may move it.
@@ -237,7 +240,7 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
     const state = el("span", "access-service-state");
     // setup_online_purpose_openrouter, _chatgpt, _claude, _openai, _mistral, _google, _deepseek
     const title = el("span", "access-service-title");
-    title.append(el("span", "access-service-name", entry.name), costTag(entry.cost));
+    title.append(el("span", "access-service-name", entry.rowLabel ? t(entry.rowLabel) : entry.name), costTag(entry.cost));
     head.append(title, state, el("span", "access-service-desc", t(`setup_online_purpose_${entry.id}`)));
     head.addEventListener("click", () => {
       sideHeld = true;
@@ -326,7 +329,7 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
       view.getKey.hidden = saved;
       return action.append(view.getKey, keyPart);
     }
-    keyPart.append(link(entry.keysUrl, t("options_service_keys_link", [entry.name])));
+    keyPart.append(link(entry.keysUrl, t("access_get_key")));
     const signIn = signInFor(entry, { onFailed: () => view?.keyFold && (view.keyFold.open = true) });
     // Folded while the key works; a refused key or a failed sign-in opens it.
     view.keyFold = el("details", "access-fold");
@@ -379,10 +382,23 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
     else checkState.delete(entry.id);
   }
 
+  /** A program too old to sign in to ChatGPT: the way to update it, the welcome tab's first step. */
+  function programUpdateLine() {
+    const line = el("p", "c-note", t("program_outdated"));
+    const update = el("a", "c-text-link", t("program_update"));
+    update.href = "#";
+    update.addEventListener("click", (event) => {
+      event.preventDefault();
+      openWelcome("program");
+    });
+    line.append(" ", update);
+    return line;
+  }
+
   /** ChatGPT: sign in, allow the plan, the one-time line, the usage link. */
   function renderPlan() {
     const account = settings?.provider === "chatgpt" ? settings.account : null;
-    const signature = [account?.signedIn, account?.planUsage, account?.welcomed, account?.revokeUnconfirmed].map(Boolean).join("|");
+    const signature = [account?.signedIn, account?.planUsage, account?.welcomed, account?.revokeUnconfirmed, outdated].map(Boolean).join("|");
     if (signature === planSignature) return;
     // Signed in again (or out) while open: the last check no longer holds.
     const changed = planSignature !== null;
@@ -392,7 +408,14 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
       if (account?.signedIn) checkPlan();
     }
     signIns = [];
-    const nodes = chatgptSignInNodes(account, (opts) => signInFor(view.entry, opts), t);
+    const onOutdated = () => {
+      outdated = true;
+      refresh();
+    };
+    const nodes =
+      outdated && !(account?.signedIn && account.planUsage)
+        ? [programUpdateLine()]
+        : chatgptSignInNodes(account, (opts) => signInFor(view.entry, { ...opts, onOutdated }), t);
     if (nodes.length === 0) {
       if (!account.welcomed) {
         const line = el("p", "c-note", t("setup_chatgpt_welcome"));
@@ -521,13 +544,16 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
 
   return {
     element,
-    onStatus(next) {
+    onStatus(next, old = false) {
       const was = connected;
+      const wasOutdated = outdated;
       connected = next;
+      outdated = next && old;
       for (const node of toggles) node.disabled = !connected;
       for (const signIn of signIns) signIn.button.disabled = !connected;
       keyInput?.setConnected(connected);
       if (connected && !was) request({ type: "models.list" });
+      if (outdated !== wasOutdated && view?.entry.group === "plan") refresh();
     },
     onBrokerMessage(reply) {
       if (!reply) return;

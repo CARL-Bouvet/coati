@@ -214,12 +214,12 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // See the screen, Search in the docs) silently never appeared on a
     // normal reopen. Carried here too now, same `features` setState()
     // already broadcasts on every state change.
-    sendResponse({ state: wsState, workerInstanceId: WORKER_INSTANCE_ID, features: lastHelloFeatures });
+    sendResponse({ state: wsState, workerInstanceId: WORKER_INSTANCE_ID, features: lastHelloFeatures, version: lastHelloVersion });
     return undefined;
   }
 
   if (message.type === "coati:get-status") {
-    sendResponse({ state: wsState, workerInstanceId: WORKER_INSTANCE_ID, features: lastHelloFeatures });
+    sendResponse({ state: wsState, workerInstanceId: WORKER_INSTANCE_ID, features: lastHelloFeatures, version: lastHelloVersion });
     return undefined;
   }
 
@@ -287,13 +287,18 @@ function broadcast(message) {
 // relayed on the SAME "coati:status" broadcast the panel already listens to
 // for connection state — no new message type. Cleared on every disconnect:
 // a feature negotiated on a PREVIOUS connection must never survive past a
-// reconnect to a possibly different (older) broker.
+// reconnect to a possibly different (older) broker. Same for `version`, the
+// program's own version (absent on every program older than the field).
 let lastHelloFeatures = [];
+let lastHelloVersion = null;
 
 function setState(next) {
   wsState = next;
-  if (wsState !== "connected") lastHelloFeatures = [];
-  broadcast({ type: "coati:status", state: wsState, features: lastHelloFeatures });
+  if (wsState !== "connected") {
+    lastHelloFeatures = [];
+    lastHelloVersion = null;
+  }
+  broadcast({ type: "coati:status", state: wsState, features: lastHelloFeatures, version: lastHelloVersion });
 }
 
 /** Resolves the key (K) used for the v2 handshake, per docs/PROTOCOL.md
@@ -577,6 +582,7 @@ function handleBrokerMessage(message) {
     // broker never sends it, so this stays [] (filtered to strings only —
     // never trust the wire shape blindly).
     lastHelloFeatures = Array.isArray(message.features) ? message.features.filter((f) => typeof f === "string") : [];
+    lastHelloVersion = typeof message.version === "string" ? message.version : null;
     setState("connected");
     flushPendingRequest();
     return;

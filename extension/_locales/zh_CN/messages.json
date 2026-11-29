@@ -1375,13 +1375,13 @@
     "message": "一个密钥即可使用多家公司的众多模型，部分免费。免费模型可能会保留您的文本。"
   },
   "setup_online_purpose_chatgpt": {
-    "message": "使用您的 ChatGPT 账户：无需密钥，也无需另外充值。"
+    "message": "使用您的 ChatGPT Plus 或 Pro 账户登录，无需密钥。"
   },
   "setup_online_purpose_claude": {
     "message": "Anthropic 自家的模型 Claude。"
   },
   "setup_online_purpose_openai": {
-    "message": "OpenAI 自家的模型 GPT。"
+    "message": "开发者密钥，按用量付费，与 ChatGPT 订阅无关。"
   },
   "setup_online_purpose_mistral": {
     "message": "法国公司 Mistral AI 的模型。"
@@ -1409,6 +1409,24 @@
   },
   "setup_oauth_failed": {
     "message": "无法启动登录。请改为在下方粘贴密钥。"
+  },
+  "setup_oauth_failed_reported": {
+    "message": "登录未能完成。请重试，或在下方粘贴密钥。"
+  },
+  "setup_oauth_chatgpt_failed": {
+    "message": "未能完成 ChatGPT 登录。"
+  },
+  "setup_oauth_chatgpt_denied": {
+    "message": "在 ChatGPT 页面中访问被拒绝。"
+  },
+  "setup_oauth_chatgpt_expired": {
+    "message": "请求已过期。"
+  },
+  "setup_oauth_chatgpt_refused": {
+    "message": "OpenAI 拒绝了登录。在 Coati 中使用 ChatGPT 需要 Plus 或 Pro 订阅。"
+  },
+  "setup_oauth_chatgpt_unreachable": {
+    "message": "OpenAI 没有响应：请检查您的网络连接。"
   },
   "setup_chatgpt_allow_plan": {
     "message": "已登录，但 Coati 尚未获准使用您的 ChatGPT 订阅。"
@@ -1482,11 +1500,20 @@
   "access_cost_paid": {
     "message": "付费：需购买额度"
   },
+  "access_cost_plan": {
+    "message": "付费：订阅"
+  },
+  "access_row_chatgpt": {
+    "message": "ChatGPT 账户"
+  },
+  "access_row_openai": {
+    "message": "OpenAI API 密钥"
+  },
   "access_cost_detail_openrouter": {
     "message": "标为免费的模型可免费使用（无额度时每天 50 次提问）；其他模型需要额度。"
   },
   "access_cost_detail_chatgpt": {
-    "message": "可使用免费 ChatGPT 账户，但模型有限；Plus 或 Pro 可使用完整模型。"
+    "message": "免费的 ChatGPT 账户不够用。"
   },
   "access_cost_detail_mistral": {
     "message": "Mistral 的免费方案只包括其聊天应用。使用 API 需要开通计费。"
@@ -2087,6 +2114,18 @@
   },
   "setup_program_line_missing": {
     "message": "本地程序：未找到"
+  },
+  "setup_program_line_outdated": {
+    "message": "本地程序：需要更新"
+  },
+  "program_outdated": {
+    "message": "本地程序版本过旧，不适用于此版本的 Coati：请更新它。"
+  },
+  "program_update": {
+    "message": "更新"
+  },
+  "panel_banner_program_outdated": {
+    "message": "请更新本地程序"
   },
   "setup_program_install_link": {
     "message": "安装程序"

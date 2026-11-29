@@ -125,6 +125,8 @@ export {
 
 export {
   type OAuthStartedMessage,
+  type OAuthFailedMessage,
+  type OAuthFailReason,
   type ChunkMessage,
   type DoneMessage,
   type ErrorMessage,

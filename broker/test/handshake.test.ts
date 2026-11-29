@@ -3,6 +3,7 @@
 
 import { describe, expect, test, afterEach } from "bun:test";
 import { checkOrigin, isOriginAllowed, parseMozExtensionOrigin, startServer, MAX_UNAUTH_CONNECTIONS } from "../src/server.ts";
+import pkg from "../package.json";
 import { makeTmpDir } from "./helpers/tmp-dir.ts";
 import { connectAndAuthV2 } from "./helpers/handshake-v2.ts";
 
@@ -98,6 +99,7 @@ describe("v: 2 handshake — integration", () => {
     const server = boot();
     const result = await connectAndAuthV2(`ws://127.0.0.1:${server.port}/ws`, `chrome-extension://${ALLOWED_ID}`, KEY);
     expect(result.ok).toBe(true);
+    expect(result.helloOk?.version).toBe(pkg.version);
     result.ws.close();
   });
 

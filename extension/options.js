@@ -135,14 +135,14 @@ async function init() {
 
   api.runtime.onMessage.addListener((message) => {
     if (message?.type === "coati:status") {
-      applyStatus(message.state);
+      applyStatus(message.state, message.version);
       if (message.state === "connected") requestSettings();
     }
     if (message?.type === "coati:broker-message") handleBrokerMessage(message.message);
   });
 
   const initial = await api.runtime.sendMessage({ type: "coati:get-status" }).catch(() => null);
-  applyStatus(initial?.state ?? "unknown");
+  applyStatus(initial?.state ?? "unknown", initial?.version);
   if (initial?.state === "connected") requestSettings();
 
   await renderSiteToggles();

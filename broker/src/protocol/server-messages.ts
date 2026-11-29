@@ -157,6 +157,8 @@ export interface HelloOkMessage {
    * needs no handshake change of its own.
    */
   features: string[];
+  /** The local program's own version (broker/package.json). Absent from older programs: the client treats that as older. */
+  version: string;
 }
 
 /** Reported per known provider in a SettingsMessage's `available` array —
@@ -441,8 +443,19 @@ export interface OAuthStartedMessage {
   url: string;
 }
 
+// Pushed to every authenticated connection when a browser sign-in callback fails. Open list:
+// a client shows a generic text for a reason it does not know.
+export type OAuthFailReason = "denied" | "expired" | "refused" | "unreachable" | "invalid";
+export interface OAuthFailedMessage {
+  type: "oauth.failed";
+  id: "oauth";
+  service: "chatgpt" | "openrouter";
+  reason: OAuthFailReason;
+}
+
 export type ServerMessage =
   | OAuthStartedMessage
+  | OAuthFailedMessage
   | ChunkMessage
   | DoneMessage
   | ErrorMessage

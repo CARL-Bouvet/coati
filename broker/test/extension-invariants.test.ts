@@ -129,3 +129,14 @@ describe("ChatGPT sign-in (extension side)", () => {
     expect(data).toMatch(/id: "chatgpt",[^}]*oauth: "chatgpt"/s);
   });
 });
+
+describe("version sync", () => {
+  test("both manifests, the root package and the broker package carry the same version", () => {
+    const root = join(EXTENSION_ROOT, "..");
+    const versions = [join(EXTENSION_ROOT, "manifest.json"), join(EXTENSION_ROOT, "manifest.firefox.json"), join(root, "package.json"), join(root, "broker", "package.json")].map(
+      (file) => JSON.parse(readFileSync(file, "utf8")).version as string,
+    );
+    expect(versions[0]).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(new Set(versions).size).toBe(1);
+  });
+});

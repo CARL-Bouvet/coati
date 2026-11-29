@@ -8,6 +8,7 @@ import { t } from "../lib/i18n-page.js";
 import { mountAccessBlock } from "../lib/access-block.js";
 import { mountOllamaSpeedup } from "../options-setup.js";
 import { mountProgramStep } from "./program-step.js";
+import { programOutdated } from "../lib/program-download.js";
 import { fitNoteKey, groupModels, moduleLabelsFrom, providerDisplayName, shortModelName } from "../lib/model-list.js";
 import { ONLINE_PROVIDERS } from "../lib/setup-data.js";
 import { els } from "./dom-refs.js";
@@ -61,15 +62,17 @@ export function accessModelSlot() {
 // "Install the local program" step (options/program-step.js).
 const programStep = mountProgramStep({ section: els.setupProgramSection, list: els.setupProgram });
 
-export function applyStatus(state) {
+/** `version`: the program's hello-ok.version, to tell an outdated program. */
+export function applyStatus(state, version) {
   status = state;
+  const outdated = state === "connected" && programOutdated(version);
   const label = CONNECTION_STATUS_LABELS[state] ?? state;
   els.status.className = `status status--${state}`;
   els.statusLabel.textContent = label;
   els.headerStatus.className = `status status--${state}`;
   els.headerStatusLabel.textContent = label;
-  access.onStatus(state === "connected");
-  programStep.onStatus(state);
+  access.onStatus(state === "connected", outdated);
+  programStep.onStatus(state, outdated);
   for (const keyInput of keyInputs.values()) keyInput.setConnected(state === "connected");
 
   // "no-host" (native messaging unreachable) is the state where the

@@ -245,6 +245,11 @@
   // a message through the exact same path a real broker reply would use.
   window.__coatiLabDispatch = dispatchToListeners;
 
+  // hello-ok.version: the manifest's by default (a program as recent as the
+  // extension); `fixture.programVersion` (null = absent) plays an older one.
+  var MANIFEST_VERSION = "0.1.0-lab";
+  var programVersion = "programVersion" in fixture ? fixture.programVersion : MANIFEST_VERSION;
+
   // --- runtime.sendMessage router -----------------------------------------
   function handleSendMessage(message) {
     if (!message || typeof message !== "object") return Promise.resolve(null);
@@ -255,7 +260,7 @@
       if (--fixture.connectsAfterReconnects === 0) {
         fixture.status = "connected";
         setTimeout(function () {
-          dispatchToListeners({ type: "coati:status", state: "connected", features: fixture.features || [] });
+          dispatchToListeners({ type: "coati:status", state: "connected", features: fixture.features || [], version: programVersion });
         }, 0);
       }
     }
@@ -268,6 +273,7 @@
         state: fixture.status || "connected",
         workerInstanceId: "lab",
         features: fixture.features || [],
+        version: programVersion,
       });
     }
 
@@ -358,6 +364,11 @@
               fixture.providerStatus,
             ),
           });
+        }, 0);
+      } else if (payload.type === "oauth.start" && fixture.oauthStart) {
+        // `oauthStart`: the program's answer to a sign-in button (oauth.started, or an error).
+        setTimeout(function () {
+          dispatchToListeners({ type: "coati:broker-message", message: Object.assign({ id: payload.id }, fixture.oauthStart) });
         }, 0);
       } else if (payload.type === "settings.test") {
         // `testDelayMs`: holds the reply, to show the "checking" state.
@@ -452,7 +463,7 @@
     runtime: {
       id: "coati-lab",
       getManifest: function () {
-        return { version: "0.1.0-lab" };
+        return { version: MANIFEST_VERSION };
       },
       getPlatformInfo: function () {
         return fixture.labPlatformInfo ? Promise.resolve(fixture.labPlatformInfo) : Promise.reject(new Error("no platform info"));

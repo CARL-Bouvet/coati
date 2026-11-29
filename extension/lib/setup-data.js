@@ -46,8 +46,10 @@ export const LM_STUDIO = {
 // limits), paid use beyond them. `prepaid`: credit bought first, no cap needed.
 // `group`, `freeTier` and `prepaid` drive the spending-cap rule; `cost` is what the
 // service row tells the client before he invests time: "free" | "limited" (free, with
-// limits) | "paid" (credits), the access_cost_<cost> keys; access_cost_detail_<id> says more.
-// `planUrl` / `planLink`: where a chat subscription's API credit is claimed.
+// limits) | "paid" (credits) | "plan" (a subscription), the access_cost_<cost> keys; access_cost_detail_<id> says more.
+// `planUrl` / `planLink`: where a chat subscription's API credit is claimed. `rowLabel`: the
+// access block's row title when the name alone mixes up two services (a ChatGPT account is not
+// an OpenAI API key); `name` stays the service's own name everywhere else.
 
 export const ONLINE_PROVIDERS = [
   {
@@ -62,13 +64,14 @@ export const ONLINE_PROVIDERS = [
     oauth: "openrouter",
   },
   {
-    // The user's ChatGPT account through "Sign in with ChatGPT" (free: limited models, Plus or
-    // Pro: all of them): no key, no address.
+    // The user's ChatGPT plan through "Sign in with ChatGPT" (Plus or Pro; a free account is
+    // refused at sign-in): no key, no address.
     id: "chatgpt",
-    cost: "limited",
+    cost: "plan",
     group: "plan",
     provider: "chatgpt",
     name: "ChatGPT",
+    rowLabel: "access_row_chatgpt",
     oauth: "chatgpt",
     billingUrl: "https://chatgpt.com/settings/usage",
     // Label of the billingUrl link: the plan's usage page, not a page to add credit.
@@ -91,6 +94,7 @@ export const ONLINE_PROVIDERS = [
     cost: "paid",
     group: "paid",
     name: "OpenAI",
+    rowLabel: "access_row_openai",
     provider: "openai-compat",
     baseUrl: "https://api.openai.com/v1",
     keysUrl: "https://platform.openai.com/api-keys",

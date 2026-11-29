@@ -32,6 +32,8 @@ export interface ConnectV2Result {
   ws: WebSocket;
   /** True iff a `hello-ok` was received. */
   ok: boolean;
+  /** The `hello-ok` message, when received. */
+  helloOk?: Record<string, unknown>;
   closeCode?: number;
   /** The broker's own proof from the `challenge` message, if received. */
   brokerProof?: string;
@@ -73,7 +75,7 @@ export function connectAndAuthV2(
         return;
       }
       if (msg.type === "hello-ok") {
-        resolve({ ws, ok: true, brokerProof, challengeNonce });
+        resolve({ ws, ok: true, helloOk: msg, brokerProof, challengeNonce });
       }
     });
     ws.addEventListener("close", (event) => {

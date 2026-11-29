@@ -777,6 +777,7 @@ describe("apiKeys — per-provider isolation", () => {
 describe("oauth.start + /oauth/callback", () => {
   const OR_KEY = "sk-or-v1-0123456789abcdef";
   let exchanges: Record<string, unknown>[] = [];
+  let exchangeStatus = 200;
   let fakeOpenRouter: ReturnType<typeof Bun.serve>;
   const savedBase = process.env.COATI_OPENROUTER_API_BASE;
 
@@ -788,7 +789,7 @@ describe("oauth.start + /oauth/callback", () => {
       hostname: "127.0.0.1",
       async fetch(req) {
         exchanges.push((await req.json()) as Record<string, unknown>);
-        return Response.json({ key: OR_KEY });
+        return exchangeStatus === 200 ? Response.json({ key: OR_KEY }) : new Response("no", { status: exchangeStatus });
       },
     });
     process.env.COATI_OPENROUTER_API_BASE = `http://127.0.0.1:${fakeOpenRouter.port}`;
@@ -810,6 +811,7 @@ describe("oauth.start + /oauth/callback", () => {
 
   afterEach(() => {
     fakeOpenRouter?.stop(true);
+    exchangeStatus = 200;
     setSystemTime();
     if (savedBase === undefined) delete process.env.COATI_OPENROUTER_API_BASE;
     else process.env.COATI_OPENROUTER_API_BASE = savedBase;
@@ -857,11 +859,28 @@ describe("oauth.start + /oauth/callback", () => {
   test("unknown or expired state gets the generic error page and no exchange", async () => {
     const { server } = bootOAuth();
     const ws = await connectAndAuth(server);
+    const pushed = nextMessage(ws);
     expect((await callback(server, "code=c&state=nope")).status).toBe(400);
+    expect(((await pushed) as unknown as { reason: string }).reason).toBe("expired");
     const url = await start(ws);
     setSystemTime(Date.now() + 11 * 60 * 1000);
     expect((await callback(server, `code=c&state=${url.searchParams.get("state")}`)).status).toBe(400);
     expect(exchanges).toHaveLength(0);
+    ws.close();
+  });
+
+  test("a refused exchange logs one line and pushes oauth.failed to the clients", async () => {
+    const { server } = bootOAuth();
+    const ws = await connectAndAuth(server);
+    const url = await start(ws);
+    exchangeStatus = 401;
+    const lines: string[] = [];
+    const spy = spyOn(console, "error").mockImplementation((...a: unknown[]) => void lines.push(a.join(" ")));
+    const pushed = nextMessage(ws);
+    expect((await callback(server, `code=THE-CODE&state=${url.searchParams.get("state")}`)).status).toBe(400);
+    spy.mockRestore();
+    expect(await pushed).toEqual({ type: "oauth.failed", id: "oauth", service: "openrouter", reason: "refused" } as never);
+    expect(lines).toContain("coati-broker: openrouter sign-in failed: exchange rejected (401)");
     ws.close();
   });
 
@@ -889,7 +908,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
 
   let fakeAuth: ReturnType<typeof Bun.serve>;
   let keyPair: CryptoKeyPair;
-  let calls: { tokens: URLSearchParams[]; revocations: URLSearchParams[]; jwks: number };
+  let calls: { tokens: URLSearchParams[]; accepts: Array<string | null>; revocations: URLSearchParams[]; jwks: number };
   let fake: {
     kid: string;
     nonce: string;
@@ -901,6 +920,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     refreshDelayMs: number;
     refreshReply?: { status: number; body: Record<string, unknown> };
     revokeStatus: number;
+    tokenReply?: (form: URLSearchParams) => { status: number; body: Record<string, unknown> };
     revocationEndpoint?: string;
     audOverride?: string;
     badSignature: boolean;
@@ -924,7 +944,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
   }
 
   async function bootChatGpt(configDir = makeTmpDir("coati-chatgpt-cfg-")) {
-    calls = { tokens: [], revocations: [], jwks: 0 };
+    calls = { tokens: [], accepts: [], revocations: [], jwks: 0 };
     fake = { kid: "k1", nonce: "", iss: "https://auth.openai.com", scope: ALL_SCOPES, expiresIn: 3600, refreshCount: 0, refreshDelayMs: 0, revokeStatus: 200, badSignature: false };
     keyPair = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
     fakeAuth = Bun.serve({
@@ -947,11 +967,16 @@ describe("oauth.start chatgpt + /auth/callback", () => {
         if (path === "/api/accounts/oauth/token") {
           const form = new URLSearchParams(await req.text());
           calls.tokens.push(form);
+          calls.accepts.push(req.headers.get("accept"));
           if (form.get("grant_type") === "refresh_token") {
             fake.refreshCount++;
             if (fake.refreshDelayMs) await Bun.sleep(fake.refreshDelayMs);
             if (fake.refreshReply) return Response.json(fake.refreshReply.body, { status: fake.refreshReply.status });
             return Response.json({ access_token: `AT-R${fake.refreshCount}`, refresh_token: `RT-R${fake.refreshCount}`, expires_in: 3600, scope: fake.scope });
+          }
+          if (fake.tokenReply) {
+            const reply = fake.tokenReply(form);
+            return Response.json(reply.body, { status: reply.status });
           }
           return Response.json({
             access_token: "AT-0",
@@ -1031,6 +1056,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     expect(html).not.toMatch(/eyJ|CODE-SECRET|AT-0|RT-0/);
 
     const form = calls.tokens[0]!;
+    expect(calls.accepts[0]).toBe("application/json");
     expect(form.get("grant_type")).toBe("authorization_code");
     expect(form.get("client_id")).toBe(CLIENT);
     expect(form.get("redirect_uri")).toBe(q.get("redirect_uri")!);
@@ -1089,7 +1115,9 @@ describe("oauth.start chatgpt + /auth/callback", () => {
   test("expired state and unknown state: failure page, no exchange", async () => {
     const { server } = await bootChatGpt();
     const ws = await connectAndAuth(server);
+    const pushed = nextMessage(ws);
     expect((await callback(server, "code=c&state=nope")).status).toBe(400);
+    expect(((await pushed) as unknown as { reason: string }).reason).toBe("expired");
     const url = await start(ws);
     setSystemTime(Date.now() + 11 * 60 * 1000);
     expect((await callback(server, ok(url))).status).toBe(400);
@@ -1160,10 +1188,88 @@ describe("oauth.start chatgpt + /auth/callback", () => {
   test("new registration without a usable client_id is a failure; dynamic_agent_client is never saved", async () => {
     const { server, configDir } = await bootChatGpt();
     const ws = await connectAndAuth(server);
-    expect((await callback(server, ok(await start(ws), ""))).status).toBe(400);
-    expect((await callback(server, ok(await start(ws), "&client_id=dynamic_agent_client"))).status).toBe(400);
+    for (const extra of ["", "&client_id=dynamic_agent_client"]) {
+      const url = await start(ws);
+      const pushed = nextMessage(ws);
+      expect((await callback(server, ok(url, extra))).status).toBe(400);
+      expect((await pushed).type).toBe("oauth.failed");
+    }
     expect(calls.tokens).toHaveLength(0);
     expect(readFileSync(join(configDir, "chatgpt-auth.json"), "utf8")).not.toContain("clientId");
+    ws.close();
+  });
+
+  test("every failed callback logs one distinct line, pushes oauth.failed, and no line carries a secret", async () => {
+    const { server } = await bootChatGpt();
+    const ws = await connectAndAuth(server);
+    const secrets = ["CODE-SECRET"];
+    const failed = async (query: string, line: string, reason: string, service = "chatgpt") => {
+      const before = logged.length;
+      const pushed = nextMessage(ws);
+      expect((await callback(server, query)).status).toBe(400);
+      expect(await pushed).toEqual({ type: "oauth.failed", id: "oauth", service, reason } as never);
+      expect(logged.slice(before).filter((l) => l.includes("sign-in failed"))).toEqual([`coati-broker: ${service} sign-in failed: ${line}`]);
+    };
+    const begin = async (extra: Record<string, unknown> = {}): Promise<string> => {
+      const url = await start(ws, extra);
+      secrets.push(...["state", "nonce"].flatMap((k) => url.searchParams.get(k) ?? []));
+      return url.searchParams.get("state")!;
+    };
+
+    await failed("code=CODE-SECRET&state=x", "no pending attempt", "expired");
+    await begin();
+    await failed("code=CODE-SECRET&state=wrong", "state mismatch", "expired");
+    let st = await begin();
+    setSystemTime(Date.now() + 11 * 60 * 1000);
+    await failed(`code=CODE-SECRET&state=${st}&client_id=${CLIENT}`, "attempt expired", "expired");
+    setSystemTime();
+    st = await begin({ service: "openrouter" });
+    await failed(`code=CODE-SECRET&state=${st}&client_id=${CLIENT}`, "pending attempt is for the other service", "invalid");
+    st = await begin();
+    await failed(`error=access_denied&error_description=user%20said%20no&state=${st}`, "callback error=access_denied (user said no)", "denied");
+    st = await begin();
+    await failed(`error=server_error&state=${st}`, "callback error=server_error", "invalid");
+    st = await begin();
+    await failed(`state=${st}&client_id=${CLIENT}`, "callback without code", "invalid");
+    st = await begin();
+    await failed(`code=CODE-SECRET&state=${st}`, "callback without client_id", "invalid");
+    st = await begin();
+    await failed(`code=CODE-SECRET&state=${st}&client_id=dynamic_agent_client`, "callback returned dynamic_agent_client", "invalid");
+    expect(calls.tokens).toHaveLength(0);
+
+    // The exchange is refused: OpenAI's own words come back with the code and verifier masked, and the issued id is kept.
+    fake.tokenReply = (form) => ({ status: 400, body: { error: "invalid_grant", error_reason: "code_spent", error_description: `code ${form.get("code")} verifier ${form.get("code_verifier")} spent` } });
+    st = await begin();
+    await failed(`code=CODE-SECRET&state=${st}&client_id=${CLIENT}`, "code exchange rejected (400 invalid_grant: code_spent: code [redacted] verifier [redacted] spent)", "refused");
+    secrets.push(calls.tokens[0]!.get("code_verifier")!);
+    expect(calls.tokens[0]!.get("code")).toBe("CODE-SECRET");
+    expect(await start(ws).then((u) => u.searchParams.get("client_id"))).toBe(CLIENT);
+
+    st = await begin();
+    await failed(`code=CODE-SECRET&state=${st}&client_id=oaiapp_other`, "client_id mismatch", "invalid");
+
+    st = await begin();
+    fakeAuth.stop(true);
+    const before = logged.length;
+    const pushed = nextMessage(ws);
+    expect((await callback(server, `code=CODE-SECRET&state=${st}&client_id=${CLIENT}`)).status).toBe(400);
+    expect(((await pushed) as unknown as { reason: string }).reason).toBe("unreachable");
+    expect(logged.slice(before).join("\n")).toMatch(/chatgpt sign-in failed: token endpoint unreachable \(\w+\)/);
+
+    for (const line of logged) {
+      for (const secret of secrets) expect(line).not.toContain(secret);
+      expect(line).not.toMatch(/https?:\/\/\S*[?&]|eyJ/);
+    }
+    ws.close();
+  });
+
+  test("a token endpoint answer without tokens or an error names the status", async () => {
+    const { server } = await bootChatGpt();
+    const ws = await connectAndAuth(server);
+    fake.tokenReply = () => ({ status: 200, body: {} });
+    const st = (await start(ws)).searchParams.get("state");
+    expect((await callback(server, `code=CODE-SECRET&state=${st}&client_id=${CLIENT}`)).status).toBe(400);
+    expect(logged).toContain("coati-broker: chatgpt sign-in failed: code exchange rejected (200 no tokens)");
     ws.close();
   });
 
@@ -1217,11 +1323,21 @@ describe("oauth.start chatgpt + /auth/callback", () => {
 
   test("a refresh answered refresh_token_expired marks the session expired until the next sign-in or sign-out", async () => {
     const { ws } = await firstSignInShort();
-    fake.refreshReply = { status: 400, body: { error: "refresh_token_expired" } };
+    fake.refreshReply = { status: 400, body: { error: "invalid_grant", error_reason: "refresh_token_expired" } };
     expect(await accessToken()).toBeUndefined();
     expect(sessionExpired()).toBe(true);
+    expect(logged).toContain("coati-broker: chatgpt refresh refused, signed out (400 invalid_grant refresh_token_expired)");
     expect(await chatgptProvider.testConnection!({})).toMatchObject({ ok: false, code: "auth-expired" });
     expect(await chatgptProvider.checkStatus({})).toEqual({ state: "ko", reason: "session-expired" });
+    ws.close();
+  });
+
+  test("a refresh answered token_expired is terminal and marks the session expired", async () => {
+    const { ws } = await firstSignInShort();
+    fake.refreshReply = { status: 400, body: { error: "token_expired" } };
+    expect(await accessToken()).toBeUndefined();
+    expect(account().signedIn).toBe(false);
+    expect(sessionExpired()).toBe(true);
     ws.close();
   });
 

@@ -1,6 +1,7 @@
-// Options page — one line about the local program: "connected" or "not found",
-// and while it is not found, a link to the welcome tab's program step, where it
-// is installed (options.html#setup-program shows that line).
+// Options page — one line about the local program: "connected", "to update" or
+// "not found", and unless it is connected and recent enough, a link to the welcome
+// tab's program step, where it is installed or updated (options.html#setup-program
+// shows that line).
 
 import { t } from "../lib/i18n-page.js";
 import { openWelcome } from "../lib/welcome-tab.js";
@@ -20,12 +21,13 @@ export function mountProgramStep({ section, list }) {
   list.append(status, install);
 
   return {
-    /** Every connection state of the page (options.js's applyStatus). */
-    onStatus(state) {
+    /** Every connection state of the page (options.js's applyStatus); `outdated`: connected, but older than this extension. */
+    onStatus(state, outdated = false) {
       const known = state === "connected" || state === "no-host";
       section.hidden = !known;
-      if (known) status.textContent = t(state === "connected" ? "setup_program_line_ok" : "setup_program_line_missing");
-      install.hidden = state === "connected";
+      if (known) status.textContent = t(state !== "connected" ? "setup_program_line_missing" : outdated ? "setup_program_line_outdated" : "setup_program_line_ok");
+      link.textContent = t(outdated ? "program_update" : "setup_program_install_link");
+      install.hidden = state === "connected" && !outdated;
     },
     /** options.html#setup-program. */
     open() {

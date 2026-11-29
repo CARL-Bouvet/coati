@@ -233,6 +233,8 @@
     // Program line of the Settings page (options.html#setup-program).
     "setup-program-missing": guide({ status: "no-host", labHash: "setup-program" }),
     "setup-program-connected": guide({ status: "connected", labHash: "setup-program" }),
+    // hello-ok without a version: a program older than the extension.
+    "setup-program-outdated": guide({ status: "connected", labHash: "setup-program", programVersion: null }),
 
     // First screen, nothing set up: both sides idle, half and half.
     "setup-first": guide({}),

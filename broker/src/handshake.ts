@@ -12,6 +12,7 @@ import { parseClientMessage } from "./protocol.ts";
 import type { ClientAnswer } from "./handlers/chat.ts";
 import { normalizeLang, type Lang } from "./messages.ts";
 import { send } from "./ws-send.ts";
+import pkg from "../package.json";
 import { sanitizeLogValue, BROKER_FEATURES } from "./logging.ts";
 
 /** Pure: Origin header must exactly match chrome-extension://<one of allowedExtensionIds>. */
@@ -195,5 +196,5 @@ export function handleHandshakeMessage(
   ws.data.authed = true;
   onAuthed();
   console.error(`coati-broker: grant via=${hs.keyLabel} origin=${sanitizeLogValue(origin)}`);
-  send(ws, { type: "hello-ok", v: 2, features: BROKER_FEATURES });
+  send(ws, { type: "hello-ok", v: 2, features: BROKER_FEATURES, version: pkg.version });
 }

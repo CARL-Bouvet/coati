@@ -30,6 +30,20 @@ export const HELP_KEYS = {
   mac: ["setup_program_mac_1", "setup_program_mac_2", "setup_program_mac_3", "setup_program_mac_4"],
 };
 
+/** The local program that answers is older than this extension: no `version` in its hello-ok
+ * (every program before the field), or lower numeric dot parts (a suffix such as "-rc.3" is ignored). */
+export function programOutdated(version) {
+  if (typeof version !== "string") return true;
+  const parts = (text) => text.split("-")[0].split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const have = parts(version);
+  const want = parts(api.runtime.getManifest().version);
+  for (let i = 0; i < Math.max(have.length, want.length); i++) {
+    const diff = (have[i] ?? 0) - (want[i] ?? 0);
+    if (diff) return diff < 0;
+  }
+  return false;
+}
+
 /** runtime.getPlatformInfo() -> { os: "windows"|"mac"|"linux"|null, arch: "arm"|"x64" }.
  * Chrome says "arm64", Firefox "arm" for any ARM; everything else is x64. */
 export function platformFromInfo(info) {

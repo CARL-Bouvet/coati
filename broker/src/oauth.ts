@@ -7,6 +7,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { isValidKeyFormat } from "./key-format.ts";
 import { isValidApiKeyFormat } from "./protocol/shared.ts";
 import { t, type Lang, type MessageCode } from "./messages.ts";
+import { sanitizeLogValue } from "./logging.ts";
+import type { OAuthFailReason } from "./protocol/server-messages.ts";
 import { authorizeUrl, ChatGptAuthError, chatGptRedirectUri, DYNAMIC_CLIENT_ID, exchangeCode, issuedClientId, pkceChallenge } from "./chatgpt-auth.ts";
 
 export const OPENROUTER_API_BASE_URL = "https://openrouter.ai/api/v1";
@@ -16,6 +18,7 @@ export const OAUTH_EXCHANGE_TIMEOUT_MS = 15_000;
 const MAX_EXCHANGE_BODY_CHARS = 4096;
 
 export type OAuthService = "openrouter" | "chatgpt";
+type OnFailed = (reason: OAuthFailReason) => void;
 
 const b64url = (buf: Buffer): string => buf.toString("base64url");
 
@@ -55,18 +58,29 @@ interface Pending {
   clientId?: string;
 }
 
+type Failure = { why: string; reason: OAuthFailReason; lang: Lang };
+
 export function createOAuthFlow() {
   let pending: Pending | null = null;
 
-  /** Consumes the pending attempt (single use) when `state` matches in constant time and the attempt is live. */
-  function take(params: URLSearchParams): Pending | null {
+  /** Consumes the pending attempt (single use) when `state` matches in constant time, the attempt is live and is for `service`. */
+  function take(params: URLSearchParams, service: OAuthService): Pending | Failure {
     const attempt = pending;
-    if (!attempt) return null;
+    if (!attempt) return { why: "no pending attempt", reason: "expired", lang: "en" };
     const stateBuf = Buffer.from(params.get("state") ?? "");
     const expectedBuf = Buffer.from(attempt.state);
-    if (stateBuf.length !== expectedBuf.length || !timingSafeEqual(stateBuf, expectedBuf)) return null;
+    if (stateBuf.length !== expectedBuf.length || !timingSafeEqual(stateBuf, expectedBuf)) return { why: "state mismatch", reason: "expired", lang: attempt.lang };
     pending = null;
-    return Date.now() > attempt.expiresAt ? null : attempt;
+    if (Date.now() > attempt.expiresAt) return { why: "attempt expired", reason: "expired", lang: attempt.lang };
+    if (attempt.service !== service) return { why: "pending attempt is for the other service", reason: "invalid", lang: attempt.lang };
+    return attempt;
+  }
+
+  /** The one log line of a failed callback (never a code, verifier, state, token or URL), the push to the clients and the failure page. */
+  function fail(service: OAuthService, f: Failure, onFailed: OnFailed, code?: MessageCode): Response {
+    console.error(`coati-broker: ${service} sign-in failed: ${f.why}`);
+    onFailed(f.reason);
+    return page(false, f.lang, code);
   }
 
   return {
@@ -92,59 +106,69 @@ export function createOAuthFlow() {
       return `https://openrouter.ai/auth?${query}`;
     },
 
-    /** OpenRouter return: exchanges the code and hands the key to `onKey`. Any failure is the generic page. */
-    async complete(params: URLSearchParams, onKey: (key: string) => void | Promise<void>): Promise<Response> {
-      const attempt = take(params);
-      if (!attempt || attempt.service !== "openrouter") return page(false, attempt?.lang ?? "en");
+    /** OpenRouter return: exchanges the code and hands the key to `onKey`. Any failure is the generic page, one log line and `onFailed`. */
+    async complete(params: URLSearchParams, onKey: (key: string) => void | Promise<void>, onFailed: OnFailed): Promise<Response> {
+      const attempt = take(params, "openrouter");
+      if ("why" in attempt) return fail("openrouter", attempt, onFailed);
       const code = params.get("code");
-      if (!code) return page(false, attempt.lang);
+      if (!code) return fail("openrouter", { why: "callback without code", reason: "invalid", lang: attempt.lang }, onFailed);
+      const failure = (why: string, reason: OAuthFailReason): Response => fail("openrouter", { why, reason, lang: attempt.lang }, onFailed);
+      let res: Response;
       try {
-        const res = await fetch(`${openRouterApiBase()}/auth/keys`, {
+        res = await fetch(`${openRouterApiBase()}/auth/keys`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ code, code_verifier: attempt.verifier, code_challenge_method: "S256" }),
           redirect: "error",
           signal: AbortSignal.timeout(OAUTH_EXCHANGE_TIMEOUT_MS),
         });
-        if (!res.ok) throw new Error(`exchange status ${res.status}`);
+      } catch (err) {
+        return failure(`exchange unreachable (${err instanceof Error ? err.name : "error"})`, "unreachable");
+      }
+      if (!res.ok) return failure(`exchange rejected (${res.status})`, "refused");
+      try {
         const body = JSON.parse((await res.text()).slice(0, MAX_EXCHANGE_BODY_CHARS)) as { key?: unknown };
         const key = typeof body.key === "string" ? body.key.trim() : "";
-        if (!isValidApiKeyFormat(key) || !isValidKeyFormat("openai-compat", OPENROUTER_API_BASE_URL, key)) throw new Error("exchange returned no usable key");
+        if (!isValidApiKeyFormat(key) || !isValidKeyFormat("openai-compat", OPENROUTER_API_BASE_URL, key)) return failure("exchange returned no usable key", "invalid");
         await onKey(key);
       } catch (err) {
-        console.error(`coati-broker: oauth exchange failed: ${err instanceof Error ? err.name : "error"}`);
-        return page(false, attempt.lang);
+        return failure(`exchange answer unusable (${err instanceof Error ? err.name : "error"})`, "invalid");
       }
       return page(true, attempt.lang);
     },
 
     /** ChatGPT return: checks the client id, exchanges the code (tokens are stored by chatgpt-auth) and calls `onSignedIn`. */
-    async completeChatGpt(params: URLSearchParams, port: number, onSignedIn: () => void): Promise<Response> {
-      const attempt = take(params);
-      if (!attempt || attempt.service !== "chatgpt" || !attempt.nonce) return page(false, attempt?.lang ?? "en");
-      if (params.get("error") === "access_denied") return page(false, attempt.lang, "oauth.chatgpt-denied");
+    async completeChatGpt(params: URLSearchParams, port: number, onSignedIn: () => void, onFailed: OnFailed): Promise<Response> {
+      const attempt = take(params, "chatgpt");
+      if ("why" in attempt) return fail("chatgpt", attempt, onFailed);
+      const failure = (why: string, reason: OAuthFailReason = "invalid", code?: MessageCode): Response => fail("chatgpt", { why, reason, lang: attempt.lang }, onFailed, code);
+      const error = params.get("error");
+      if (error) {
+        const description = params.get("error_description");
+        const why = `callback error=${sanitizeLogValue(error)}${description ? ` (${sanitizeLogValue(description)})` : ""}`;
+        return error === "access_denied" ? failure(why, "denied", "oauth.chatgpt-denied") : failure(why);
+      }
       const code = params.get("code");
       const returned = params.get("client_id") ?? "";
       // Re-sign-in: the issued id must come back unchanged. New registration: the callback must carry the issued id.
       const clientId = attempt.clientId ?? returned;
-      if (!code || !clientId || clientId === DYNAMIC_CLIENT_ID || (attempt.clientId && returned && returned !== attempt.clientId)) {
-        return page(false, attempt.lang);
-      }
+      if (!code) return failure("callback without code");
+      if (!clientId) return failure("callback without client_id");
+      if (clientId === DYNAMIC_CLIENT_ID || returned === DYNAMIC_CLIENT_ID) return failure("callback returned dynamic_agent_client");
+      if (attempt.clientId && returned && returned !== attempt.clientId) return failure("client_id mismatch");
       try {
         const { planUsage } = await exchangeCode({
           clientId,
           code,
           verifier: attempt.verifier,
-          nonce: attempt.nonce,
+          nonce: attempt.nonce!,
           redirectUri: chatGptRedirectUri(port),
           scope: params.get("scope") ?? undefined,
         });
         onSignedIn();
         return planUsage ? page(true, attempt.lang) : page(false, attempt.lang, "oauth.chatgpt-no-plan");
       } catch (err) {
-        const reason = err instanceof ChatGptAuthError ? `: ${err.message}` : "";
-        console.error(`coati-broker: chatgpt sign-in failed: ${err instanceof Error ? err.name : "error"}${reason}`);
-        return page(false, attempt.lang);
+        return err instanceof ChatGptAuthError ? failure(err.message, err.reason) : failure(`unexpected error (${err instanceof Error ? err.name : "error"})`);
       }
     },
   };

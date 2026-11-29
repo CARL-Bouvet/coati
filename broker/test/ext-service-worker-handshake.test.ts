@@ -588,11 +588,9 @@ describe("service-worker: invariants", () => {
     onMessageHandler!({ type: "coati:get-status" }, { id: "test-ext-id" }, (r: any) => {
       response = r;
     });
-    // "features" added hello-ok.features, relayed
-    // here too so a panel reopened after the connection already settled can
-    // learn it — never a secret, just the capability list (elements/vision/
-    // history), same thing coati:status already broadcasts.
-    expect(Object.keys(response ?? {}).sort()).toEqual(["features", "state", "workerInstanceId"].sort());
+    // hello-ok's "features" and "version" are relayed here too so a page opened after the
+    // connection settled can learn them — never a secret, the same thing coati:status broadcasts.
+    expect(Object.keys(response ?? {}).sort()).toEqual(["features", "state", "version", "workerInstanceId"].sort());
   });
 
   test("storage.local is never touched by this file (no such API in the mock at all)", async () => {

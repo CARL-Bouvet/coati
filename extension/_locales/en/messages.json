@@ -1375,13 +1375,13 @@
     "message": "Many models from several companies behind one key, some free. Free models may keep your texts."
   },
   "setup_online_purpose_chatgpt": {
-    "message": "Your ChatGPT account: no key, no credit to buy."
+    "message": "Sign in with your ChatGPT Plus or Pro account, no key."
   },
   "setup_online_purpose_claude": {
     "message": "Anthropic's own models, Claude."
   },
   "setup_online_purpose_openai": {
-    "message": "OpenAI's own models, GPT."
+    "message": "Developer key, paid by usage, separate from a ChatGPT subscription."
   },
   "setup_online_purpose_mistral": {
     "message": "The models of Mistral AI, a French company."
@@ -1409,6 +1409,24 @@
   },
   "setup_oauth_failed": {
     "message": "The sign-in could not start. Paste a key below instead."
+  },
+  "setup_oauth_failed_reported": {
+    "message": "The sign-in did not go through. Try again, or paste a key below."
+  },
+  "setup_oauth_chatgpt_failed": {
+    "message": "The sign-in to ChatGPT did not go through."
+  },
+  "setup_oauth_chatgpt_denied": {
+    "message": "Access was denied on the ChatGPT page."
+  },
+  "setup_oauth_chatgpt_expired": {
+    "message": "The request expired."
+  },
+  "setup_oauth_chatgpt_refused": {
+    "message": "OpenAI refused the sign-in. Coati with ChatGPT needs a Plus or Pro plan."
+  },
+  "setup_oauth_chatgpt_unreachable": {
+    "message": "OpenAI is not responding: check your Internet connection."
   },
   "setup_chatgpt_allow_plan": {
     "message": "Signed in, but Coati is not allowed to use your ChatGPT plan yet."
@@ -1482,11 +1500,20 @@
   "access_cost_paid": {
     "message": "Paid: credits"
   },
+  "access_cost_plan": {
+    "message": "Paid: plan"
+  },
+  "access_row_chatgpt": {
+    "message": "ChatGPT account"
+  },
+  "access_row_openai": {
+    "message": "OpenAI API key"
+  },
   "access_cost_detail_openrouter": {
     "message": "Free with the models marked free (50 questions a day without credit); the others need credits."
   },
   "access_cost_detail_chatgpt": {
-    "message": "Works with a free ChatGPT account, with limited models; full models with Plus or Pro."
+    "message": "A free ChatGPT account is not enough."
   },
   "access_cost_detail_mistral": {
     "message": "Mistral's free plan covers only its chat. The API needs billing turned on."
@@ -2087,6 +2114,18 @@
   },
   "setup_program_line_missing": {
     "message": "Local program: not found"
+  },
+  "setup_program_line_outdated": {
+    "message": "Local program: needs an update"
+  },
+  "program_outdated": {
+    "message": "The local program is too old for this version of Coati: update it."
+  },
+  "program_update": {
+    "message": "Update"
+  },
+  "panel_banner_program_outdated": {
+    "message": "Update the local program"
   },
   "setup_program_install_link": {
     "message": "Install the program"

@@ -1375,13 +1375,13 @@
     "message": "De nombreux modèles de plusieurs entreprises avec une seule clé, dont certains gratuits. Les modèles gratuits peuvent conserver vos textes."
   },
   "setup_online_purpose_chatgpt": {
-    "message": "Votre compte ChatGPT : pas de clé, pas de crédit à acheter."
+    "message": "Connexion avec votre compte ChatGPT Plus ou Pro, sans clé."
   },
   "setup_online_purpose_claude": {
     "message": "Les modèles d'Anthropic, Claude."
   },
   "setup_online_purpose_openai": {
-    "message": "Les modèles d'OpenAI, GPT."
+    "message": "Clé de développeur, payée à l'usage, indépendante de l'abonnement ChatGPT."
   },
   "setup_online_purpose_mistral": {
     "message": "Les modèles de Mistral AI, une entreprise française."
@@ -1409,6 +1409,24 @@
   },
   "setup_oauth_failed": {
     "message": "La connexion n'a pas pu démarrer. Collez plutôt une clé ci-dessous."
+  },
+  "setup_oauth_failed_reported": {
+    "message": "La connexion n'a pas abouti. Réessayez, ou collez une clé ci-dessous."
+  },
+  "setup_oauth_chatgpt_failed": {
+    "message": "La connexion à ChatGPT n'a pas abouti."
+  },
+  "setup_oauth_chatgpt_denied": {
+    "message": "L'accès a été refusé dans la page de ChatGPT."
+  },
+  "setup_oauth_chatgpt_expired": {
+    "message": "La demande a expiré."
+  },
+  "setup_oauth_chatgpt_refused": {
+    "message": "OpenAI a refusé la connexion. Coati avec ChatGPT demande un forfait Plus ou Pro."
+  },
+  "setup_oauth_chatgpt_unreachable": {
+    "message": "OpenAI ne répond pas : vérifiez votre connexion à Internet."
   },
   "setup_chatgpt_allow_plan": {
     "message": "Connecté, mais Coati n'est pas encore autorisé à utiliser votre forfait ChatGPT."
@@ -1482,11 +1500,20 @@
   "access_cost_paid": {
     "message": "Payant : crédits"
   },
+  "access_cost_plan": {
+    "message": "Payant : forfait"
+  },
+  "access_row_chatgpt": {
+    "message": "Compte ChatGPT"
+  },
+  "access_row_openai": {
+    "message": "Clé API OpenAI"
+  },
   "access_cost_detail_openrouter": {
     "message": "Gratuit avec les modèles marqués gratuits (50 questions par jour sans crédit) ; les autres demandent des crédits."
   },
   "access_cost_detail_chatgpt": {
-    "message": "Fonctionne avec un compte ChatGPT gratuit, modèles limités ; modèles complets avec Plus ou Pro."
+    "message": "Un compte ChatGPT gratuit ne suffit pas."
   },
   "access_cost_detail_mistral": {
     "message": "L'offre gratuite de Mistral couvre seulement son chat. Pour l'API, il faut activer la facturation."
@@ -2087,6 +2114,18 @@
   },
   "setup_program_line_missing": {
     "message": "Programme local : introuvable"
+  },
+  "setup_program_line_outdated": {
+    "message": "Programme local : à mettre à jour"
+  },
+  "program_outdated": {
+    "message": "Le programme local est trop ancien pour cette version de Coati : mettez-le à jour."
+  },
+  "program_update": {
+    "message": "Mettre à jour"
+  },
+  "panel_banner_program_outdated": {
+    "message": "Mettez à jour le programme local"
   },
   "setup_program_install_link": {
     "message": "Installer le programme"

@@ -6,6 +6,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteFileSync, hardenDir } from "./fs-atomic.ts";
+import { sanitizeLogValue } from "./logging.ts";
+import type { OAuthFailReason } from "./protocol/server-messages.ts";
 
 export const CHATGPT_ISSUER = "https://auth.openai.com";
 export const CHATGPT_CALLBACK_PATH = "/auth/callback";
@@ -17,11 +19,15 @@ const SCOPES = `openid profile email offline_access resource.invoke ${PLAN_SCOPE
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
 const TIMEOUT_MS = 15_000;
 const MAX_BODY_BYTES = 256 * 1024;
-const TERMINAL_REFRESH_ERRORS = new Set(["invalid_grant", "invalid_refresh_token", "refresh_token_expired", "refresh_token_reused"]);
+const TERMINAL_REFRESH_ERRORS = new Set(["invalid_grant", "invalid_refresh_token", "refresh_token_expired", "refresh_token_reused", "token_expired"]);
+const EXPIRED_REFRESH_ERRORS = new Set(["refresh_token_expired", "token_expired"]);
 
-/** Failure with a fixed, secret-free reason: safe to log. */
+/** Failure with a secret-free message (safe to log) and the reason the client is told. */
 export class ChatGptAuthError extends Error {
   override name = "ChatGptAuthError";
+  constructor(message: string, readonly reason: OAuthFailReason = "invalid") {
+    super(message);
+  }
 }
 
 /** Auth server base for token, JWKS and discovery calls; overridable so an end-to-end run can use a local stand-in. */
@@ -121,15 +127,24 @@ async function readBody(res: Response): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function request(url: string, form?: URLSearchParams): Promise<{ status: number; json: Record<string, unknown> }> {
-  const res = await fetch(url, {
-    method: form ? "POST" : "GET",
-    headers: form ? { "content-type": "application/x-www-form-urlencoded" } : undefined,
-    body: form,
-    redirect: "error",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const text = await readBody(res);
+/** One bounded request; a fetch or read that throws becomes `<what> unreachable (<error name>)`. */
+async function request(url: string, what: string, form?: URLSearchParams): Promise<{ status: number; json: Record<string, unknown> }> {
+  let text: string;
+  let status: number;
+  try {
+    const res = await fetch(url, {
+      method: form ? "POST" : "GET",
+      headers: form ? { "content-type": "application/x-www-form-urlencoded", accept: "application/json" } : undefined,
+      body: form,
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    status = res.status;
+    text = await readBody(res);
+  } catch (err) {
+    if (err instanceof ChatGptAuthError) throw err;
+    throw new ChatGptAuthError(`${what} unreachable (${err instanceof Error ? err.name : "error"})`, "unreachable");
+  }
   let json: Record<string, unknown> = {};
   try {
     const parsed: unknown = text ? JSON.parse(text) : {};
@@ -137,7 +152,7 @@ async function request(url: string, form?: URLSearchParams): Promise<{ status: n
   } catch {
     // Non-JSON body (an empty 200 on revocation, an HTML error page): status only.
   }
-  return { status: res.status, json };
+  return { status, json };
 }
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
@@ -185,7 +200,7 @@ export function authorizeUrl(a: { redirectUri: string; state: string; challenge:
 const b64urlJson = (part: string): Record<string, unknown> => JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<string, unknown>;
 
 async function loadJwks(): Promise<void> {
-  const { status, json } = await request(`${authBase()}/.well-known/jwks.json`);
+  const { status, json } = await request(`${authBase()}/.well-known/jwks.json`, "jwks");
   if (status !== 200 || !Array.isArray(json.keys)) throw new ChatGptAuthError("jwks unavailable");
   jwks.clear();
   for (const jwk of json.keys as Array<Record<string, unknown>>) {
@@ -235,11 +250,23 @@ async function verifyIdToken(token: string, clientId: string, nonce: string): Pr
 export async function exchangeCode(a: { clientId: string; code: string; verifier: string; nonce: string; redirectUri: string; scope?: string }): Promise<{ planUsage: boolean }> {
   const { status, json } = await request(
     `${authBase()}/api/accounts/oauth/token`,
+    "token endpoint",
     new URLSearchParams({ grant_type: "authorization_code", client_id: a.clientId, code: a.code, code_verifier: a.verifier, redirect_uri: a.redirectUri, resource: RESOURCE }),
   );
   const accessToken = str(json.access_token);
   const idToken = str(json.id_token);
-  if (status !== 200 || !accessToken || !idToken) throw new ChatGptAuthError(`code exchange rejected (${status})`);
+  if (status !== 200 || !accessToken || !idToken) {
+    const error = str(json.error);
+    if (error === "invalid_grant") {
+      // The code is spent, the client registration is not: the next attempt reuses this id.
+      state = { ...current(), clientId: a.clientId };
+      save();
+    }
+    // Only OpenAI's non-secret `error`, `error_reason` and `error_description`, with this attempt's secrets masked, cut to 200.
+    const text = [error ?? (status === 200 ? "no tokens" : undefined), str(json.error_reason), str(json.error_description)].filter(Boolean).join(": ");
+    const detail = sanitizeLogValue([a.code, a.verifier].reduce((t, secret) => t.split(secret).join("[redacted]"), text));
+    throw new ChatGptAuthError(`code exchange rejected (${status}${detail ? ` ${detail}` : ""})`, "refused");
+  }
   const identity = await verifyIdToken(idToken, a.clientId, a.nonce);
   const scopes = (str(json.scope) ?? a.scope ?? "").split(/\s+/).filter(Boolean);
   const expiresIn = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in : 3600;
@@ -255,9 +282,9 @@ async function doRefresh(s: Stored): Promise<void> {
   if (s.earliestRefreshAt && Date.now() < s.earliestRefreshAt) return;
   let res: Awaited<ReturnType<typeof request>>;
   try {
-    res = await request(`${authBase()}/api/accounts/oauth/token`, new URLSearchParams({ grant_type: "refresh_token", client_id: s.clientId, refresh_token: s.refreshToken, resource: RESOURCE }));
+    res = await request(`${authBase()}/api/accounts/oauth/token`, "token endpoint", new URLSearchParams({ grant_type: "refresh_token", client_id: s.clientId, refresh_token: s.refreshToken, resource: RESOURCE }));
   } catch (err) {
-    console.error(`coati-broker: chatgpt refresh failed: ${err instanceof Error ? err.name : "error"}`);
+    console.error(`coati-broker: chatgpt refresh failed: ${err instanceof ChatGptAuthError ? err.message : "error"}`);
     return;
   }
   const { status, json } = res;
@@ -269,11 +296,12 @@ async function doRefresh(s: Stored): Promise<void> {
     return;
   }
   const code = str(json.error) ?? "";
-  if ((status === 400 || status === 401) && (TERMINAL_REFRESH_ERRORS.has(code) || /^invalid_|^refresh_token_/.test(code))) {
-    console.error("coati-broker: chatgpt refresh refused, signed out");
-    setTokens(NO_TOKENS);
-    expired = code === "refresh_token_expired";
-  }
+  const why = str(json.error_reason) ?? "";
+  const terminal = (status === 400 || status === 401) && (TERMINAL_REFRESH_ERRORS.has(code) || /^invalid_|^refresh_token_/.test(code));
+  console.error(`coati-broker: chatgpt refresh ${terminal ? "refused, signed out" : "failed"} (${sanitizeLogValue([String(status), code, why].filter(Boolean).join(" "))})`);
+  if (!terminal) return;
+  setTokens(NO_TOKENS);
+  expired = EXPIRED_REFRESH_ERRORS.has(code) || EXPIRED_REFRESH_ERRORS.has(why);
 }
 
 function refresh(): Promise<void> {
@@ -328,13 +356,13 @@ export async function signOut(): Promise<{ revokeConfirmed: boolean }> {
   let confirmed = false;
   if (s.refreshToken && s.clientId) {
     try {
-      const endpoint = str((await request(`${authBase()}/.well-known/openid-configuration`)).json.revocation_endpoint);
+      const endpoint = str((await request(`${authBase()}/.well-known/openid-configuration`, "discovery")).json.revocation_endpoint);
       if (endpoint && revocationAllowed(endpoint)) {
-        const { status, json } = await request(endpoint, new URLSearchParams({ token: s.refreshToken, token_type_hint: "refresh_token", client_id: s.clientId }));
+        const { status, json } = await request(endpoint, "revocation endpoint", new URLSearchParams({ token: s.refreshToken, token_type_hint: "refresh_token", client_id: s.clientId }));
         confirmed = status === 200 && !json.error;
       }
     } catch (err) {
-      console.error(`coati-broker: chatgpt revocation failed: ${err instanceof Error ? err.name : "error"}`);
+      console.error(`coati-broker: chatgpt revocation failed: ${err instanceof ChatGptAuthError ? err.message : "error"}`);
     }
   }
   setTokens(NO_TOKENS);

@@ -302,8 +302,8 @@ body:has(#firstRun:not([hidden]) [data-check="program"][data-status="missing"]) 
   display: none;
 }
 
-/* Installing the program leads; retry and settings stay secondary. */
-.connection-banner-cta:not(#installProgram) {
+/* Installing or updating the program leads; retry and settings stay secondary. */
+.connection-banner-cta:not(#installProgram, #updateProgram) {
   border: 1px solid currentColor;
   background: transparent;
   color: var(--banner-fg);
@@ -312,6 +312,11 @@ body:has(#firstRun:not([hidden]) [data-check="program"][data-status="missing"]) 
 .connection-banner-text {
   flex: 1 1 18em;
   min-width: 0;
+}
+
+/* The update line is short: its one button stays beside it, down to 320 px. */
+.connection-banner:has(#updateProgram:not([hidden])) .connection-banner-text {
+  flex-basis: 8em;
 }
 
 .connection-banner-actions {

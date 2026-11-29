@@ -21,6 +21,7 @@ import {
 } from "../lib/model-list.js";
 import { isSlowFirstWord, slowTipFor, sharedModelNoticeText, OLLAMA_SPEEDUP_PATH } from "./model-advice.js";
 import { getProviderLinks } from "../lib/setup-data.js";
+import { programOutdated } from "../lib/program-download.js";
 import { setStreamingUi } from "./request-watch.js";
 import { addMessage } from "./message-render.js";
 import { persistConversation } from "./conversation-store.js";
@@ -35,6 +36,8 @@ import { updateDevModeUi } from "./dev-mode.js";
 // feature negotiated on a PREVIOUS connection must not survive past a
 // reconnect to a possibly older broker.
 let brokerFeatures = [];
+// The program answers but is older than this extension (hello-ok.version): the banner says so.
+let programIsOutdated = false;
 export function hasFeature(name) {
   return brokerFeatures.includes(name);
 }
@@ -60,8 +63,10 @@ let providerStatusActionable = false;
  * broadcast path before this — never connected (or an older broker) means
  * [], exactly as if freshly disconnected, never "trust the last known
  * list". */
-export function applyBrokerFeatures(state, features) {
+export function applyBrokerFeatures(state, features, version) {
   brokerFeatures = state === "connected" && Array.isArray(features) ? features.filter((f) => typeof f === "string") : [];
+  programIsOutdated = state === "connected" && programOutdated(version);
+  applyConnectionBanner(currentConnState);
   updateDevModeUi();
   for (const button of document.querySelectorAll(".model-limits-run")) button.hidden = !hasFeature("run-log");
 }
@@ -73,7 +78,7 @@ export function applyBrokerFeatures(state, features) {
 export async function retryConnection() {
   const status = await api.runtime.sendMessage({ type: "coati:panel-ready" }).catch(() => null);
   applyStatus(status?.state ?? "unknown");
-  applyBrokerFeatures(status?.state ?? "unknown", status?.features);
+  applyBrokerFeatures(status?.state ?? "unknown", status?.features, status?.version);
 }
 
 // Set once the program has answered in this panel. With the stored first-run
@@ -156,6 +161,7 @@ export function renderStatusLabel() {
 // - "disconnected": program presumably installed but not running — Retry.
 export function applyConnectionBanner(state) {
   els.installProgram.hidden = true;
+  els.updateProgram.hidden = true;
   els.connectCoati.hidden = true;
   els.connectionBannerRetry.hidden = true;
 
@@ -198,6 +204,13 @@ export function applyConnectionBanner(state) {
     els.connectionBannerText.textContent = t("panel_banner_disconnected");
     els.installProgram.hidden = false;
     els.connectionBannerRetry.hidden = false;
+    els.connectionBanner.hidden = false;
+    return;
+  }
+  if (state === "connected" && programIsOutdated) {
+    // It still answers: the chat keeps working, the banner only asks for the update.
+    els.connectionBannerText.textContent = t("panel_banner_program_outdated");
+    els.updateProgram.hidden = false;
     els.connectionBanner.hidden = false;
     return;
   }

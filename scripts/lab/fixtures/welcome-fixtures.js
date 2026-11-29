@@ -84,7 +84,9 @@
   // `settings` itself;
   // `click`: a service id, or "local" for the pill; `ollama`: Ollama lists models;
   // `test`: the free key check's answer per provider; `paste`: a key pasted into the open service's
-  // field, `afterKey`: what the service lists once it has one; `list`: the model <select> shown as a list.
+  // field, `afterKey`: what the service lists once it has one; `list`: the model <select> shown as a list;
+  // `signIn`: the program's answer to the open service's sign-in button, then clicked; `failed`: the
+  // oauth.failed reason the program pushes once the sign-in tab is open.
   function access(o) {
     o = o || {};
     var f = welcome({ status: "connected", step: "access" });
@@ -98,6 +100,14 @@
     if (o.click) steps.push({ type: "click", selector: selector, delayMs: 100 });
     if (o.paste) steps.push({ type: "fill", selector: ".access-service-body .key-input-field", value: o.paste, paste: true, delayMs: 200 });
     if (o.list) steps.push({ type: "list", selector: ".access-models select", delayMs: 500 });
+    if (o.signIn) {
+      f.oauthStart = o.signIn;
+      steps.push({ type: "click", selector: ".access-service-body .c-oauth > .c-button", delayMs: 300 });
+    }
+    if (o.failed) {
+      var failed = { type: "oauth.failed", id: "oauth", service: o.click, reason: o.failed };
+      steps.push({ type: "broker-message", message: { type: "coati:broker-message", message: failed }, delayMs: 500 });
+    }
     if (steps.length) f.autoAction = { steps: steps };
     if (o.afterKey) f.afterKey = o.afterKey;
     return f;
@@ -118,6 +128,12 @@
   }
 
   var LINUX = { os: "linux", arch: "x86-64" };
+  var STARTED = {
+    chatgpt: { type: "oauth.started", url: "https://auth.openai.com/api/accounts/authorize?lab" },
+    openrouter: { type: "oauth.started", url: "https://openrouter.ai/auth?lab" },
+  };
+  // An older program does not know ChatGPT's sign-in (broker/src/protocol.ts's answer).
+  var UNKNOWN_SERVICE = { type: "error", code: "bad-request", message: "oauth.start: invalid service" };
 
   window.__COATI_LAB_FIXTURES__ = {
     // Chrome, Brave, Edge : menu des extensions (pièce de puzzle), épingle.
@@ -141,6 +157,8 @@
     "linux-firefox": welcome({ platform: LINUX, gecko: true }),
     other: welcome({ platform: null }),
     connected: welcome({ status: "connected", step: "program" }),
+    // The program answers without a version (older than the extension): the step stays to do.
+    "program-outdated": Object.assign(welcome({ status: "connected", step: "program" }), { programVersion: null }),
     "connected-next": welcome({ status: "connected" }),
     first: welcome({ status: "connected", step: "first" }),
     theme: welcome({ status: "connected", step: "theme" }),
@@ -154,7 +172,12 @@
       test: FAIL("chatgpt", "auth-expired"),
     }),
     "access-chatgpt-limit": access({ ready: "chatgpt", test: FAIL("chatgpt", "quota-exceeded") }),
+    // ChatGPT's sign-in: an older program refuses the service; the sign-in tab reports a failure.
+    "access-chatgpt-outdated": access({ click: "chatgpt", signIn: UNKNOWN_SERVICE }),
+    "access-chatgpt-failed-refused": access({ click: "chatgpt", signIn: STARTED.chatgpt, failed: "refused" }),
+    "access-chatgpt-failed-expired": access({ click: "chatgpt", signIn: STARTED.chatgpt, failed: "expired" }),
     "access-openrouter": access({ click: "openrouter" }),
+    "access-openrouter-failed": access({ click: "openrouter", signIn: STARTED.openrouter, failed: "denied" }),
     "access-openrouter-ready": access({ ready: "openrouter", list: true }),
     "access-openrouter-no-credit": access({ ready: "openrouterNoCredit", list: true }),
     "access-key": access({ click: "claude" }),

@@ -201,3 +201,17 @@ describe("service-worker: hello.lang (U1, explicit uiLang preference)", () => {
     expect(hello.lang).toBe("fr-FR");
   });
 });
+
+describe("hello-ok.version: programOutdated (lib/program-download.js)", () => {
+  test("absent, or lower numeric dot parts, is outdated; a suffix is ignored", async () => {
+    const { programOutdated } = await import("../../extension/lib/program-download.js");
+    const saved = (globalThis as any).chrome;
+    (globalThis as any).chrome = { runtime: { getManifest: () => ({ version: "0.1.6" }) } };
+    try {
+      for (const version of [undefined, null, 16, "0.1.5", "0.0.9", "0.1"]) expect(programOutdated(version)).toBe(true);
+      for (const version of ["0.1.6", "0.1.6-rc.3", "0.1.7", "0.2.0", "1.0.0"]) expect(programOutdated(version)).toBe(false);
+    } finally {
+      (globalThis as any).chrome = saved;
+    }
+  });
+});

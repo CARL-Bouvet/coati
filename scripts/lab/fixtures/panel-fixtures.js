@@ -356,6 +356,24 @@
       prompts: [],
     },
 
+    // The program answers without a version (older than the extension): the
+    // banner asks for the update, the chat keeps working.
+    "program-outdated": {
+      status: "connected",
+      programVersion: null,
+      tab: ARTICLE_TAB,
+      extraction: { context: extractionContextFor(ARTICLE_TAB, "page") },
+      faviconUrl: FAVICON,
+      storageLocal: {
+        "coati:conversation": [
+          { id: "m1-u", role: "user", text: "Peux-tu résumer cet article ?\n\n*avec le contenu de la page*" },
+          { id: "m1", role: "assistant", text: CONVERSATION_ANSWER, streaming: false },
+        ],
+        "coati:attachPage": true,
+      },
+      prompts: [],
+    },
+
     // U1 — language selector (lib/language-selector.js), menu open: the
     // header button next to the gear, same "idle" ground state, the menu
     // popped open by a scripted click (no real extension runtime behind

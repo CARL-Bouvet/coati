@@ -154,6 +154,7 @@ async function init() {
   els.openOptions.addEventListener("click", () => api.runtime.openOptionsPage());
   els.connectCoati.addEventListener("click", openConnectCoati);
   els.installProgram.addEventListener("click", openProgramTutorial);
+  els.updateProgram.addEventListener("click", openProgramTutorial);
   els.connectionBannerRetry.addEventListener("click", retryConnection);
   els.neverConnectedAction.addEventListener("click", openAccessTutorial);
   wireHelpButton();
@@ -332,7 +333,7 @@ function onRuntimeMessage(message, sender) {
 
   if (message.type === "coati:status") {
     applyStatus(message.state);
-    applyBrokerFeatures(message.state, message.features);
+    applyBrokerFeatures(message.state, message.features, message.version);
     if (message.state === "connected") {
       requestPrompts();
       requestPrefs();

@@ -63,7 +63,8 @@ import {
   UNAUTH_CAP_LOG_WINDOW_MS,
 } from "./http-admission.ts";
 import { sanitizeLogValue } from "./logging.ts";
-import { createOAuthFlow, OAUTH_CALLBACK_PATH, OPENROUTER_API_BASE_URL } from "./oauth.ts";
+import { createOAuthFlow, OAUTH_CALLBACK_PATH, OPENROUTER_API_BASE_URL, type OAuthService } from "./oauth.ts";
+import type { OAuthFailReason } from "./protocol/server-messages.ts";
 import { CHATGPT_CALLBACK_PATH, initChatGptAuth } from "./chatgpt-auth.ts";
 import { send } from "./ws-send.ts";
 import { handleMessage } from "./handlers/dispatch.ts";
@@ -177,6 +178,13 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
       void buildSettingsPayload(currentConfig, ws.data.lang).then((payload) => {
         if (!ws.data.closed) send(ws, { type: "settings", id: "oauth", ...payload });
       });
+    }
+  }
+
+  /** Tells every authenticated connection that a browser sign-in callback failed. */
+  function broadcastOAuthFailed(service: OAuthService, reason: OAuthFailReason): void {
+    for (const ws of connections) {
+      if (ws.data.authed && !ws.data.closed) send(ws, { type: "oauth.failed", id: "oauth", service, reason });
     }
   }
 
@@ -353,14 +361,14 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
         return oauth.completeChatGpt(url.searchParams, server.port, () => {
           settingsCtx(DEFAULT_LANG).applySettings({ provider: "chatgpt" });
           broadcastSettings();
-        });
+        }, (reason) => broadcastOAuthFailed("chatgpt", reason));
       }
 
       if (isOAuthCallback) {
         return oauth.complete(url.searchParams, (key) => {
           settingsCtx(DEFAULT_LANG).applySettings({ provider: "openai-compat", baseUrl: OPENROUTER_API_BASE_URL, apiKey: key });
           broadcastSettings();
-        });
+        }, (reason) => broadcastOAuthFailed("openrouter", reason));
       }
 
       // /pair no longer exists, in any mode —

@@ -1,7 +1,8 @@
 // Welcome page (docs/DECISIONS.md T51) — opened once by the service worker's
 // runtime.onInstalled when reason === "install", never on an update. One
 // accordion, one step open at a time, moving on by itself: install the local
-// program (direct download for this system, detected live), pick a model
+// program (direct download for this system, detected live; the same download
+// updates a program older than the extension), pick a model
 // access, ask a first question (pin the icon), and an optional colour theme
 // that recolours this page at once and is kept in storage ("uiTheme").
 // "coati:welcomeStep" (a step id) is only set by the lab, to review each step.
@@ -13,7 +14,7 @@ import { initTheme, buildThemeMenu } from "../lib/theme-pref.js";
 import { createIcon } from "../lib/icons.js";
 import { commandLine } from "../lib/command-line.js";
 import { mountAccessBlock } from "../lib/access-block.js";
-import { HELP_KEYS, INSTALL_DOC_URL, SNAP_DOC_URL, detectPlatform, programDownloads } from "../lib/program-download.js";
+import { HELP_KEYS, INSTALL_DOC_URL, SNAP_DOC_URL, detectPlatform, programDownloads, programOutdated } from "../lib/program-download.js";
 
 const STEP_IDS = ["program", "access", "first", "theme"];
 // A shell command, not text: it stays out of the locales.
@@ -55,7 +56,12 @@ async function start() {
   document.getElementById("welcomeLicence").textContent = t("welcome_licence");
 
   // --- Connection state: same messages as the options page (options.js) -------
-  let status = (await api.runtime.sendMessage({ type: "coati:get-status" }).catch(() => null))?.state ?? "unknown";
+  const initial = await api.runtime.sendMessage({ type: "coati:get-status" }).catch(() => null);
+  let status = initial?.state ?? "unknown";
+  // hello-ok.version: a program that answers but is older than the extension is not done.
+  let version = initial?.version;
+  const outdated = () => status === "connected" && programOutdated(version);
+  const ready = () => status === "connected" && !outdated();
   const statusLine = el("p", "welcome-status");
   statusLine.setAttribute("role", "status");
   const statusText = el("span");
@@ -68,10 +74,11 @@ async function start() {
 
   // --- Step bodies (built once, kept across updates) --------------------------
   // Step 1: the installer for this system, its help, then the live status.
+  const programText = el("p", "welcome-step-text");
   function programBody() {
     const body = el("div", "welcome-body welcome-program");
     const get = el("div", "welcome-get");
-    body.append(el("p", "welcome-step-text", t("welcome_step_program_text")), get, statusLine);
+    body.append(programText, get, statusLine);
     detectPlatform().then(({ os, arch }) => {
       const downloads = programDownloads(os, arch).map(({ label, url }) => link("c-button c-button--primary c-button--large", t(label), url));
       if (os === "linux") {
@@ -140,7 +147,7 @@ async function start() {
     return i;
   }
   const hashStep = takeHashStep();
-  let open = hashStep >= 0 ? hashStep : startStep >= 0 ? startStep : status === "connected" ? 1 : 0;
+  let open = hashStep >= 0 ? hashStep : startStep >= 0 ? startStep : ready() ? 1 : 0;
 
   const list = el("ol", "welcome-list");
   document.getElementById("welcomeSteps").append(list);
@@ -173,7 +180,7 @@ async function start() {
 
   function stepState(i) {
     if (i === open) return "current";
-    return (i === 0 ? status === "connected" : passed.has(i)) ? "done" : "todo";
+    return (i === 0 ? ready() : passed.has(i)) ? "done" : "todo";
   }
 
   function update() {
@@ -186,6 +193,9 @@ async function start() {
       step.toggle.setAttribute("aria-expanded", String(expanded));
       step.panel.hidden = !expanded;
     });
+    // An outdated program: the line above the download says it, the polling goes on silently.
+    programText.textContent = t(outdated() ? "program_outdated" : "welcome_step_program_text");
+    statusLine.hidden = outdated();
     statusText.textContent = t(
       status === "connected" ? "setup_program_ok" : !late ? "setup_program_waiting" : help ? "welcome_program_late_help" : "welcome_program_late",
     );
@@ -208,13 +218,14 @@ async function start() {
     steps[i].head.scrollIntoView({ block: "start" });
   });
 
-  function setStatus(next) {
-    const was = status;
+  function setStatus(next, nextVersion) {
+    const was = ready();
     status = next ?? "unknown";
-    access.onStatus(status === "connected");
+    version = nextVersion;
+    access.onStatus(status === "connected", outdated());
     update();
-    // Like the options guide: once the program answers, move on to the model.
-    if (status === "connected" && was !== "connected" && open === 0) {
+    // Like the options guide: once a recent enough program answers, move on to the model.
+    if (ready() && !was && open === 0) {
       setTimeout(() => open === 0 && go(1), ADVANCE_MS);
     }
   }
@@ -241,22 +252,22 @@ async function start() {
 
   api.runtime.onMessage.addListener((message) => {
     if (message?.type === "coati:status") {
-      setStatus(message.state);
+      setStatus(message.state, message.version);
       if (message.state === "connected") askBroker();
     }
     const reply = message?.type === "coati:broker-message" ? message.message : null;
     if (reply?.type === "settings") onSettings(reply);
     if (reply) access.onBrokerMessage(reply);
   });
-  access.onStatus(status === "connected");
+  access.onStatus(status === "connected", outdated());
   if (status === "connected") askBroker();
   // coati:panel-ready makes the worker try to connect: asked at once, then
-  // every POLL_MS until the program answers.
+  // every POLL_MS until a recent enough program answers.
   function poll() {
-    if (status === "connected" || document.hidden) return;
+    if (ready() || document.hidden) return;
     api.runtime
       .sendMessage({ type: "coati:panel-ready" })
-      .then((reply) => reply?.state && reply.state !== status && setStatus(reply.state))
+      .then((reply) => reply?.state && (reply.state !== status || reply.version !== version) && setStatus(reply.state, reply.version))
       .catch(() => {});
   }
   poll();
