@@ -344,8 +344,13 @@ try {
   }
   pass(`extension loaded, pinned id confirmed (${extensionId})`);
 
+  // Only the extension's own consoles: the real sign-in pages of OpenAI and OpenRouter, opened
+  // during the run, log their own errors and addresses.
   const consoleLines = [];
-  ctx.on("console", (m) => consoleLines.push(m.text()));
+  ctx.on("console", (m) => {
+    const source = m.location()?.url ?? "";
+    if (source.startsWith("chrome-extension://")) consoleLines.push(`${source} ${m.text()}`);
+  });
   const chatgptFailure = async (err) => {
     throw new Error(`${err.message}\nfake ChatGPT problems: ${chatgpt.problems.join(" | ") || "none"}\n--- broker log ---\n${brokerLogTail()}`);
   };
@@ -588,9 +593,10 @@ try {
     // No ChatGPT token reaches the extension: not its storage, not its consoles.
     const stored = await options.evaluate(async () => JSON.stringify({ local: await chrome.storage.local.get(null), session: await chrome.storage.session.get(null) }));
     const secrets = [...chatgpt.access, ...chatgpt.refresh, chatgpt.idToken, CHATGPT_CODE];
-    for (const [where, text] of [["chrome.storage", stored], ["console", consoleLines.join("\n")]]) {
-      if (/eyJ/.test(text) || secrets.some((secret) => text.includes(secret))) throw new Error(`a ChatGPT token or code shows up in ${where}`);
-    }
+    const leaks = (text) => /eyJ/.test(text) || secrets.some((secret) => text.includes(secret));
+    if (leaks(stored)) throw new Error("a ChatGPT token or code shows up in chrome.storage");
+    const leaked = consoleLines.filter(leaks).map((line) => line.replace(/eyJ[\w.-]*/g, "eyJ…").slice(0, 200));
+    if (leaked.length) throw new Error(`a ChatGPT token or code shows up in the extension console:\n${leaked.join("\n")}`);
     pass(`no ChatGPT token in chrome.storage.local/session or in ${consoleLines.length} console messages`);
   }
   console.log("== scripts/ci/extension-e2e.mjs: ALL PASS ==");
