@@ -48,6 +48,17 @@
   window.__COATI_LAB_STATE__ = stateId;
   window.__COATI_LAB_FIXTURE__ = fixture;
 
+  // `labLongWaitsMs`: a timer of a minute or more fires after that many ms instead, so a state
+  // shown only after a long wait (the welcome page's two minutes) is reached at once.
+  if (fixture.labLongWaitsMs != null) {
+    var realSetTimeout = window.setTimeout;
+    window.setTimeout = function (fn, ms) {
+      var args = Array.prototype.slice.call(arguments);
+      if (ms >= 60000) args[1] = fixture.labLongWaitsMs;
+      return realSetTimeout.apply(window, args);
+    };
+  }
+
   // U2: `labHash` opens the page at an anchor (e.g. "setup" for the options
   // page's guide, options.html#setup) — set before the page script runs.
   if (fixture.labHash && !location.hash) {

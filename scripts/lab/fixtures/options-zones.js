@@ -6,11 +6,12 @@
 
   var ZONES = [
     { selector: ".page-head", zone: "Z1", rank: "tertiary" },
+    { selector: "#setup-program", zone: "Z9", rank: "tertiary" },
     { selector: "#modelSection", zone: "Z2", rank: "primary" },
     { selector: "#modelSection .current-model", zone: "Z2a", rank: "primary" },
-    { selector: "#modelSplit", zone: "Z2b", rank: "secondary" },
-    { selector: "#panelLocal", zone: "Z2c", rank: "secondary" },
-    { selector: "#panelOnline", zone: "Z2d", rank: "secondary" },
+    { selector: "#accessMount", zone: "Z2b", rank: "secondary" },
+    { selector: '.access-pane[data-side="local"]', zone: "Z2c", rank: "secondary" },
+    { selector: '.access-pane[data-side="online"]', zone: "Z2d", rank: "secondary" },
     { selector: "section[aria-labelledby='h-attach']", zone: "Z3", rank: "secondary" },
     { selector: "section[aria-labelledby='h-shortcut']", zone: "Z4", rank: "tertiary" },
     { selector: "section[aria-labelledby='h-sites']", zone: "Z5", rank: "tertiary" },

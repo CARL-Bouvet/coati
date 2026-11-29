@@ -15,7 +15,7 @@ The files are not signed with a paid developer certificate, so your system warns
 | Ubuntu, Debian, Mint | `.deb` package, command below (`coati_arm64.deb` on ARM). |
 | Fedora | `.rpm` package, command below (`coati-aarch64.rpm` on ARM). |
 | openSUSE | `.rpm` package, command below. |
-| Arch, Gentoo, other Linux | [Script](#other-systems). |
+| Arch, Gentoo, other Linux | [One-line script](#other-systems): `curl -fsSL https://getcoati.com/install.sh \| sh`. |
 
 macOS refuses to open the installer the first time. On macOS 15, open System Settings → Privacy &
 Security, scroll down, click **Open Anyway** and confirm. On macOS 14, right-click the file and
@@ -39,17 +39,18 @@ answer right away, log out and in once, or run `systemctl --user enable --now co
 
 ## Other Linux distributions and macOS (script)
 
-Download the script, read it if you like, then run it. It checks the program's checksum and
-installs for your user only, without sudo:
+One command downloads the script, checks the program's checksum and installs for your user only,
+without sudo. No file is left in your folder:
 
 ```sh
-curl -fsSLO https://getcoati.com/install.sh
-sh install.sh
+curl -fsSL https://getcoati.com/install.sh | sh
 ```
 
-One-liner alternative: `curl -fsSL https://getcoati.com/install.sh | sh`. Set `COATI_VERSION`
-(for example `COATI_VERSION=v0.1.6 sh install.sh`) for a specific release. Extra arguments go to
-the program: `sh install.sh --dry-run` prints what would change.
+To read the script first: `curl -fsSLO https://getcoati.com/install.sh`, read it, then `sh install.sh`.
+
+Set `COATI_VERSION` for a specific release: `curl -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh`.
+Extra arguments go to the program: `curl -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run`
+prints what would change.
 
 ## Add the extension
 

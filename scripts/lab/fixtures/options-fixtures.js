@@ -62,7 +62,7 @@
   function onLocal(extra) {
     var fixture = guide(extra);
     var rest = fixture.autoAction ? fixture.autoAction.steps : [];
-    fixture.autoAction = { steps: [click("#tabLocal", 40)].concat(rest) };
+    fixture.autoAction = { steps: [click('.c-segment[data-side="local"]', 40)].concat(rest) };
     return fixture;
   }
 
@@ -222,44 +222,17 @@
   function chatgptGuide(account, model) {
     return guide({
       settings: account ? chatgptSettings(account, model) : undefined,
-      // With settings on ChatGPT the page already opens on the online side.
-      autoAction: account
-        ? steps(click('.setup-service[data-service="chatgpt"] input', 90))
-        : steps(click("#tabOnline", 60), click('.setup-service[data-service="chatgpt"] input', 90)),
+      // ChatGPT in use: the block opens it itself.
     });
   }
   function picker(opts, autoAction) {
     return { status: "connected", settings: pickerSettings(opts), storageLocal: { "coati:retentionDays": 30 }, permissions: [], autoAction: autoAction };
   }
 
-  // "Install the local program" step (options.html#setup-program): the local
-  // program does not answer; `labPlatformInfo` is what runtime.getPlatformInfo()
-  // returns. `help: true` unfolds the per-system help.
-  function programStep(opts) {
-    return guide(
-      Object.assign(
-        {
-          status: "no-host",
-          labHash: "setup-program",
-          labPlatform: opts.platform,
-          labPlatformInfo: opts.info,
-          autoAction: opts.help ? steps(click("#setup-program details > summary", 120)) : undefined,
-        },
-        opts.extra,
-      ),
-    );
-  }
-
   var GUIDE_STATES = {
-    // Local program not installed: one download button for the system, the
-    // system's help unfolded.
-    "setup-program-windows": programStep({ platform: "Windows", info: { os: "win", arch: "x86-64" }, help: true }),
-    "setup-program-macos": programStep({ platform: "macOS", info: { os: "mac", arch: "arm64" }, help: true }),
-    "setup-program-linux": programStep({ platform: "Linux", info: { os: "linux", arch: "x86-64" }, help: true }),
-
-    // The program starts after two reconnect attempts (about 6 s): the step
-    // turns green, then the page moves on to the model guide.
-    "setup-program-connected-after-wait": programStep({ platform: "Windows", info: { os: "win", arch: "x86-64" }, extra: { connectsAfterReconnects: 2 } }),
+    // Program line of the Settings page (options.html#setup-program).
+    "setup-program-missing": guide({ status: "no-host", labHash: "setup-program" }),
+    "setup-program-connected": guide({ status: "connected", labHash: "setup-program" }),
 
     // First screen, nothing set up: both sides idle, half and half.
     "setup-first": guide({}),
@@ -273,13 +246,13 @@
     // Step 3 failed: Ollama does not answer.
     "setup-local-unreachable": onLocal({
       providerStatus: OLLAMA_STATUS("ko", "ollama-unreachable"),
-      autoAction: steps(click(".setup-check-ollama", 90)),
+      autoAction: steps(click(".access-row > .c-button", 90)),
     }),
 
     // Ollama answers, no model installed yet (step 2 flagged).
     "setup-local-no-model": onLocal({
       providerStatus: OLLAMA_STATUS("ko", "no-model-installed"),
-      autoAction: steps(click(".setup-check-ollama", 90)),
+      autoAction: steps(click(".access-row > .c-button", 90)),
     }),
 
     // Ollama answers, the chosen model (gemma3:4b) is not downloaded yet;
@@ -287,7 +260,7 @@
     "setup-local-model-missing": onLocal({
       providerStatus: OLLAMA_STATUS("ko", "model-missing"),
       models: MODELS_ONE_INSTALLED,
-      autoAction: steps(click(".setup-check-ollama", 90)),
+      autoAction: steps(click(".access-row > .c-button", 90)),
     }),
 
     // Steps 1-3 ticked: Ollama answers, model present and in use.
@@ -295,7 +268,7 @@
       providerStatus: OLLAMA_STATUS("ok", "ready"),
       settings: Object.assign({}, FRESH_SETTINGS, { model: "gemma3:4b" }),
       models: MODELS_SUGGESTED_IN_USE,
-      autoAction: steps(click(".setup-check-ollama", 90)),
+      autoAction: steps(click(".access-row > .c-button", 90)),
     }),
 
     // Machine lines in step 2 (`host`, read as soon as the guide opens).
@@ -321,12 +294,6 @@
     // Older local program, no `host`: no machine lines.
     "setup-local-no-host": onLocal({ models: MODELS_ONE_INSTALLED }),
 
-    // LM Studio path: « Utiliser LM Studio et vérifier » answers OK.
-    "setup-local-lmstudio": onLocal({
-      testResults: { "openai-compat": { ok: true, message: "Connexion au serveur réussie." } },
-      autoAction: steps(click(".setup-check-lmstudio", 100)),
-    }),
-
     // « Accélérer Ollama » open, as
     // the panel's slow-answer tip opens it (options.html#setup-ollama-speedup):
     // Linux host: its two cases (service, by hand), the other systems folded.
@@ -339,36 +306,23 @@
     theme: guide({ labHash: "themeSection" }),
 
     // Online side chosen, no service yet: step 1 alone.
-    "setup-online": guide({ autoAction: steps(click("#tabOnline", 60)) }),
-
-    // Same, "Which access to choose?" unfolded above the services.
-    "setup-online-which": guide({ autoAction: steps(click("#tabOnline", 60), click(".setup-online-which > summary", 120)) }),
+    "setup-online": guide({ autoAction: undefined }),
 
     // Claude picked: the key field, its own to-do (account, credit, key "Coati", copy) folded.
     "setup-online-claude": guide({
-      autoAction: steps(click("#tabOnline", 60), click('.setup-service[data-service="claude"] input', 90)),
-    }),
-
-    // Same, "I don't have a key yet" unfolded.
-    "setup-online-claude-help": guide({
-      autoAction: steps(
-        click("#tabOnline", 60),
-        click('.setup-service[data-service="claude"] input', 90),
-        click(".setup-online-fold > summary", 130),
-      ),
+      autoAction: steps(click('.access-service[data-service="claude"] > .access-service-head', 90)),
     }),
 
     // OpenRouter picked: retention warning under it, the sign-in button, the key by hand folded.
     "setup-online-openrouter": guide({
-      autoAction: steps(click("#tabOnline", 60), click('.setup-service[data-service="openrouter"] input', 90)),
+      autoAction: steps(click('.access-service[data-service="openrouter"] > .access-service-head', 90)),
     }),
 
     // Same, "I already have a key" unfolded: the to-do and the key field.
     "setup-online-openrouter-manual": guide({
       autoAction: steps(
-        click("#tabOnline", 60),
-        click('.setup-service[data-service="openrouter"] input', 90),
-        click(".setup-online-fold > summary", 130),
+        click('.access-service[data-service="openrouter"] > .access-service-head', 90),
+        click(".access-fold > summary", 130),
       ),
     }),
 
@@ -376,19 +330,17 @@
     // "Free only" on. OpenRouter is picked in this visit, so the services fold to it.
     "setup-online-openrouter-signed-in": guide({
       settings: pickerSettings({}),
-      autoAction: steps(click('.setup-service[data-service="openrouter"] input', 90)),
     }),
 
     // A model chosen in the guide's list: the block ends on "Coati is set up".
     "setup-online-openrouter-ready": guide({
       settings: pickerSettings({ credit: true, model: "qwen/model-a-8" }),
-      autoAction: steps(click('.setup-service[data-service="openrouter"] input', 90)),
     }),
 
     // Same, "Add a service" then closed: the list back in the service's row.
     "setup-online-openrouter-closed": guide({
       settings: pickerSettings({ credit: true, model: "qwen/model-a-8" }),
-      autoAction: steps(click('.setup-service[data-service="openrouter"] input', 90), click("#addService > summary", 160)),
+      autoAction: steps(click('.access-service[data-service="openrouter"] > .access-service-head', 160)),
     }),
 
     // ChatGPT picked, not signed in: the sign-in button, nothing else.
@@ -406,14 +358,22 @@
     // Signed out, but the revocation could not be confirmed.
     "setup-chatgpt-revoke-unconfirmed": chatgptGuide({ signedIn: false, planUsage: false, welcomed: true, revokeUnconfirmed: true }),
 
+    // Checked on display: the session expired (sign in again), or the plan's usage limit reached.
+    "setup-chatgpt-expired": Object.assign(chatgptGuide({ signedIn: false, planUsage: false, welcomed: true }), {
+      testResults: { chatgpt: { ok: false, code: "auth-expired" } },
+    }),
+    "setup-chatgpt-limit": Object.assign(chatgptGuide({ signedIn: true, email: "a@example.com", planUsage: true, welcomed: true }, "gpt-5.1"), {
+      testResults: { chatgpt: { ok: false, code: "quota-exceeded" } },
+    }),
+
     // « Autres » open, Google Gemini picked: free tier and subscription note.
     "setup-online-google": guide({
-      autoAction: steps(click("#tabOnline", 60), click('.setup-service[data-service="google"] input', 90)),
+      autoAction: steps(click('.access-service[data-service="google"] > .access-service-head', 90)),
     }),
 
     // « Autres » open, DeepSeek picked (prepaid wording).
     "setup-online-deepseek": guide({
-      autoAction: steps(click("#tabOnline", 60), click('.setup-service[data-service="deepseek"] input', 90)),
+      autoAction: steps(click('.access-service[data-service="deepseek"] > .access-service-head', 90)),
     }),
 
     // Claude: key pasted, the check still running (reply held).
@@ -421,20 +381,18 @@
       testDelayMs: 600000,
       testResults: { "claude-api": { ok: true, message: "Connexion à l'API Anthropic réussie." } },
       autoAction: steps(
-        click("#tabOnline", 60),
-        click('.setup-service[data-service="claude"] input', 90),
-        paste("#setupOnline .key-input-field", "sk-ant-lab-not-a-real-key", 130),
+        click('.access-service[data-service="claude"] > .access-service-head', 90),
+        paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 130),
       ),
     }),
 
     // Claude: key pasted, saved and accepted: the model list right under it, focused.
     "setup-online-key-accepted": guide({
-      testResults: { "claude-api": { ok: true, message: "Connexion à l'API Anthropic réussie." } },
+      testResults: { "claude-api": { ok: true, creditUnchecked: true, message: "Connexion à l'API Anthropic réussie." } },
       afterKey: { catalog: directCatalog(), models: directCatalog().map(function (entry) { return entry.id; }) },
       autoAction: steps(
-        click("#tabOnline", 60),
-        click('.setup-service[data-service="claude"] input', 90),
-        paste("#setupOnline .key-input-field", "sk-ant-lab-not-a-real-key", 130),
+        click('.access-service[data-service="claude"] > .access-service-head', 90),
+        paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 130),
       ),
     }),
 
@@ -444,10 +402,9 @@
         "openai-compat": { ok: false, code: "auth-required", message: "Clé API refusée — vérifiez-la dans les réglages." },
       },
       autoAction: steps(
-        click("#tabOnline", 60),
-        click('.setup-service[data-service="openrouter"] input', 90),
-        click(".setup-online-fold > summary", 110),
-        paste("#setupOnline .key-input-field", "sk-or-lab-not-a-real-key", 130),
+        click('.access-service[data-service="openrouter"] > .access-service-head', 90),
+        click(".access-fold > summary", 110),
+        paste("#accessMount .key-input-field", "sk-or-lab-not-a-real-key", 130),
       ),
     }),
 
@@ -457,9 +414,8 @@
         "openai-compat": { ok: false, code: "quota-exceeded", message: "Votre compte n'a plus de crédit." },
       },
       autoAction: steps(
-        click("#tabOnline", 60),
-        click('.setup-service[data-service="openai"] input', 90),
-        paste("#setupOnline .key-input-field", "sk-lab-not-a-real-key", 130),
+        click('.access-service[data-service="openai"] > .access-service-head', 90),
+        paste("#accessMount .key-input-field", "sk-lab-not-a-real-key", 130),
       ),
     }),
 
@@ -469,15 +425,18 @@
         "openai-compat": { ok: false, code: "rate-limited", message: "Trop de requêtes." },
       },
       autoAction: steps(
-        click("#tabOnline", 60),
-        click('.setup-service[data-service="openrouter"] input', 90),
-        click(".setup-online-fold > summary", 110),
-        paste("#setupOnline .key-input-field", "sk-or-lab-not-a-real-key", 130),
+        click('.access-service[data-service="openrouter"] > .access-service-head', 90),
+        click(".access-fold > summary", 110),
+        paste("#accessMount .key-input-field", "sk-or-lab-not-a-real-key", 130),
       ),
     }),
+    // OpenRouter key saved, checked on display: refused, expired, no credit, each with its page.
+    "setup-online-saved-refused": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "auth-required" } } }),
+    "setup-online-saved-expired": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "auth-expired" } } }),
+    "setup-online-saved-no-credit": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "quota-exceeded" } } }),
   };
 
-  // Claude in use, no key yet: the guide under "Add a service" holds the key field.
+  // Claude in use, no key yet: opened in the access block, its key field.
   var CLAUDE_NO_KEY = {
     provider: "claude-api",
     model: null,
@@ -498,7 +457,8 @@
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
       autoAction: steps(
-        paste("#setupOnline .key-input-field", "sk-ant-lab-not-a-real-key", 60),
+        click('.access-service[data-service="claude"] > .access-service-head', 30),
+        paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 60),
       ),
     },
 
@@ -511,7 +471,8 @@
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
       autoAction: steps(
-        paste("#setupOnline .key-input-field", "sk-ant-lab-not-a-real-key", 60),
+        click('.access-service[data-service="claude"] > .access-service-head', 30),
+        paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 60),
       ),
     },
 
@@ -522,8 +483,9 @@
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
       autoAction: steps(
-        fill("#setupOnline .key-input-field", "sk-ant-lab-not-a-real-key", 60),
-        click("#setupOnline .key-input-reveal", 80),
+        click('.access-service[data-service="claude"] > .access-service-head', 30),
+        fill("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 60),
+        click("#accessMount .key-input-reveal", 80),
       ),
     },
 
@@ -569,7 +531,7 @@
       echoSettingsSet: true,
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
-      autoAction: steps(click("#tabLocal", 60)),
+      autoAction: steps(click('.c-segment[data-side="local"]', 60)),
     },
 
     // Ollama answers with qwen3:4b: the page opens on the local tab, current
@@ -592,18 +554,6 @@
       echoSettingsSet: true,
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
-    },
-
-    // Same, « Ajouter un service » opened: it warns that a new
-    // OpenAI-compatible service replaces OpenRouter.
-    "options-add-service-open": {
-      status: "connected",
-      settings: TWO_SERVICES_SETTINGS,
-      models: MODELS_FIT_CLAUDE_ACTIVE,
-      echoSettingsSet: true,
-      storageLocal: { "coati:retentionDays": 30 },
-      permissions: ["https://www.youtube.com/*"],
-      autoAction: steps(click("#addService > summary", 60)),
     },
 
     // « Retirer » armed on the Claude row (second click confirms).

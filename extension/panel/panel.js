@@ -83,6 +83,7 @@ import {
 } from "./model-status.js";
 import {
   openAccessTutorial,
+  openConnectCoati,
   openProgramTutorial,
   wireHelpButton,
   onReadPageClick,
@@ -151,11 +152,7 @@ async function init() {
   renderAll();
 
   els.openOptions.addEventListener("click", () => api.runtime.openOptionsPage());
-  // Opens the options page — options.js auto-expands the "Browser without
-  // programme natif (Flatpak, Snap)" section for both states this button is
-  // shown in (no-host, no-token). Same page as the gear icon, no separate
-  // "connect" flow left (docs/PROTOCOL.md: /pair removed from the extension).
-  els.connectCoati.addEventListener("click", () => api.runtime.openOptionsPage());
+  els.connectCoati.addEventListener("click", openConnectCoati);
   els.installProgram.addEventListener("click", openProgramTutorial);
   els.connectionBannerRetry.addEventListener("click", retryConnection);
   els.neverConnectedAction.addEventListener("click", openAccessTutorial);

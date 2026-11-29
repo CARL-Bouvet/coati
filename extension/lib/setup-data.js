@@ -1,18 +1,14 @@
-// Provider facts for the "Connect an AI model" guide (options page) — DATA ONLY, no text meant for
-// a human (every sentence lives in _locales/*/messages.json under the `setup*` keys). Kept in this
-// one file so verified facts (URLs, model names, prices, quotas) can be swapped later
-// without touching the guide's code (extension/options-setup.js).
-//
-// Values below are plausible as of 2026-10; a research pass verifies them and
-// replaces them here only.
+// Provider facts for the way to a model (lib/access-block.js, the settings page) — DATA ONLY,
+// no text meant for a human (every sentence lives in _locales/*/messages.json). Kept in this
+// one file so verified facts (URLs, prices) can be swapped later without touching the code.
+// `cost` follows each service's official pages; the URLs are not all checked.
 
 // --- Local path: Ollama ------------------------------------------------------
 
-/** Official pages that always serve the latest version; the tool's own docs
- * explain how to download a model. */
+/** Official page that always serves the latest version. */
 export const OLLAMA = {
   downloadUrl: "https://ollama.com/download",
-  docsUrl: "https://docs.ollama.com/quickstart",
+  cost: "free",
 };
 
 /** "Speed up Ollama": flash
@@ -32,59 +28,44 @@ export const OLLAMA_SPEEDUP = {
 
 /** Where the user finds a model himself (Coati recommends none). */
 export const OLLAMA_LIBRARY_URL = "https://ollama.com/search";
-export const HUGGING_FACE_GGUF_URL = "https://huggingface.co/models?library=gguf";
 
 // --- Local path: LM Studio ---------------------------------------------------
 
 export const LM_STUDIO = {
-  downloadUrl: "https://lmstudio.ai/download",
-  docsUrl: "https://lmstudio.ai/docs/app/basics/download-model",
   // Same address as the "LM Studio" preset in lib/model-provider-presets.js.
   baseUrl: "http://localhost:1234/v1",
 };
 
 // --- Online path ---------------------------------------------------------------
 //
-// `provider` / `baseUrl` are exactly what the guide sends in `settings.set`
+// `provider` / `baseUrl` are exactly what the block sends in `settings.set`
 // (docs/PROTOCOL.md); no model: the user picks one from the service's list.
-// `baseUrl` values match lib/model-provider-presets.js. `costUsdPerRequest`:
-// rough price of ONE question about an average page (COST_BASIS_TOKENS) with
-// the service's smaller models — `0` means free. `group`: "free" (shown first),
-// "plan" (a subscription the user signs in with, no key), "paid" (Claude,
-// OpenAI), "other" (under "Others"). `needsCredit`: a new
-// key answers only once credit was added (billingUrl), the guide says so.
-// `freeTier`: a free key works (with limits), the price applies beyond them.
-// `keyRest`: the service's own wording for the "create a key" line.
-// `subscriberTodo`: a first to-do for subscribers whose plan includes API
-// credit, claimed at `planUrl`, before the usual one.
-// `planNote`: what the service's chat subscription does for the API (message
-// key), with an optional `planUrl` / `planLink` where its API credit is claimed.
+// `baseUrl` values match lib/model-provider-presets.js. `group`: "free"
+// (OpenRouter's free models), "plan" (a subscription the user signs in with, no
+// key), "paid" (Claude, OpenAI), "other". `freeTier`: a free key works (with
+// limits), paid use beyond them. `prepaid`: credit bought first, no cap needed.
+// `group`, `freeTier` and `prepaid` drive the spending-cap rule; `cost` is what the
+// service row tells the client before he invests time: "free" | "limited" (free, with
+// limits) | "paid" (credits), the access_cost_<cost> keys; access_cost_detail_<id> says more.
+// `planUrl` / `planLink`: where a chat subscription's API credit is claimed.
 
 export const ONLINE_PROVIDERS = [
   {
     id: "openrouter",
+    cost: "limited",
     group: "free",
     name: "OpenRouter",
     provider: "openai-compat",
     baseUrl: "https://openrouter.ai/api/v1",
-    costUsdPerRequest: 0,
-    signupUrl: "https://openrouter.ai/sign-up",
     keysUrl: "https://openrouter.ai/settings/keys",
     billingUrl: "https://openrouter.ai/settings/credits",
-    privacyUrl: "https://openrouter.ai/settings/privacy",
-    freeModelsUrl: "https://openrouter.ai/models?max_price=0",
-    // Free-model quotas: requests per day without / with at least
-    // `freeQuotaCreditUsd` of purchased credit, and per minute.
-    freeRequestsPerDay: 50,
-    freeRequestsPerDayWithCredit: 1000,
-    freeQuotaCreditUsd: 10,
-    freeRequestsPerMinute: 20,
-    keyPrefix: "sk-or-",
     oauth: "openrouter",
   },
   {
-    // The user's ChatGPT plan (Plus or Pro) through "Sign in with ChatGPT": no key, no address.
+    // The user's ChatGPT account through "Sign in with ChatGPT" (free: limited models, Plus or
+    // Pro: all of them): no key, no address.
     id: "chatgpt",
+    cost: "limited",
     group: "plan",
     provider: "chatgpt",
     name: "ChatGPT",
@@ -95,89 +76,70 @@ export const ONLINE_PROVIDERS = [
   },
   {
     id: "claude",
+    cost: "paid",
     group: "paid",
     name: "Claude (Anthropic)",
     provider: "claude-api",
-    costUsdPerRequest: 0.006,
-    signupUrl: "https://platform.claude.com/",
     keysUrl: "https://platform.claude.com/settings/keys",
     limitsUrl: "https://platform.claude.com/settings/limits",
     billingUrl: "https://platform.claude.com/settings/billing",
-    needsCredit: true,
-    keyRest: "setup_online_do_key_rest_claude",
-    subscriberTodo: true,
     planUrl: "https://claude.ai/settings/billing",
     planLink: "setup_online_plan_claude_link",
-    keyPrefix: "sk-ant-",
   },
   {
     id: "openai",
+    cost: "paid",
     group: "paid",
     name: "OpenAI",
     provider: "openai-compat",
     baseUrl: "https://api.openai.com/v1",
-    costUsdPerRequest: 0.002,
-    signupUrl: "https://platform.openai.com/signup",
     keysUrl: "https://platform.openai.com/api-keys",
     limitsUrl: "https://platform.openai.com/settings/organization/limits",
     billingUrl: "https://platform.openai.com/settings/organization/billing",
-    needsCredit: true,
-    planNote: "setup_online_plan_openai",
-    keyPrefix: "sk-",
   },
   {
     id: "mistral",
+    cost: "paid",
     group: "other",
     name: "Mistral",
     provider: "openai-compat",
     baseUrl: "https://api.mistral.ai/v1",
-    costUsdPerRequest: 0.0005,
-    signupUrl: "https://console.mistral.ai/",
     keysUrl: "https://console.mistral.ai/api-keys",
     limitsUrl: "https://admin.mistral.ai/plateforme/limits",
     // No distinct billing page — the limits page is where Mistral's spend
     // cap/usage lives.
     billingUrl: "https://admin.mistral.ai/plateforme/limits",
-    planNote: "setup_online_plan_mistral",
-    keyPrefix: "",
   },
   {
     id: "google",
+    cost: "limited",
     group: "other",
     name: "Google Gemini",
     provider: "openai-compat",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    costUsdPerRequest: 0.002,
-    signupUrl: "https://aistudio.google.com/",
     keysUrl: "https://aistudio.google.com/apikey",
     limitsUrl: "https://aistudio.google.com/spend",
     billingUrl: "https://aistudio.google.com/billing",
     freeTier: true,
-    planNote: "setup_online_plan_google",
     planUrl: "https://developers.google.com/program",
     planLink: "setup_online_plan_google_link",
-    keyPrefix: "AIza",
   },
   {
     id: "deepseek",
+    cost: "paid",
     group: "other",
     name: "DeepSeek",
     provider: "openai-compat",
     baseUrl: "https://api.deepseek.com/v1",
-    costUsdPerRequest: 0.001,
-    signupUrl: "https://platform.deepseek.com/sign_up",
     keysUrl: "https://platform.deepseek.com/api_keys",
     // Prepaid only: no monthly cap page, the balance is the cap — the
     // top-up page doubles as both limitsUrl and billingUrl.
     limitsUrl: "https://platform.deepseek.com/top_up",
     billingUrl: "https://platform.deepseek.com/top_up",
     prepaid: true,
-    keyPrefix: "sk-",
   },
 ];
 
-/** Typical request size behind `costUsdPerRequest`, shown to the user. */
-export const COST_BASIS_WORDS = 2000;
 /** Tokens sent and received by that typical question. */
 const COST_BASIS_TOKENS = { prompt: 3000, completion: 500 };
 
@@ -194,7 +156,7 @@ export function usdPerQuestion(usdPerToken) {
  * for the panel's "model failure" recovery links (options.js's own
  * `keyInputFor` uses the same match: claude-api by `provider`, everything
  * else by `baseUrl`). Returns undefined when no ONLINE_PROVIDERS entry
- * matches (e.g. ollama, or an openai-compat address the guide doesn't know,
+ * matches (e.g. ollama, or an openai-compat address this file doesn't know,
  * such as a local LM Studio/Ollama server — neither has a billing page).
  *
  * @param {string} providerId

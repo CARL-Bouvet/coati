@@ -1,21 +1,14 @@
-// Coati options page — connection status, the two model sides, deep links (#setup,
-// #provider-<id>), settings.get/models.list, and the "Model"
-// section's current-model + installed-list rendering (split of
-// options.js). Owns the shared connection/model state that
-// model-services.js and provider-tests.js only ever read.
+// Coati options page — connection status, the way to a model (lib/access-block.js),
+// deep links (#setup, #provider-<id>), settings.get/models.list, and the "Model"
+// section's current-model rendering (split of options.js). Owns the shared
+// connection/model state that model-services.js and provider-tests.js only ever read.
 
 import { providerLabel, CONNECTION_STATUS_LABELS } from "../lib/labels.js";
 import { t } from "../lib/i18n-page.js";
-import { mountSetupGuide } from "../options-setup.js";
+import { mountAccessBlock } from "../lib/access-block.js";
+import { mountOllamaSpeedup } from "../options-setup.js";
 import { mountProgramStep } from "./program-step.js";
-import {
-  fitNoteKey,
-  groupModels,
-  moduleLabelsFrom,
-  providerDisplayName,
-  renderModelList,
-  shortModelName,
-} from "../lib/model-list.js";
+import { fitNoteKey, groupModels, moduleLabelsFrom, providerDisplayName, shortModelName } from "../lib/model-list.js";
 import { ONLINE_PROVIDERS } from "../lib/setup-data.js";
 import { els } from "./dom-refs.js";
 import { newId, sendClientMessage } from "./dom-helpers.js";
@@ -27,7 +20,6 @@ import {
   setProvider,
   renderCapLinks,
   baseUrlField,
-  focusModelField,
 } from "./model-services.js";
 import { wireModelPicker } from "./model-picker.js";
 
@@ -49,29 +41,21 @@ export const keyInputs = new Map();
 // Service rows: settings fold open state, kept across re-renders.
 export const openServiceDetails = new Set();
 
-// Sides: the page opens on the side of a model already set up, once (none:
-// both sides idle, half and half); after that the user's (or a deep link's)
-// choice holds.
-let sideChosen = false;
-// "Add a service" follows the services list (open only while there is
-// none) until the user toggles it or a deep link opens it: then it holds.
-let addServiceHeld = false;
-
-// The setup guide, merged into the sides (options-setup.js).
-const setupGuide = mountSetupGuide({
-  localRoot: els.setupLocal,
-  onlineRoot: els.setupOnline,
+const speedup = mountOllamaSpeedup();
+// The way to a model; this page's own blocks go under its sides, and its model picker
+// goes in the open service once that service works.
+const access = mountAccessBlock({
   send: sendClientMessage,
   newId,
-  onModels: (reply) => acceptModels(reply),
-  onNeedModel: () => focusModelField(),
   onModelSlot: () => placeModelField(status === "connected" ? lastSettings : null),
+  extras: { local: [els.modelFieldSlotLocal, speedup.element], online: [els.servicesBlock, els.otherAddress, els.capBlock] },
 });
+els.accessMount.append(access.element);
 
-/** The guide's spot for the model list while "Add a service" is open on a service whose key
- * works (options-setup.js), else null: the list then sits in the active service's row. */
-export function guideModelSlot() {
-  return els.addService.open ? setupGuide.modelSlot() : null;
+/** The block's spot for the model picker (its open service works), else null: the
+ * picker then sits in the active service's row. */
+export function accessModelSlot() {
+  return access.modelSlot();
 }
 
 // "Install the local program" step (options/program-step.js).
@@ -84,7 +68,7 @@ export function applyStatus(state) {
   els.statusLabel.textContent = label;
   els.headerStatus.className = `status status--${state}`;
   els.headerStatusLabel.textContent = label;
-  setupGuide.onStatus(state);
+  access.onStatus(state === "connected");
   programStep.onStatus(state);
   for (const keyInput of keyInputs.values()) keyInput.setConnected(state === "connected");
 
@@ -103,42 +87,18 @@ export function applyStatus(state) {
 
 // --- Deep links: #setup, #setup-program, #setup-ollama-speedup, #provider-<id> ------------------
 
-// #setup arrived before the first `settings`: the side is not known yet;
-// opened on the local side now, re-aimed once `settings` arrives.
-let setupHashPending = false;
-
 export function setupOpenOnHash() {
   const openIfAsked = () => {
-    if (location.hash === "#setup") openSetup();
+    if (location.hash === "#setup") els.accessMount.scrollIntoView?.({ block: "start" });
     else if (location.hash === "#setup-program") programStep.open();
     // The panel's slow-answer tip.
     else if (location.hash === "#setup-ollama-speedup") {
-      sideChosen = true;
-      selectSide("local");
-      setupGuide.openSpeedup();
+      access.showSide("local");
+      speedup.open();
     } else applyProviderHash();
   };
   openIfAsked();
   window.addEventListener("hashchange", openIfAsked);
-}
-
-/** options.html#setup: the guide on the side of the model set up — the
- * Ollama steps (local) or "Add a service" (online); nothing set up: both
- * sides stay idle, the choice is the user's. */
-function openSetup() {
-  setupHashPending = !lastSettings;
-  const side = lastSettings ? configuredSide(lastSettings) : null;
-  if (!side) return;
-  sideChosen = true;
-  selectSide(side);
-  if (side === "local") {
-    setupGuide.openLocalGuide();
-    return;
-  }
-  addServiceHeld = true;
-  els.addService.open = true;
-  els.addService.scrollIntoView?.({ block: "start" });
-  els.addService.querySelector("summary")?.focus({ preventScroll: true });
 }
 
 // Deep link from the panel's error banner ("model failure flow"): options.html#provider-<id> shows
@@ -159,23 +119,20 @@ function applyProviderHash() {
   const providerId = match[1];
   if (!settings.available?.some((entry) => entry?.id === providerId)) return;
   lastAutoTestedHash = location.hash;
-  sideChosen = true;
 
   if (isLocalProvider(providerId, settings)) {
-    selectSide("local");
+    access.showSide("local");
     els.currentModel.scrollIntoView?.({ behavior: "smooth", block: "start" });
     els.currentTest.focus({ preventScroll: true });
     if (providerId === settings.provider) testProvider(providerId, "current");
     return;
   }
 
-  selectSide("online");
+  access.showSide("online");
   const row = document.getElementById(`provider-${providerId}`);
   if (!row) {
-    // Not configured and not active: the way in is "Add a service".
-    addServiceHeld = true;
-    els.addService.open = true;
-    els.addService.scrollIntoView?.({ block: "start" });
+    // Not configured and not active: the way in is the block's service list.
+    els.accessMount.scrollIntoView?.({ block: "start" });
     return;
   }
   openServiceDetails.add(providerId);
@@ -192,41 +149,6 @@ function applyProviderHash() {
   testProvider(providerId, "row");
 }
 
-// --- Sides "On this computer" / "Online" (disclosure buttons) ------------
-
-/** Opens `name` ("local" | "online") and folds the other into a strip; null:
- * both idle. `animate` only for a user's choice (options.css data-animate). */
-function selectSide(name, { animate = false } = {}) {
-  if (animate) els.modelSplit.dataset.animate = "";
-  for (const head of els.splitHeads) {
-    const side = head.dataset.side;
-    head.setAttribute("aria-expanded", String(side === name));
-    head.closest(".split-side").dataset.state = !name ? "idle" : side === name ? "open" : "folded";
-    document.getElementById(head.getAttribute("aria-controls")).hidden = side !== name;
-  }
-  setupGuide.setLocalVisible(name === "local");
-}
-
-/** A head opens its side; the open side's own head folds it back to idle.
- * Focus stays on the clicked head, which is the open side's head after. */
-function setupSides() {
-  for (const head of els.splitHeads) {
-    head.addEventListener("click", () => {
-      sideChosen = true;
-      selectSide(head.getAttribute("aria-expanded") === "true" ? null : head.dataset.side, { animate: true });
-    });
-  }
-}
-
-/** The side the user already chose: an online model in use (only ever
- * picked by hand), a local one that answers, else any online service set
- * up; null when there is none. */
-function configuredSide(settings) {
-  if (!isLocalProvider(settings.provider, settings)) return "online";
-  if (providerEntry(settings, settings.provider)?.available) return "local";
-  return onlineServices(settings).length > 0 ? "online" : null;
-}
-
 // --- Model provider section (broker/src/providers/, docs/PROTOCOL.md
 // "Model provider") ----------------------------------------------
 
@@ -240,25 +162,11 @@ export function requestModels() {
   sendClientMessage({ type: "models.list", id: modelsRequestId });
 }
 
+/** A fresh `models` reply, from this page's request or the block's. */
 function applyModels(reply) {
-  if (reply.id !== modelsRequestId) return; // another page's (or the guide's) request
-  modelsRequestId = null;
-  acceptModels(reply);
-  setupGuide.onModels(reply);
-}
-
-/** A fresh `models` reply, from this page's request or the guide's. */
-let guideAutoOpened = false;
-function acceptModels(reply) {
+  if (reply.id === modelsRequestId) modelsRequestId = null;
   modelsReply = reply;
   modelsUnsupported = false;
-  // Ollama missing or empty: the guide is the next step — opened once, the
-  // user may close it.
-  const grouped = groupModels(reply);
-  if (!guideAutoOpened && (grouped.ollamaUnreachable || grouped.local.length === 0)) {
-    guideAutoOpened = true;
-    setupGuide.openLocalGuide({ scroll: false });
-  }
   renderModelSection({ fromModels: true });
 }
 
@@ -317,8 +225,8 @@ export function serviceState(entry) {
 
 /** Online services shown as rows, active first: every one set up. Each openai-compat service
  * (OpenRouter, Mistral, another address…) is its own row, `{ ...entry, key, active, baseUrl,
- * hasKey }`. A service still waiting for its key (Claude, or a guide service such as OpenRouter)
- * is not listed, even when active — the guide under "Add a service" finishes it (decision 4). */
+ * hasKey }`. A service still waiting for its key (Claude, or a known service such as OpenRouter)
+ * is not listed, even when active — the access block finishes it (decision 4). */
 export function onlineServices(settings) {
   const rows = [];
   for (const entry of settings?.available ?? []) {
@@ -348,7 +256,6 @@ let lastServicesSignature = null;
 function renderModelSection({ fromModels = false } = {}) {
   const settings = status === "connected" ? lastSettings : null;
   renderCurrent(settings);
-  renderInstalled(settings);
   const signature = settings
     ? `${settings.provider}|${onlineServices(settings).map((e) => `${e.key}:${e.active}:${e.hasKey}`).join(",")}`
     : "";
@@ -356,16 +263,7 @@ function renderModelSection({ fromModels = false } = {}) {
   lastServicesSignature = signature;
   placeModelField(settings);
   renderAddService(settings);
-  if (!settings) return;
-  if (!sideChosen) {
-    sideChosen = true;
-    selectSide(configuredSide(settings));
-  }
-  // No online service yet: "Add a service" is the whole side. With one
-  // or more, it stays folded under the list.
-  if (!addServiceHeld) els.addService.open = onlineServices(settings).length === 0;
-  if (setupHashPending && location.hash === "#setup") openSetup();
-  applyProviderHash();
+  if (settings) applyProviderHash();
 }
 
 // --- Current model (zone Z2a) -----------------------------------------------
@@ -427,49 +325,15 @@ new ResizeObserver(([entry]) => {
   fitCurrentName();
 }).observe(els.currentModel);
 
-// --- "On this computer" side: installed models (zone Z2c) ---------------
-//
-// Same list as the panel's model menu (lib/model-list.js), as toggle buttons
-// (aria-pressed) with the "fits the graphics card" note; one click =
-// settings.set.
-
-function renderInstalled(settings) {
-  els.installedBlock.hidden = !settings;
-  els.modelsLoading.hidden = !(settings && !modelsReply && !modelsUnsupported);
-  if (!settings || !modelsReply) {
-    els.modelsAvailableList.replaceChildren();
-    return;
-  }
-  const focused = els.modelsAvailableList.contains(document.activeElement) ? document.activeElement : null;
-  const focusedKey = focused ? `${focused.dataset.provider}\n${focused.dataset.model}` : null;
-  // The checkmark follows the latest `settings`, fresher than the reply.
-  const reply = { ...modelsReply, current: { provider: settings.provider, model: settings.model ?? null } };
-  const items = renderModelList(els.modelsAvailableList, reply, {
-    t,
-    providerLabel,
-    moduleLabels: moduleLabelsFrom(settings),
-    baseUrl: settings.baseUrl,
-    mode: "list",
-    localOnly: true,
-    idPrefix: "optionsModels",
-    onPick: (entry) => {
-      if (!entry.current) setProvider(entry.provider, entry.model);
-    },
-  });
-  if (focusedKey) items.find((item) => `${item.dataset.provider}\n${item.dataset.model}` === focusedKey)?.focus();
-}
-
 // --- Broker message dispatch + wiring (called once from options.js) --------
 
 /** Every `coati:broker-message` reply this page cares about — moved here
  * verbatim from options.js's init() so main stays a thin bootstrap. */
 export function handleBrokerMessage(reply) {
   for (const keyInput of keyInputs.values()) keyInput.handleBrokerMessage(reply);
-  setupGuide.onBrokerMessage(reply);
   if (reply?.type === "settings") {
     lastSettings = reply;
     renderModelSection();
-    setupGuide.onSettings(reply);
     // Any settings change (here, in the panel's model menu, a new key) can
     // add or move entries: re-read the full list.
     requestModels();
@@ -482,42 +346,15 @@ export function handleBrokerMessage(reply) {
     renderModelSection();
   }
   if (reply?.type === "settings.test-result") applyTestResult(reply);
+  // After the page's own state: the block may hand the model picker a new slot.
+  access.onBrokerMessage(reply);
 }
 
-/** Plays `node` from the place it had (`from`, a client rect) to its own, unless motion is reduced. */
-function glide(node, from) {
-  const to = node.getBoundingClientRect();
-  const dy = from.top - to.top;
-  if (!dy || !to.height || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  node.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(0.2, 0, 0, 1)" });
-}
-
-/** "Model" sides/services wiring, called once from options.js's init(). */
+/** "Model" section wiring, called once from options.js's init(). */
 export function wireModelSettings() {
-  setupSides();
-  selectSide(null);
-  // The model list moves between the guide and the service row as "Add a service" opens or
-  // closes: it glides from where it was, so it is seen moving rather than gone.
-  let listFrom = null;
-  els.addService.querySelector("summary").addEventListener("click", () => {
-    addServiceHeld = true;
-    listFrom = els.modelField.getBoundingClientRect();
-  });
-  els.addService.addEventListener("toggle", () => {
-    const from = listFrom;
-    const parent = els.modelField.parentElement;
-    listFrom = null;
-    placeModelField(status === "connected" ? lastSettings : null);
-    if (from?.height && els.modelField.parentElement !== parent) glide(els.modelField, from);
-  });
-  // A service picked in the guide: it stays open through the key and its check.
-  els.setupOnline.addEventListener("change", () => {
-    addServiceHeld = true;
-  });
   els.currentTest.addEventListener("click", () => {
     if (lastSettings) testProvider(lastSettings.provider, "current");
   });
-  els.modelsRefresh.addEventListener("click", () => requestModels());
   wireModelPicker((model) => setProvider(undefined, model));
   els.modelSave.addEventListener("click", () => setProvider(undefined, els.modelInput.value.trim()));
   els.otherAddressBody.append(baseUrlField.element);

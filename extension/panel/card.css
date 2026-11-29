@@ -103,8 +103,7 @@
   box-shadow: var(--shadow-pressed);
 }
 
-.encart-read:focus-visible,
-.encart-read--pointed {
+.encart-read:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -351,11 +350,6 @@
 
 .first-run-label {
   font-weight: 600;
-}
-
-.first-run-hint {
-  margin: 0;
-  color: var(--muted);
 }
 
 /* "Never connected" notice (U2) — same slot as .first-run (under the

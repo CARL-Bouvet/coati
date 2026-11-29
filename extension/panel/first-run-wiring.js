@@ -7,12 +7,13 @@ import { t } from "../lib/i18n-page.js";
 import { getUiLangState } from "../lib/i18n-page.js";
 import { currentLanguageName } from "../lib/language-selector.js";
 import { api } from "../lib/browser-compat.js";
+import { openWelcome } from "../lib/welcome-tab.js";
 import { els } from "./dom-refs.js";
 import { panelState } from "./panel-state.js";
 import { suggestionsFor, siteKeyFor } from "../lib/suggestions.js";
 import { permissionPatternsFor } from "../lib/suggestions-data.js";
 import { hostFromUrl } from "./card-state.js";
-import { startTour, startTourOnce } from "./tour.js";
+import { startTour } from "./tour.js";
 import {
   readButtonState,
   ALL_SITES_ORIGINS,
@@ -26,8 +27,6 @@ import {
   FIRST_RUN_DONE_KEY,
   MODEL_EVER_ANSWERED_KEY,
   MODEL_TUTORIAL_PATH,
-  WELCOME_PROGRAM_PATH,
-  WELCOME_ACCESS_PATH,
 } from "./first-run.js";
 import { currentConnState, headerState, providerState } from "./model-status.js";
 import { AUTH_REQUIRED_TEXT } from "./recovery-blocks.js";
@@ -73,21 +72,27 @@ export async function loadAccessPrefs() {
   accessPrefsLoaded = true;
 }
 
-// Opens the Settings model guide (options.html#setup): the model menu's "add"
-// and the model error banners. "Open settings" buttons about the broker
-// connection itself keep using openOptionsPage().
+/** The model menu's "add" and the model error banners: the welcome tab's access step until a model has
+ * answered once, the Settings guide afterwards. */
 export function openModelTutorial() {
-  api.tabs.create({ url: api.runtime.getURL(MODEL_TUTORIAL_PATH) });
+  if (panelState.modelEverAnswered) api.tabs.create({ url: api.runtime.getURL(MODEL_TUTORIAL_PATH) });
+  else openWelcome("access");
 }
 
 /** The first-run card's "program" step and the connection banner: the welcome tab's program step. */
 export function openProgramTutorial() {
-  api.tabs.create({ url: api.runtime.getURL(WELCOME_PROGRAM_PATH) });
+  openWelcome("program");
 }
 
 /** The first-run card's "model" step and the never-connected notice: the welcome tab's access step. */
 export function openAccessTutorial() {
-  api.tabs.create({ url: api.runtime.getURL(WELCOME_ACCESS_PATH) });
+  openWelcome("access");
+}
+
+/** The banner's "connect Coati": the welcome tab during the first run, Settings afterwards. */
+export function openConnectCoati() {
+  if (firstRunDone || panelState.modelEverAnswered) api.runtime.openOptionsPage();
+  else openWelcome("program");
 }
 
 /** Standalone notice shown while Coati has never gotten a real answer from a
@@ -231,14 +236,12 @@ export function renderFirstRun() {
     connState: headerState(currentConnState), // a program that never answered counts as missing
     providerState,
     modelAnswered: panelState.modelAnswered,
-    pageAccess: readButtonUsed || allSitesGranted || siteGranted,
   });
   if (checks.allMet) {
     firstRunDone = true;
     els.firstRun.hidden = true;
     api.storage.local.set({ [FIRST_RUN_DONE_KEY]: true }).catch(() => {});
     renderNeverConnected();
-    startTourOnce();
     return;
   }
   els.firstRunTitle.textContent = FIRST_RUN_TEXT.title;
@@ -251,7 +254,6 @@ export function renderFirstRun() {
   els.firstRunSteps.replaceChildren(
     firstRunStep("program", checks.program, openProgramTutorial),
     firstRunStep("model", checks.model, openAccessTutorial),
-    firstRunStep("page", checks.page, pointAtReadButton),
   );
   renderFirstRunLang();
   els.firstRun.hidden = false;
@@ -312,12 +314,6 @@ function firstRunStep(check, value, onAction) {
   body.appendChild(label);
 
   if (status === "missing") {
-    if (text.hint) {
-      const hint = document.createElement("p");
-      hint.className = "first-run-hint";
-      hint.textContent = text.hint;
-      body.appendChild(hint);
-    }
     const action = document.createElement("button");
     action.type = "button";
     // Installing the program comes before anything else: its button leads.
@@ -328,16 +324,4 @@ function firstRunStep(check, value, onAction) {
   }
   li.append(mark, body);
   return li;
-}
-
-/** "Show the button": moves focus to the encart button — the user still
- * clicks it themselves (the first read is never launched for them). */
-export function pointAtReadButton() {
-  if (els.readPage.hidden) return;
-  els.readPage.scrollIntoView({ block: "nearest" });
-  els.readPage.focus({ focusVisible: true });
-  // Programmatic focus after a mouse click may not draw :focus-visible —
-  // a short outline of its own makes sure the eye lands on it.
-  els.readPage.classList.add("encart-read--pointed");
-  setTimeout(() => els.readPage.classList.remove("encart-read--pointed"), 2000);
 }

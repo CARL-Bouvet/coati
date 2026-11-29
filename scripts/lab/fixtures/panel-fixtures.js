@@ -1511,61 +1511,9 @@
       permissions: [],
     },
 
-    // T51 — dernière étape : ✓, ✓, ✗ page — la carte désigne le bouton de l'encart (« Montrer le bouton »), rien ne part tout seul.
-    "first-run-page-missing": {
-      firstRun: true,
-      faviconUrl: FAVICON,
-      prompts: [],
-      storageLocal: { "coati:conversation": [], "coati:attachPage": null },
-      status: "connected",
-      providerStatus: PROVIDER_OK,
-      tab: HIDDEN_TAB,
-      extraction: { error: "no-access", origin: "https://exemple-actu.fr" },
-      tabAfterGrant: ARTICLE_TAB,
-      extractionAfterGrant: { context: extractionContextFor(ARTICLE_TAB, "page") },
-      permissions: [],
-    },
 
-    // T51 — « Montrer le bouton » cliqué : focus et contour sur le bouton de l'encart.
-    "first-run-pointed": {
-      firstRun: true,
-      faviconUrl: FAVICON,
-      prompts: [],
-      storageLocal: { "coati:conversation": [], "coati:attachPage": null },
-      status: "connected",
-      providerStatus: PROVIDER_OK,
-      tab: HIDDEN_TAB,
-      extraction: { error: "no-access", origin: "https://exemple-actu.fr" },
-      tabAfterGrant: ARTICLE_TAB,
-      extractionAfterGrant: { context: extractionContextFor(ARTICLE_TAB, "page") },
-      permissions: [],
-      autoAction: { steps: [{ type: "click", selector: ".first-run-step[data-check=\"page\"] .first-run-action", delayMs: 100 }] },
-    },
 
-    // T51 — accès déjà accordé mais modèle KO : ✓, ✗, ✓.
-    "first-run-model-missing-page-ok": {
-      firstRun: true,
-      faviconUrl: FAVICON,
-      prompts: [],
-      storageLocal: { "coati:conversation": [], "coati:attachPage": null },
-      status: "connected",
-      providerStatus: PROVIDER_KO,
-      tab: ARTICLE_TAB,
-      extraction: { context: extractionContextFor(ARTICLE_TAB, "page") },
-      permissions: ALL_SITES,
-    },
 
-    // T51 — accès accordé, programme introuvable : ✗, …, ✓.
-    "first-run-no-program-page-ok": {
-      firstRun: true,
-      faviconUrl: FAVICON,
-      prompts: [],
-      storageLocal: { "coati:conversation": [], "coati:attachPage": null },
-      status: "no-host",
-      tab: ARTICLE_TAB,
-      extraction: { context: extractionContextFor(ARTICLE_TAB, "page") },
-      permissions: ALL_SITES,
-    },
 
     // T51 — ✓, ✓, puis clic sur « Lire cette page » : accès accordé, page lue, carte masquée pour de bon (coati:firstRunDone).
     "first-run-last-click": {

@@ -169,162 +169,10 @@ code { font-size: var(--text-s); }
 .current-test-result { grid-column: 1 / -1; }
 .current-test-result:empty { display: none; }
 
-/* Two sides (options/model-core.js selectSide). Idle: half and half, each a
- * clickable card. Chosen: that side takes the row, the other folds into a
- * labelled strip. data-state on each side: idle | open | folded. Motion only
- * after a user choice (data-animate), never on load. */
-.model-split {
-  --strip: 48px;
-  --split-motion: 220ms ease;
-  display: flex;
-  align-items: stretch;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
-}
-
-.split-side {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-width: 0;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: var(--shadow-raised);
-}
-
-.split-side[data-state="open"] { border-top: 3px solid var(--accent); }
-.split-side[data-state="folded"] { flex: 0 0 var(--strip); }
-
-.model-split[data-animate] > .split-side { transition: flex-grow var(--split-motion), flex-basis var(--split-motion); }
-.model-split[data-animate] .split-body { animation: split-reveal var(--split-motion); }
-
-@keyframes split-reveal {
-  from { opacity: 0; transform: translateY(6px); }
-}
-
-.split-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-4);
-  border: none;
-  border-radius: var(--radius);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.split-head:hover { background: var(--surface); }
-
-.split-head:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* Chevron: right while closed, down while open. */
-.split-head::after {
-  content: "";
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  width: 8px;
-  height: 8px;
-  margin-right: var(--space-1);
-  border-right: 2px solid var(--muted);
-  border-bottom: 2px solid var(--muted);
-  transform: rotate(-45deg);
-}
-
-.split-title {
-  font-size: var(--text-l);
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.split-summary { color: var(--muted); }
-
-.split-side[data-state="open"] > .split-head {
-  padding-block: var(--space-3);
-  border-radius: 0;
-  background: var(--accent-tint);
-}
-
-.split-side[data-state="open"] > .split-head::after { transform: rotate(45deg); }
-
-/* Muted grey falls under 4.5:1 on the dark theme's caramel band. */
-.split-side[data-state="open"] .split-summary,
-.setup-service:has(> input:checked) .setup-service-detail { color: var(--fg); }
-
-/* Folded: the title alone, read top to bottom along the whole strip. Only the
- * title turns: a turned button would take the window's height as its length. */
-.split-side[data-state="folded"] > .split-head {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-4) 0;
-  background: var(--surface);
-}
-
-.split-side[data-state="folded"] > .split-head:hover { background: var(--accent-tint); }
-.split-side[data-state="folded"] .split-summary { display: none; }
-
-.split-side[data-state="folded"] .split-title {
-  writing-mode: vertical-rl;
-  inline-size: max-content;
-  font-size: var(--text-m);
-}
-/* Its chevron points the way the side opens: right from the left strip, left from the right one. */
-.split-side[data-state="folded"] > .split-head::after { transform: rotate(-45deg); }
-.split-side[data-state="folded"]:last-child > .split-head::after { transform: rotate(135deg); }
-
-.split-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
-}
-
-@media (max-width: 640px) {
-  .model-split { flex-direction: column; }
-  .split-side,
-  .split-side[data-state="folded"] { flex: none; }
-
-  .split-side[data-state="folded"] > .split-head {
-    display: grid;
-    padding: var(--space-2) var(--space-4);
-  }
-
-  .split-side[data-state="folded"] .split-title { writing-mode: horizontal-tb; }
-
-  .split-side[data-state="folded"] > .split-head::after,
-  .split-side[data-state="folded"]:last-child > .split-head::after { grid-row: 1; transform: rotate(-45deg); }
-  .split-body { padding: var(--space-3); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .model-split[data-animate] > .split-side { transition: none; }
-  .model-split[data-animate] .split-body { animation: none; }
-}
-
 .tab-block {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.block-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
 }
 
 .model-field-slot:empty { display: none; }
@@ -377,41 +225,8 @@ code { font-size: var(--text-s); }
 
 .model-picker-more { align-self: flex-start; margin: var(--space-1) 0 0 var(--space-2); }
 
-/* Installed models: lib/model-list.js rows in one card. */
-.model-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-1);
-}
-
-.model-list:empty { display: none; }
-
-.model-list-section {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* The side already says "On this computer": screen readers only. */
-.model-list-heading {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.model-list .model-item { padding: var(--space-2); }
-
-.model-item-fit[data-fit="gpu"] { color: var(--success); }
-.model-item-fit[data-fit="shared"] { color: var(--warning); }
-
-/* Folds (<details>): the guide, "Speed up Ollama", "Add a
- * service", the legacy pairing. Inner folds drop the rules. */
-.tab-folds > .fold { border-top: 1px solid var(--divider); }
-.tab-folds > .fold:last-child { border-bottom: 1px solid var(--divider); }
+/* Folds (<details>): "Speed up Ollama", another address, the legacy
+ * pairing. Inner folds drop the rules. */
 
 .fold > summary {
   display: flex;
@@ -609,58 +424,17 @@ kbd {
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
-/* --- Setup guide (options-setup.js): numbered step cards ----------------- */
+/* --- "Speed up Ollama" (options-setup.js) and the "needs a model" lines -- */
 
-.setup-intro {
+.setup-intro,
+.setup-speedup-os {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-}
-
-.setup-steps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.setup-step {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-.setup-step-mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  font-size: var(--text-s);
-  font-weight: 600;
-  background: var(--surface);
-}
-
-.setup-step[data-state="done"] .setup-step-mark { color: var(--success); background: none; border: 2px solid var(--success); }
-.setup-step[data-state="failed"] .setup-step-mark { color: var(--danger); background: none; border: 2px solid var(--danger); }
-
-.setup-step-main,
-.setup-step-body,
-.setup-speedup-os,
-.setup-services {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   min-width: 0;
 }
 
-.setup-step-main { padding-top: 3px; }
-
-.setup-step-body { align-items: flex-start; }
-
-.setup-step-body > * { max-width: 100%; }
+.setup-speedup-os { gap: var(--space-2); }
 
 .setup-links,
 .setup-env-row {
@@ -671,8 +445,7 @@ kbd {
   width: 100%;
 }
 
-.setup-env-value,
-.setup-service-detail {
+.setup-env-value {
   font-size: var(--text-s);
   color: var(--muted);
 }
@@ -682,18 +455,11 @@ kbd {
 .setup-speedup-steps > li + li { margin-top: var(--space-2); }
 .setup-speedup-steps > li > * + * { margin-top: var(--space-1); }
 
-.setup-step-result { color: var(--muted); }
-.setup-step[data-state="done"] > .setup-step-main > .setup-step-result,
-.setup-step-result[data-tone="ok"] { color: var(--success); }
-.setup-step[data-state="failed"] > .setup-step-main > .setup-step-result,
-.setup-step-result[data-tone="error"] { color: var(--danger); }
-
 .setup-env-row > .setup-command { flex: 1 1 16em; width: auto; }
 
-/* Speed up: the OS is a small label, the case under it ("system service", "started by hand")
+/* The OS is a small label, the case under it ("system service", "started by hand")
  * is the reader's choice and reads as the heading of its steps. */
-.setup-speedup-case-title,
-h4.setup-subtitle {
+.setup-speedup-case-title {
   margin: var(--space-2) 0 0;
   font-size: var(--text-m);
   font-weight: 600;
@@ -706,63 +472,6 @@ h4.setup-subtitle {
   color: var(--muted);
 }
 
-.setup-memory-hint:empty { display: none; }
-
-.setup-warning {
-  padding: var(--space-3) var(--space-4);
-  color: var(--banner-fg);
-  background: var(--banner-bg);
-  border: 1px solid var(--banner-border);
-  border-radius: var(--radius);
-}
-
-.setup-services { gap: 2px; padding: var(--space-1); }
-
-.setup-service {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2);
-}
-
-.setup-service input { margin: 3px 0 0; }
-
-.setup-service-text { display: flex; flex-direction: column; min-width: 0; }
-
-/* The checked row's band bolds its label: only the name stays bold. */
-.setup-service-purpose,
-.setup-service-detail { font-weight: 400; }
-
-.setup-service-purpose { font-size: var(--text-s); }
-
-.setup-service-chosen .setup-service-name { font-weight: 600; }
-
-.setup-todo > li + li { margin-top: var(--space-1); }
-.setup-todo-title { font-weight: 600; margin-top: var(--space-2); }
-.setup-todo-title:first-child { margin-top: 0; }
-
-/* Online guide: one block that moves forward (service, access, model). */
-.setup-online-block,
-.setup-online-access,
-.setup-online-key,
-.setup-online-model {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.setup-online-access,
-.setup-online-key { gap: var(--space-2); align-items: flex-start; }
-
-.setup-online-access > *,
-.setup-online-key > * { max-width: 100%; }
-
-.setup-online-access > .setup-online-fold { align-self: stretch; }
-
-.setup-online-block :is(.setup-text, .help, .setup-step-result, .setup-service-chosen) { margin: 0; }
-
-.setup-online-model:empty { display: none; }
 
 /* --- Narrow: the menu becomes a row above the content -------------------- */
 

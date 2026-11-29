@@ -2,8 +2,11 @@
 // user's system. The file names carry no version, so "releases/latest/download"
 // stays a stable address (scripts/package.sh builds them).
 
+import { api } from "./browser-compat.js";
+
 export const RELEASE_DOWNLOAD_BASE = "https://github.com/CARL-Bouvet/coati/releases/latest/download/";
 export const INSTALL_DOC_URL = "https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md#other-systems";
+export const SNAP_DOC_URL = "https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md#flatpak-or-snap";
 
 // kind -> file per CPU family. Windows ships x64 only (Windows on ARM runs it).
 const FILES = {
@@ -14,26 +17,8 @@ const FILES = {
 };
 const KINDS_BY_OS = { windows: ["windows"], mac: ["mac"], linux: ["deb", "rpm"] };
 
-/** runtime.getPlatformInfo() -> { os: "windows"|"mac"|"linux"|null, arch: "arm"|"x64" }.
- * Chrome says "arm64", Firefox "arm" for any ARM; everything else is x64. */
-export function platformFromInfo(info) {
-  const os = { win: "windows", mac: "mac", linux: "linux" }[info?.os] ?? null;
-  return { os, arch: /^(arm|aarch64)/i.test(String(info?.arch ?? "")) ? "arm" : "x64" };
-}
-
-/** The installer buttons for a system: [{ kind, file, url }] — one for
- * Windows and macOS, two for Linux (.deb, .rpm), none when the system is unknown. */
-export function programDownloads(os, arch) {
-  const family = arch === "arm" ? "arm" : "x64";
-  return (KINDS_BY_OS[os] ?? []).map((kind) => {
-    const file = FILES[kind][family];
-    return { kind, file, url: RELEASE_DOWNLOAD_BASE + file };
-  });
-}
-
-// Button labels and per-system help texts, shared by Settings (options/program-step.js)
-// and the welcome page.
-export const DOWNLOAD_LABELS = {
+// Button labels and the help for the warnings each system shows (locale keys).
+const DOWNLOAD_LABELS = {
   windows: "setup_program_download_windows",
   mac_arm: "setup_program_download_mac_arm",
   mac_x64: "setup_program_download_mac_x64",
@@ -43,5 +28,33 @@ export const DOWNLOAD_LABELS = {
 export const HELP_KEYS = {
   windows: ["setup_program_win_1", "setup_program_win_2", "setup_program_win_3"],
   mac: ["setup_program_mac_1", "setup_program_mac_2", "setup_program_mac_3", "setup_program_mac_4"],
-  linux: ["setup_program_linux_1"],
 };
+
+/** runtime.getPlatformInfo() -> { os: "windows"|"mac"|"linux"|null, arch: "arm"|"x64" }.
+ * Chrome says "arm64", Firefox "arm" for any ARM; everything else is x64. */
+export function platformFromInfo(info) {
+  const os = { win: "windows", mac: "mac", linux: "linux" }[info?.os] ?? null;
+  return { os, arch: /^(arm|aarch64)/i.test(String(info?.arch ?? "")) ? "arm" : "x64" };
+}
+
+/** This computer: { os, arch: "arm"|"x64"|null }. The CPU comes from Chromium's
+ * client hint when there is one, else from getPlatformInfo. arch null: unknown. */
+export async function detectPlatform() {
+  const info = await api.runtime.getPlatformInfo().catch(() => null);
+  const hint = await navigator.userAgentData?.getHighEntropyValues?.(["architecture"]).catch(() => null);
+  const arch = hint?.architecture || info?.arch;
+  return { os: platformFromInfo(info).os, arch: arch ? platformFromInfo({ arch }).arch : null };
+}
+
+/** The installers for a system: [{ kind, label, url }] — one for Windows, one
+ * for macOS (both chips when arch is unknown), two for Linux (.deb, .rpm),
+ * none when the system is unknown. `label`: locale key. */
+export function programDownloads(os, arch) {
+  return (KINDS_BY_OS[os] ?? []).flatMap((kind) =>
+    (arch ? [arch] : kind === "mac" ? ["arm", "x64"] : ["x64"]).map((family) => ({
+      kind,
+      label: DOWNLOAD_LABELS[kind === "mac" ? `mac_${family}` : kind],
+      url: RELEASE_DOWNLOAD_BASE + FILES[kind][family],
+    })),
+  );
+}

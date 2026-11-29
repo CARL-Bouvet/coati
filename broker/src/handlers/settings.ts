@@ -269,6 +269,8 @@ function settingsTestFailureMessageForCode(providerId: ProviderId, code: TestCon
   switch (code) {
     case "auth-required":
       return t("auth.apiKeyRejected", lang);
+    case "auth-expired":
+      return t("auth.chatgpt.expired", lang);
     case "quota-exceeded":
       return t("provider.quotaExceeded", lang);
     case "rate-limited":

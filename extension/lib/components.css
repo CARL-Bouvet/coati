@@ -569,7 +569,7 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
 }
 
 /* --- Focus ring ---------------------------------------------------------- */
-:is(.c-button, .c-icon-button, .c-link, .c-text-link, .c-switch):focus-visible {
+:is(.c-button, .c-icon-button, .c-link, .c-text-link, .c-switch, .c-segment):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -664,6 +664,7 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
   align-items: baseline;
   gap: var(--space-2);
   flex: 1 1 14em;
+  margin: 0;
   color: var(--muted);
 }
 
@@ -671,6 +672,9 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
 .key-input-status[data-tone="error"] { color: var(--danger); }
 .key-input-mark { font-weight: 700; }
 .key-input-mark:empty { display: none; }
+/* A caution under the verdict is not part of the verdict's colour. */
+.key-input-status-detail { display: block; font-size: var(--text-m); color: var(--fg); }
+.key-input-status-detail:empty { display: none; }
 
 .key-input-notes {
   margin: 0;
@@ -723,3 +727,209 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
 }
 
 .setup-copy { flex: none; }
+
+/* --- Way to a model (lib/access-block.js), welcome page and settings ---------
+ * Two sides as raised pills, the chosen one pressed and caramel; under it the
+ * local steps, or the flat list of online services with one of them open. */
+.access,
+.access-pane,
+.access-service-body,
+.access-action,
+.access-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The block's own text size on any page (the welcome page reads at 16 px). */
+.access { gap: var(--space-4); font-size: var(--text-m); }
+
+.access-action,
+.access-key { gap: var(--space-2); align-items: flex-start; }
+
+.access-action > *,
+.access-key > * { max-width: 100%; }
+
+.access-key > .key-input { align-self: stretch; }
+
+.c-segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  max-width: 100%;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.c-segment {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: var(--shadow-raised);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.c-segment:hover { box-shadow: var(--shadow-hover); }
+
+.c-segment[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  box-shadow: var(--shadow-pressed);
+}
+
+.access-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.access-host {
+  display: block;
+  font-size: var(--text-s);
+  color: var(--muted);
+}
+
+.access-host:empty { display: none; }
+
+.access-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.access-row > .c-note { flex: 1 1 16em; }
+
+.access-models {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The local models: one card, like the service list, names at the same inset. */
+.access-pane[data-side="local"] > .access-models {
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-raised);
+}
+
+/* A failed check reads on its own line; its link and buttons go under it. */
+.access-key .key-input-status { flex-basis: 100%; }
+
+.access-models:empty { display: none; }
+
+.access-models .model-list-section { display: flex; flex-direction: column; gap: var(--space-1); }
+.access-models .model-item { padding: var(--space-2) var(--space-3); }
+/* ✓ at the row's end, so every name starts at the services' inset. */
+.access-models .model-item-check { order: 1; margin-left: auto; }
+.access-models .model-item-fit[data-fit="gpu"] { color: var(--success); }
+.access-models .model-item-fit[data-fit="shared"] { color: var(--warning); }
+
+/* The pill already says "On this computer": screen readers only. */
+.access-models .model-list-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.access-services {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-raised);
+}
+
+.access-service + .access-service { border-top: 1px solid var(--divider); }
+
+/* Name and cost, then the state at the end of the line, or under them when it does not fit. */
+.access-service-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+}
+
+/* On the white card the hover band alone barely shows the keyboard focus. */
+.access-service-head.c-row:focus-visible,
+.access-models .c-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.access-service-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.access-service-name { font-weight: 600; }
+
+/* What the access costs: a neutral outlined tag (a fact, not a judgement: no red or green). */
+.access-cost {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  font-size: var(--text-s);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.access-steps .access-cost {
+  margin-left: var(--space-2);
+  vertical-align: middle;
+}
+
+.access-service-state {
+  font-size: var(--text-s);
+  color: var(--success);
+}
+
+.access-service-state:empty { display: none; }
+
+.access-service-desc {
+  flex: 0 0 100%;
+  font-size: var(--text-s);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Muted grey falls under 4.5:1 on the dark themes' open band. */
+.access-service-head[aria-expanded="true"] :is(.access-service-desc, .access-service-state, .access-cost) { color: var(--fg); }
+.access-service-head[aria-expanded="true"] .access-cost { border-color: var(--muted); }
+
+.access-service-body { padding: var(--space-3) var(--space-3) var(--space-4); }
+
+.access-fold > summary {
+  cursor: pointer;
+  color: var(--link);
+}
+
+.access-fold[open] > summary { margin-bottom: var(--space-2); }
+
+.access-done { color: var(--success); }
+
+.access-service-state[data-tone="error"],
+.access-alert { color: var(--danger); }
+
+.access-alert:empty { display: none; }

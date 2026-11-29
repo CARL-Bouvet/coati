@@ -1,9 +1,21 @@
 #!/bin/sh
 # Coati local program installer (Linux, macOS). Downloads coati-broker from the
 # GitHub release, verifies its SHA-256 checksum, then runs its own installer
-# for the current user. Never uses sudo. Extra arguments go to the program
-# (for example --dry-run). COATI_VERSION=v0.1.6 picks a specific release.
+# for the current user. Never uses sudo. Made to be piped: it reads no input.
+#
+#   curl -fsSL https://getcoati.com/install.sh | sh
+#   curl -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run
+#   curl -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh
+#
+# Extra arguments go to the program (--dry-run prints what would change).
 set -eu
+
+case "${1:-}" in
+  -h | --help)
+    echo "Usage: curl -fsSL https://getcoati.com/install.sh | sh -s -- [--dry-run]"
+    echo "COATI_VERSION=v0.1.6 picks a specific release."
+    exit 0 ;;
+esac
 
 DOCS=https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md
 REPO=https://github.com/CARL-Bouvet/coati/releases
@@ -64,7 +76,7 @@ actual=$(sha256 "$tmp/$asset")
 [ "$expected" = "$actual" ] || fail "checksum mismatch for $asset; nothing installed"
 
 chmod +x "$tmp/$asset"
-"$tmp/$asset" --install "$@"
+"$tmp/$asset" --install "$@" </dev/null
 
 case " $* " in
   *" --dry-run "*) ;; # nothing was installed: the program already said so

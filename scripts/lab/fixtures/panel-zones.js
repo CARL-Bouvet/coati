@@ -18,6 +18,7 @@
   var ZONES = [
     { selector: ".topbar", zone: "Z1", rank: "tertiary" },
     { selector: "#connectionBanner", zone: "Z2", rank: "secondary" },
+    { selector: "#firstRun", zone: "Z7", rank: "secondary" },
     { selector: "#siteCard", zone: "Z3", rank: "secondary" },
     { selector: "#siteCard .site-card-head", zone: "Z3a", rank: "secondary" },
     { selector: "#siteCard .site-card-actions", zone: "Z3b", rank: "primary" },

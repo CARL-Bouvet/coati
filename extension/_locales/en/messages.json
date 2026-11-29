@@ -93,7 +93,7 @@
     "message": "An error occurred."
   },
   "common_error_quota_exceeded": {
-    "message": "Your account with the provider has no credit left."
+    "message": "This model needs credits."
   },
   "common_error_rate_limited": {
     "message": "The provider is getting too many requests right now."
@@ -552,7 +552,7 @@
     }
   },
   "panel_recharge_at": {
-    "message": "Add credit at $NAME$",
+    "message": "Add credits at $NAME$",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -866,18 +866,6 @@
   "panel_first_run_model_action": {
     "message": "Connect a model"
   },
-  "panel_first_run_page_ok": {
-    "message": "Page access granted"
-  },
-  "panel_first_run_page_missing": {
-    "message": "Give it access to the page"
-  },
-  "panel_first_run_page_hint": {
-    "message": "Click \"Read this page\" at the top of the card. The browser will ask for access to all sites; Coati only reads a page when you click."
-  },
-  "panel_first_run_page_action": {
-    "message": "Show the button"
-  },
   "panel_first_run_mark_done": {
     "message": "done"
   },
@@ -1102,7 +1090,7 @@
     "message": "Connected"
   },
   "options_credit_unchecked": {
-    "message": "This check cannot see your remaining credit."
+    "message": "The balance can't be seen from here: without credit on the account, questions will be refused."
   },
   "options_claude_cli_auth_required": {
     "message": "Claude session expired or disconnected."
@@ -1201,7 +1189,7 @@
     "message": "Paste the key here"
   },
   "keyInput_placeholder_replace": {
-    "message": "Paste a new key to replace the current one"
+    "message": "Paste the new key"
   },
   "keyInput_show": {
     "message": "Show"
@@ -1225,7 +1213,7 @@
     "message": "The service refused this key: check that it was copied in full, or create a new one on its website."
   },
   "keyInput_fail_credit": {
-    "message": "This account has no credit: add some on the service's website, then click “Check again”."
+    "message": "This model needs credits: add some on the service's website, then try again."
   },
   "keyInput_fail_busy": {
     "message": "The service is getting too many requests: wait a minute, then click “Check again”."
@@ -1302,32 +1290,8 @@
   "setup_copy_manual": {
     "message": "Selected: press Ctrl+C to copy"
   },
-  "setup_try_title": {
-    "message": "Try it on a page"
-  },
-  "setup_try_text": {
-    "message": "Open any web page, then click the Coati icon in the browser toolbar. If it isn't there, click the puzzle-piece icon and pin Coati."
-  },
-  "setup_local_install_title": {
-    "message": "Install a local model tool"
-  },
-  "setup_local_install_text": {
-    "message": "Pick one. Both are free and run the model on your computer."
-  },
   "setup_local_download_ollama": {
     "message": "Download Ollama"
-  },
-  "setup_local_download_lmstudio": {
-    "message": "Download LM Studio"
-  },
-  "setup_local_why_ollama": {
-    "message": "Ollama is the default: through its own API, Coati sizes the model's context to the page. Through the OpenAI-compatible API (LM Studio), it can't, and long pages may be cut."
-  },
-  "setup_local_connect_title": {
-    "message": "Connect Coati"
-  },
-  "setup_local_running_text": {
-    "message": "With Ollama, Coati switches to it and checks that it responds on this computer."
   },
   "setup_local_running_check": {
     "message": "Use Ollama and check"
@@ -1335,78 +1299,11 @@
   "setup_local_running_ok": {
     "message": "Ollama is responding."
   },
-  "setup_local_unreachable": {
-    "message": "Ollama isn't responding. Check that it is running (step 1), then try again."
-  },
   "setup_local_model_title": {
-    "message": "Download a model with it"
-  },
-  "setup_local_model_text": {
-    "message": "Coati recommends no model: the right one depends on your computer. Each tool explains how to download one:"
-  },
-  "setup_local_docs_ollama": {
-    "message": "Ollama: getting started"
-  },
-  "setup_local_docs_lmstudio": {
-    "message": "LM Studio: download a model"
-  },
-  "setup_local_find_text": {
-    "message": "Find models in the Ollama library or on Hugging Face."
+    "message": "Download a model with it (small ones weigh 1 to 4 GB)"
   },
   "setup_local_find_ollama": {
     "message": "Ollama library"
-  },
-  "setup_local_find_hf": {
-    "message": "Hugging Face (GGUF)"
-  },
-  "setup_local_cap_gpu": {
-    "message": "A model up to about $GPU$ GB runs on the graphics card (fast); larger ones, up to about $MAX$ GB, run in memory (slower).",
-    "placeholders": {
-      "gpu": {
-        "content": "$1",
-        "example": "4.9"
-      },
-      "max": {
-        "content": "$2",
-        "example": "12.9"
-      }
-    }
-  },
-  "setup_local_cap_unified": {
-    "message": "A model up to about $GB$ GB runs well on this shared memory; larger ones don't fit.",
-    "placeholders": {
-      "gb": {
-        "content": "$1",
-        "example": "10.5"
-      }
-    }
-  },
-  "setup_local_model_ok": {
-    "message": "The model is ready."
-  },
-  "setup_local_model_missing": {
-    "message": "The model $MODEL$ isn't in Ollama yet: download it (step 2).",
-    "placeholders": {
-      "model": {
-        "content": "$1",
-        "example": "gemma3:4b"
-      }
-    }
-  },
-  "setup_local_no_model": {
-    "message": "No model is installed in Ollama yet: download one (step 2)."
-  },
-  "setup_local_choose_model": {
-    "message": "Ollama is running and has models: pick one under “Installed models” at the top of this section."
-  },
-  "setup_lmstudio_text": {
-    "message": "In LM Studio, open the Developer tab and turn on Start server (it is off by default)."
-  },
-  "setup_lmstudio_use": {
-    "message": "Use LM Studio and check"
-  },
-  "setup_lmstudio_ok": {
-    "message": "LM Studio is responding. Pick its model in the “Model” section below."
   },
   "setup_speedup_title": {
     "message": "Speed up Ollama"
@@ -1474,57 +1371,11 @@
   "setup_online_service_title": {
     "message": "Choose a service"
   },
-  "setup_online_free_warning": {
-    "message": "OpenRouter's free models may keep the texts you send them, and use them. Don't send anything confidential."
-  },
-  "setup_online_free_detail": {
-    "message": "Free models: up to $PERDAY$ questions a day, $WITHCREDIT$ if you buy at least $CREDIT$ of credit.",
-    "placeholders": {
-      "perday": {
-        "content": "$1",
-        "example": "50"
-      },
-      "withcredit": {
-        "content": "$2",
-        "example": "1000"
-      },
-      "credit": {
-        "content": "$3",
-        "example": "10 $US"
-      }
-    }
-  },
-  "setup_online_paid_detail": {
-    "message": "Paid: about $COST$ per question on a page of about $WORDS$ words.",
-    "placeholders": {
-      "cost": {
-        "content": "$1",
-        "example": "0,006 $US"
-      },
-      "words": {
-        "content": "$2",
-        "example": "2000"
-      }
-    }
-  },
-  "setup_online_freetier_detail": {
-    "message": "Free key with limits; beyond that, about $COST$ per question on a page of about $WORDS$ words.",
-    "placeholders": {
-      "cost": {
-        "content": "$1",
-        "example": "0,002 $US"
-      },
-      "words": {
-        "content": "$2",
-        "example": "2000"
-      }
-    }
-  },
   "setup_online_purpose_openrouter": {
     "message": "Many models from several companies behind one key, some free. Free models may keep your texts."
   },
   "setup_online_purpose_chatgpt": {
-    "message": "Your ChatGPT Plus or Pro plan: no key, no credit to buy."
+    "message": "Your ChatGPT account: no key, no credit to buy."
   },
   "setup_online_purpose_claude": {
     "message": "Anthropic's own models, Claude."
@@ -1541,74 +1392,8 @@
   "setup_online_purpose_google": {
     "message": "The models of Google, Gemini."
   },
-  "setup_online_others": {
-    "message": "Other services"
-  },
-  "setup_online_account_text": {
-    "message": "Create an account (or sign in), open the API keys page, create a key, then copy it."
-  },
-  "setup_online_change": {
-    "message": "Change"
-  },
-  "setup_online_which_title": {
-    "message": "Which access to choose?"
-  },
-  "setup_online_which_openrouter": {
-    "message": "OpenRouter (recommended): connect it in one click, then add credit; each question is paid from that credit. The same account gives access to Claude, GPT and Gemini."
-  },
-  "setup_online_which_chatgpt": {
-    "message": "A ChatGPT Plus or Pro subscription: sign in with ChatGPT and each question counts against your plan, with no key or credit to buy. On Plus, the 5-hour limit is shared with your other apps."
-  },
-  "setup_online_which_api_key": {
-    "message": "A Claude (Anthropic) or OpenAI key: you buy credit in advance on their site, with no monthly plan. You need an account with each."
-  },
-  "setup_online_which_free": {
-    "message": "A free key: Google Gemini from Google AI Studio, or Mistral's free tier. Both have usage limits, and on the free key Google may use your texts to improve its products."
-  },
   "setup_online_which_claude_plan": {
     "message": "A Claude Pro or Max subscription cannot be used in Coati. Anthropic reserves it for its own apps; Coati needs an API key, which is separate from the subscription."
-  },
-  "setup_online_do_account_link": {
-    "message": "Create an account on $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1",
-        "example": "OpenRouter"
-      }
-    }
-  },
-  "setup_online_do_account_rest": {
-    "message": "(or sign in)."
-  },
-  "setup_online_do_credit_link": {
-    "message": "Add credit"
-  },
-  "setup_online_do_credit_rest": {
-    "message": "— a new key answers only once the account has credit."
-  },
-  "setup_online_do_key_link": {
-    "message": "Create a key"
-  },
-  "setup_online_do_key_rest": {
-    "message": "and name it “Coati”."
-  },
-  "setup_online_do_key_rest_claude": {
-    "message": "and name it “Coati”, in the “Default workspace” (an organization-wide key does not work here)."
-  },
-  "setup_online_do_copy": {
-    "message": "Copy it right away: the service shows it only once."
-  },
-  "setup_online_signup": {
-    "message": "Open $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1",
-        "example": "OpenRouter"
-      }
-    }
-  },
-  "setup_online_keys_page": {
-    "message": "API keys page"
   },
   "setup_oauth_signin": {
     "message": "Sign in with $NAME$",
@@ -1646,26 +1431,8 @@
   "setup_online_have_key": {
     "message": "I already have a key"
   },
-  "setup_online_openrouter_privacy": {
-    "message": "If a free model refuses to answer, allow free models in OpenRouter's privacy settings."
-  },
-  "setup_online_privacy_link": {
-    "message": "Privacy settings"
-  },
-  "setup_online_claude_subscriber": {
-    "message": "You already pay for Claude Max or Team:"
-  },
-  "setup_online_claude_subscriber_credit": {
-    "message": "on claude.ai, click “Link organization”: your plan then pays for the API every month."
-  },
-  "setup_online_claude_others": {
-    "message": "Without a plan, or with Claude Pro (no API credit included):"
-  },
   "setup_online_ready": {
     "message": "Coati is set up."
-  },
-  "setup_online_no_key": {
-    "message": "I don't have a key yet"
   },
   "setup_online_plan_claude_link": {
     "message": "Claim your plan's API credit"
@@ -1673,44 +1440,68 @@
   "setup_online_plan_openai": {
     "message": "A ChatGPT subscription (Plus, Pro) does not cover the API: it is billed separately and includes no API credit."
   },
-  "setup_online_plan_mistral": {
-    "message": "A Mistral plan (Free, Pro) includes monthly usage shared with the API: create the key with the same account, nothing to claim. Beyond it, usage draws on prepaid credit."
-  },
-  "setup_online_plan_google": {
-    "message": "On the free key, Google may use your texts to improve its products. A Google AI subscription (Pro, Ultra) does not cover the API; it includes a monthly Google Cloud credit, usable only with a prepaid balance in AI Studio."
-  },
   "setup_online_plan_google_link": {
     "message": "Google Developer Program"
-  },
-  "setup_online_openrouter_quota": {
-    "message": "Free-model limit: $PERMIN$ questions per minute.",
-    "placeholders": {
-      "permin": {
-        "content": "$1",
-        "example": "20"
-      }
-    }
-  },
-  "setup_online_paid_billing": {
-    "message": "Paid service: add a payment method or credit, then set a monthly spending cap (reminder in the next step)."
-  },
-  "setup_online_prepaid": {
-    "message": "Prepaid service: you buy credit in advance and never spend more than that credit."
-  },
-  "setup_online_key_text": {
-    "message": "A key from this service usually starts with “$PREFIX$”.",
-    "placeholders": {
-      "prefix": {
-        "content": "$1",
-        "example": "sk-or-"
-      }
-    }
   },
   "welcome_title": {
     "message": "Welcome to Coati"
   },
   "welcome_lead": {
     "message": "Coati is an open source extension (AGPL-3.0). Plug in the AI model of your choice: it answers your questions about the page you are reading, and runs web searches, with its sources."
+  },
+  "access_get_key": {
+    "message": "Get my key"
+  },
+  "access_change_key": {
+    "message": "Change key"
+  },
+  "access_state_invalid": {
+    "message": "Key refused"
+  },
+  "access_state_expired": {
+    "message": "Expired"
+  },
+  "access_state_no_credit": {
+    "message": "This model needs credits"
+  },
+  "access_state_limit": {
+    "message": "Limit reached"
+  },
+  "access_chatgpt_expired": {
+    "message": "Your ChatGPT session has expired: sign in again."
+  },
+  "access_chatgpt_limit": {
+    "message": "Your ChatGPT plan has reached its usage limit. Try again once it renews."
+  },
+  "access_cost_free": {
+    "message": "Free"
+  },
+  "access_cost_limited": {
+    "message": "Free, with limits"
+  },
+  "access_cost_paid": {
+    "message": "Paid: credits"
+  },
+  "access_cost_detail_openrouter": {
+    "message": "Free with the models marked free (50 questions a day without credit); the others need credits."
+  },
+  "access_cost_detail_chatgpt": {
+    "message": "Works with a free ChatGPT account, with limited models; full models with Plus or Pro."
+  },
+  "access_cost_detail_mistral": {
+    "message": "Mistral's free plan covers only its chat. The API needs billing turned on."
+  },
+  "access_cost_detail_google": {
+    "message": "Free key, no card, with rate limits. On the free tier, Google may use your questions to improve its models."
+  },
+  "access_models_free": {
+    "message": "Free"
+  },
+  "access_models_paid": {
+    "message": "Paid: credits needed"
+  },
+  "keyInput_fail_expired": {
+    "message": "This key has expired: create a new one on the service's site."
   },
   "welcome_lead_privacy": {
     "message": "With a model running on your computer (Ollama, for example), your conversations with it stay with you. With an online service (OpenRouter, ChatGPT, Anthropic…), your questions and the pages Coati reads to answer them are sent to that service."
@@ -1730,32 +1521,23 @@
   "welcome_step_program_text": {
     "message": "It links your browser to your AI model and keeps your sign-in keys on this computer."
   },
+  "welcome_program_linux_command": {
+    "message": "Paste this command into a terminal, then press Enter:"
+  },
+  "welcome_program_linux_packages": {
+    "message": "Or download a package:"
+  },
+  "welcome_program_snap_link": {
+    "message": "Manual pairing guide"
+  },
+  "welcome_program_late_help": {
+    "message": "Still waiting after two minutes: the help for your system is open above."
+  },
+  "welcome_program_late": {
+    "message": "Still waiting after two minutes: check that the installation went through to the end."
+  },
   "welcome_step_access_title": {
     "message": "Choose how to reach an AI model"
-  },
-  "welcome_access_openrouter": {
-    "message": "OpenRouter"
-  },
-  "welcome_access_openrouter_desc": {
-    "message": "One account, connected in one click."
-  },
-  "welcome_access_chatgpt": {
-    "message": "ChatGPT (Plus or Pro)"
-  },
-  "welcome_access_chatgpt_desc": {
-    "message": "Sign in with your ChatGPT subscription."
-  },
-  "welcome_access_paid": {
-    "message": "Paid API key"
-  },
-  "welcome_access_paid_desc": {
-    "message": "Claude, Mistral, OpenAI…"
-  },
-  "welcome_access_free": {
-    "message": "Free key"
-  },
-  "welcome_access_free_desc": {
-    "message": "Gemini, Mistral."
   },
   "welcome_access_local_unreachable": {
     "message": "Ollama does not answer. Start it, then try again."
@@ -1763,17 +1545,8 @@
   "welcome_access_local_none": {
     "message": "Ollama has no model yet. Download one from its library:"
   },
-  "welcome_access_free_google": {
-    "message": "With the free key, Google may use your texts to improve its products."
-  },
-  "welcome_access_more": {
-    "message": "More options in Settings"
-  },
   "welcome_step_first_title": {
     "message": "Ask a first question"
-  },
-  "welcome_step_first_text": {
-    "message": "Pin the Coati icon, open a page, then click the icon."
   },
   "welcome_step_theme_title": {
     "message": "Just for fun: a theme for your panel"
@@ -1823,26 +1596,17 @@
   "theme_desc_ardoise": {
     "message": "Grey and caramel, the first theme"
   },
-  "welcome_pin_title": {
-    "message": "Pin the icon"
+  "welcome_pin_step1": {
+    "message": "Click the puzzle piece to the right of the address bar."
   },
-  "welcome_pin_step1_chromium": {
-    "message": "Click the extensions icon (the puzzle piece), to the right of the address bar."
+  "welcome_pin_step3": {
+    "message": "On any page, click Coati's icon and ask your question."
   },
   "welcome_pin_step2_chromium": {
     "message": "Click the pin next to \"Coati\"."
   },
-  "welcome_pin_step3_chromium": {
-    "message": "Coati's icon then stays in the toolbar: a click opens the panel."
-  },
-  "welcome_pin_step1_gecko": {
-    "message": "Click the extensions button (the puzzle piece), to the right of the address bar."
-  },
   "welcome_pin_step2_gecko": {
     "message": "Click the gear icon next to \"Coati\", then \"Pin to Toolbar\"."
-  },
-  "welcome_pin_step3_gecko": {
-    "message": "Coati's icon then stays in the toolbar: a click opens the sidebar."
   },
   "prompts_page_title": {
     "message": "My prompts — Coati"
@@ -1961,12 +1725,6 @@
   "model_list_online": {
     "message": "Online"
   },
-  "model_split_local_summary": {
-    "message": "Free and private. Needs a recent computer."
-  },
-  "model_split_online_summary": {
-    "message": "Fast, pay per use. Needs a key."
-  },
   "model_list_size_gb": {
     "message": "$GB$ GB",
     "placeholders": {
@@ -1987,9 +1745,6 @@
   },
   "model_list_add": {
     "message": "Add a model…"
-  },
-  "model_list_loading": {
-    "message": "Looking for models…"
   },
   "model_list_unavailable": {
     "message": "The local program could not list the models."
@@ -2028,15 +1783,6 @@
       "where": {
         "content": "$2",
         "example": "local"
-      }
-    }
-  },
-  "setup_local_model_chosen": {
-    "message": "Coati now uses $MODEL$.",
-    "placeholders": {
-      "model": {
-        "content": "$1",
-        "example": "qwen3:4b"
       }
     }
   },
@@ -2089,9 +1835,6 @@
       }
     }
   },
-  "setup_local_none_fit": {
-    "message": "This computer is short on memory for a local model. An online service will be more comfortable."
-  },
   "model_list_provider_local": {
     "message": "on this computer"
   },
@@ -2107,17 +1850,8 @@
   "options_test_short": {
     "message": "Test"
   },
-  "options_installed_title": {
-    "message": "Installed models"
-  },
-  "options_refresh": {
-    "message": "Refresh"
-  },
   "options_services_title": {
     "message": "Configured services"
-  },
-  "options_add_service": {
-    "message": "Add a service"
   },
   "options_other_address_title": {
     "message": "Another OpenAI-compatible address"
@@ -2169,9 +1903,6 @@
   },
   "options_service_key": {
     "message": "Key"
-  },
-  "options_local_guide_title": {
-    "message": "Set up a local model, step by step"
   },
   "options_current_default_model": {
     "message": "Service's default model"
@@ -2351,29 +2082,14 @@
   "panel_search_pages_title": {
     "message": "Pages opened"
   },
-  "setup_search_title": {
-    "message": "Ask for a search"
+  "setup_program_line_ok": {
+    "message": "Local program: connected"
   },
-  "setup_search_example_1": {
-    "message": "Find 3 open-source projects on GitHub to generate professional images without a subscription, with links"
+  "setup_program_line_missing": {
+    "message": "Local program: not found"
   },
-  "setup_search_example_2": {
-    "message": "Compare small hydro turbines for a stream under 2,000 €, table with prices and links"
-  },
-  "setup_search_text": {
-    "message": "Ask in your question: Coati searches the web, opens the pages it picks and cites its sources. Searching needs the \"all sites\" permission."
-  },
-  "setup_search_model": {
-    "message": "For searches and comparisons, an online model does far better. Local models up to 8B usually run a single search and may invent details such as prices."
-  },
-  "setup_program_title": {
-    "message": "Install the local program"
-  },
-  "setup_program_step_title": {
-    "message": "Download the program for your computer"
-  },
-  "setup_program_text": {
-    "message": "Coati needs a small program on this computer to talk to your model. Download it and open it. This page notices when it is ready."
+  "setup_program_install_link": {
+    "message": "Install the program"
   },
   "setup_program_download_windows": {
     "message": "Download for Windows"
@@ -2385,16 +2101,13 @@
     "message": "Download for Mac (Intel chip)"
   },
   "setup_program_download_deb": {
-    "message": "Download for Ubuntu / Debian / Mint"
+    "message": "Ubuntu, Debian, Mint (.deb)"
   },
   "setup_program_download_rpm": {
-    "message": "Download for Fedora / openSUSE"
+    "message": "Fedora, openSUSE (.rpm)"
   },
   "setup_program_other": {
-    "message": "Other system or other distribution"
-  },
-  "setup_program_other_distro": {
-    "message": "Other distribution (Arch, Gentoo…):"
+    "message": "Installation guide"
   },
   "setup_program_help_title": {
     "message": "A warning appears? Here is what to do"
@@ -2420,20 +2133,11 @@
   "setup_program_mac_4": {
     "message": "A Terminal window opens and shows the installation."
   },
-  "setup_program_linux_1": {
-    "message": "Open the downloaded file. Your software center opens: click “Install”, then type your password."
-  },
   "setup_program_linux_snap": {
     "message": "Firefox installed as a Snap or Flatpak (the default Firefox on Ubuntu) cannot reach the program by itself. It needs a manual pairing:"
   },
   "setup_program_waiting": {
-    "message": "Waiting for the program… Coati checks every few seconds."
-  },
-  "setup_program_checking": {
-    "message": "Checking…"
-  },
-  "setup_program_retry": {
-    "message": "Retry"
+    "message": "Waiting for the program…"
   },
   "setup_program_ok": {
     "message": "The program answers. Next, the model."

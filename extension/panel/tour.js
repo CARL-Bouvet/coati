@@ -6,9 +6,6 @@ import { t } from "../lib/i18n-page.js";
 import { api, IS_GECKO } from "../lib/browser-compat.js";
 import { shortcutKeys, actionShortcut } from "../lib/shortcut.js";
 
-// Not a secret: only records that the tour was shown once.
-export const TOUR_SEEN_KEY = "coati:tourSeen";
-
 // A step without a target is shown centered, without an arrow; a step whose
 // target is absent in the current state is skipped.
 const NORMAL_STEPS = [
@@ -165,12 +162,4 @@ export function startTour() {
   tour = { overlay, hole, bubble, text, extra, counter, skip, next: nextButton, steps, index: 0, returnFocus: document.activeElement };
   window.addEventListener("resize", place);
   show(0);
-}
-
-/** Once per install, right after the first-run card is completed. */
-export async function startTourOnce() {
-  const stored = await api.storage.local.get([TOUR_SEEN_KEY]).catch(() => ({}));
-  if (stored?.[TOUR_SEEN_KEY] === true) return;
-  api.storage.local.set({ [TOUR_SEEN_KEY]: true }).catch(() => {});
-  startTour();
 }

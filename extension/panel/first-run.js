@@ -2,7 +2,7 @@
 // no chrome.* — panel.js feeds it the facts it already tracks and renders the
 // result; broker/test/ui-first-run.test.ts covers it.
 //
-// Three checks, each "ok" | "missing" | "pending":
+// Two checks, each "ok" | "missing" | "pending":
 //   program — the local program answered through Native Messaging. Read off
 //             the service worker's connection state: "no-host" is exactly
 //             "the native host call failed" (service-worker.js,
@@ -11,8 +11,6 @@
 //             "connecting"/"unknown" can't tell yet → pending (the
 //             connection banner already names the fix for a stopped broker).
 //   model   — provider.status state "ok", or a first complete answer.
-//   page    — the encart button (T50) already read a page once, or the
-//             current page is accessible anyway (all sites / this site).
 
 import { t } from "../lib/i18n-page.js";
 
@@ -32,12 +30,6 @@ export const FIRST_RUN_TEXT = {
     waiting: t("panel_first_run_model_waiting"),
     action: t("panel_first_run_model_action"),
   },
-  page: {
-    ok: t("panel_first_run_page_ok"),
-    missing: t("panel_first_run_page_missing"),
-    hint: t("panel_first_run_page_hint"),
-    action: t("panel_first_run_page_action"),
-  },
   marks: { ok: "✓", missing: "✗", pending: "…" },
   markNames: {
     ok: t("panel_first_run_mark_done"),
@@ -54,13 +46,9 @@ export const FIRST_RUN_DONE_KEY = "coati:firstRunDone";
 // satisfy without a real answer), this one only flips on an actual reply —
 // it drives the standalone "never connected" notice (U2) and never resets.
 export const MODEL_EVER_ANSWERED_KEY = "coati:modelEverAnswered";
-// The first-run card and the never-connected notice open the welcome tab on
-// the matching step; the model menu's "add" opens the Settings guide. Always
-// via api.tabs.create(), never api.runtime.openOptionsPage() (that reuses an
-// already-open settings tab, not necessarily at #setup).
+// The model menu's "add" opens this Settings guide once a model has answered; before that the welcome tab
+// (lib/welcome-tab.js) carries every first-run action.
 export const MODEL_TUTORIAL_PATH = "options.html#setup";
-export const WELCOME_PROGRAM_PATH = "welcome/welcome.html#program";
-export const WELCOME_ACCESS_PATH = "welcome/welcome.html#access";
 
 const PROGRAM_FOUND_STATES = new Set(["connected", "handshaking", "no-token", "broker-untrusted", "pairing-retry"]);
 
@@ -69,7 +57,6 @@ const PROGRAM_FOUND_STATES = new Set(["connected", "handshaking", "no-token", "b
  *   connState: string,               // service-worker connection state
  *   providerState: "ok"|"ko"|"unknown"|null, // last provider.status-result state, null = none yet
  *   modelAnswered: boolean,          // a chat/summary reached "done" in this panel
- *   pageAccess: boolean,             // read-button used once, or page accessible now
  * }} facts
  */
 export function firstRunChecks(facts) {
@@ -82,9 +69,7 @@ export function firstRunChecks(facts) {
   else if (program !== "ok" || facts.connState !== "connected") model = "waiting";
   else model = "pending";
 
-  const page = facts.pageAccess ? "ok" : "missing";
-  // Page access is asked for when the read button is first used: it never keeps the card up.
-  return { program, model, page, allMet: program === "ok" && model === "ok" };
+  return { program, model, allMet: program === "ok" && model === "ok" };
 }
 
 /** Maps a check value to the mark shown (the "waiting" model state renders

@@ -11,11 +11,12 @@ function node(tag, className, text) {
   return n;
 }
 
-/** `block`: several lines, kept as typed (a line too long for the box wraps). */
-export function commandLine(command, { block = false } = {}) {
+/** `block`: several lines, kept as typed (a line too long for the box wraps).
+ * `primary`: the Copy button is the page's main action. */
+export function commandLine(command, { block = false, primary = false } = {}) {
   const wrap = node("div", "setup-command");
   const code = node("code", block ? "c-field setup-command-text setup-command-text--block" : "c-field setup-command-text", command);
-  const copy = node("button", "c-button c-button--small setup-copy", t("setup_copy"));
+  const copy = node("button", `c-button c-button--small${primary ? " c-button--primary" : ""} setup-copy`, t("setup_copy"));
   copy.type = "button";
   copy.addEventListener("click", async () => {
     let ok = false;

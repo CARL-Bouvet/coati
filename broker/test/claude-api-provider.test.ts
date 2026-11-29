@@ -544,10 +544,18 @@ describe("claude-api testConnection (goal U2)", () => {
     expect(result).toEqual({ ok: false, code: "auth-required" });
   });
 
-  test("403 → model-missing, NOT auth-required", async () => {
+  test("403 → auth-required", async () => {
     __setFetchImplForTests((async () => new Response("forbidden", { status: 403 })) as unknown as typeof fetch);
     const result = await claudeApiProvider.testConnection!({ apiKey: "sk-ant-works" });
-    expect(result).toEqual({ ok: false, code: "model-missing" });
+    expect(result).toEqual({ ok: false, code: "auth-required" });
+  });
+
+  test("402 and a billing_error body → quota-exceeded, on settings.test and provider.status", async () => {
+    for (const res of [() => new Response("{}", { status: 402 }), () => Response.json({ error: { type: "billing_error" } }, { status: 400 })]) {
+      __setFetchImplForTests((async () => res()) as unknown as typeof fetch);
+      expect(await claudeApiProvider.testConnection!({ apiKey: "sk-ant-x" })).toEqual({ ok: false, code: "quota-exceeded" });
+      expect(await claudeApiProvider.checkStatus({ apiKey: "sk-ant-x" })).toEqual({ state: "ko", reason: "quota-exceeded" });
+    }
   });
 
   test("200 with configured model absent from the returned list → model-missing", async () => {

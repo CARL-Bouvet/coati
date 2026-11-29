@@ -7,11 +7,12 @@
 // fixed port 8787 (docs/PROTOCOL.md — the extension's CSP
 // hard-codes it, COATI_PORT would make it refuse to connect) with a temp
 // HOME and the fake provider module fixture, opens the panel page. Outside
-// attach mode it then starts like a new user (a local OpenAI-compatible
-// stand-in without its key): saving the key in the settings page must close
-// the panel's first-run card. It sends a chat message, asserts the answer
-// shows up, and checks the one-click OpenRouter sign-in and "Sign in with ChatGPT"
-// (against a local stand-in of ChatGPT's auth and API servers).
+// attach mode it first walks a new client's path: the welcome tab opens on
+// install and waits, the program is installed and detected with no click,
+// "Sign in with ChatGPT" (local stand-in of ChatGPT's auth and API servers)
+// and a model are chosen in the welcome tab, and the first answer shows in the
+// panel with no first-run card or tour. Then a key saved in Settings and the
+// one-click OpenRouter sign-in.
 //
 // CI-only: needs Playwright's own downloaded Chromium
 // (`npx playwright install --with-deps chromium`) and a free port 8787 — a
@@ -78,6 +79,7 @@ const dataDir = ATTACH
 const childEnv = ATTACH ? process.env : { ...process.env, HOME: home, COATI_DATA_DIR: dataDir };
 
 let broker;
+let installProgram;
 let fakeOpenRouter;
 let fakeChatGPT;
 const FAKE_MODEL_KEY = "sk-e2e-good";
@@ -229,10 +231,16 @@ if (!ATTACH) {
     path.join(home, ".config", "google-chrome", "NativeMessagingHosts"),
     path.join(home, ".config", "chromium", "NativeMessagingHosts"),
   ];
-  for (const dir of candidateDirs) {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, "com.getcoati.broker.json"), manifestJson);
-  }
+  // What the installer does, called once the welcome tab waits for the program.
+  installProgram = () => {
+    for (const dir of candidateDirs) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "com.getcoati.broker.json"), manifestJson);
+    }
+    broker = spawn(BINARY, ["--serve"], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    broker.stdout.on("data", (d) => (brokerLog += d));
+    broker.stderr.on("data", (d) => (brokerLog += d));
+  };
 
   // Local stand-ins: OpenRouter's code-for-key exchange (one-click sign-in step below) and an
   // OpenAI-compatible model that answers only once its key is saved (first-run step below).
@@ -274,16 +282,12 @@ if (!ATTACH) {
   await new Promise((r) => fakeChatGPT.listen(0, "127.0.0.1", r));
   childEnv.COATI_CHATGPT_AUTH_BASE = `http://127.0.0.1:${fakeChatGPT.address().port}`;
   childEnv.COATI_CHATGPT_API_BASE = `${childEnv.COATI_CHATGPT_AUTH_BASE}/v1`;
-
-  broker = spawn(BINARY, ["--serve"], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
-  broker.stdout.on("data", (d) => (brokerLog += d));
-  broker.stderr.on("data", (d) => (brokerLog += d));
 }
 
 let ctx;
 function cleanup() {
   if (ATTACH) return;
-  broker.kill();
+  broker?.kill();
   fakeOpenRouter.close();
   fakeChatGPT.close();
   rmSync(home, { recursive: true, force: true });
@@ -300,8 +304,11 @@ async function waitFor(predicate, timeoutMs, label) {
 }
 
 try {
-  await waitFor(() => existsSync(path.join(dataDir, "broker-key.json")), ATTACH ? 30000 : 10000, "broker-key.json");
-  pass(`broker ${ATTACH ? "(started by the installer)" : "started"} on the real port 8787, key file written`);
+  const brokerKeyWritten = async () => {
+    await waitFor(() => existsSync(path.join(dataDir, "broker-key.json")), ATTACH ? 30000 : 10000, "broker-key.json");
+    pass(`broker ${ATTACH ? "(started by the installer)" : "started"} on the real port 8787, key file written`);
+  };
+  if (ATTACH) await brokerKeyWritten();
 
   // `channel: "chromium"` forces Playwright's full Chrome binary rather than
   // its default, lighter `chromium-headless-shell` for headless runs — the
@@ -337,172 +344,64 @@ try {
   }
   pass(`extension loaded, pinned id confirmed (${extensionId})`);
 
-  const page = await ctx.newPage();
-  await page.goto(`chrome-extension://${extensionId}/panel/panel.html`);
-
-  await waitFor(
-    async () => {
-      const cls = await page.locator("#status").getAttribute("class").catch(() => "");
-      return (cls || "").includes("status--connected");
-    },
-    20000,
-    "status--connected",
-  ).catch(async (err) => {
-    const cls = await page.locator("#status").getAttribute("class").catch(() => "?");
-    const text = await page.locator("#status").textContent().catch(() => "?");
-    const banner = await page.locator("body").innerText().catch(() => "?");
-    throw new Error(
-      `${err.message}\nstatus class="${cls}" text="${text}"\n--- panel text ---\n${banner.slice(0, 800)}` +
-        `\n--- broker log ---\n${brokerLogTail()}`,
-    );
-  });
-  pass("panel reached status--connected (Native Messaging handshake succeeded)");
-
-  let options;
-  const optionsErrors = [];
-  if (!ATTACH) {
-    // The first-run card says the model does not answer; saving the key in the settings page
-    // must close it in the open panel, with no reload.
-    const modelStep = page.locator('#firstRun:not([hidden]) .first-run-step[data-check="model"][data-status="missing"]');
-    await waitFor(async () => (await modelStep.count()) > 0, 15_000, "first-run card: model missing");
-    options = await ctx.newPage();
-    options.on("pageerror", (e) => optionsErrors.push(String(e)));
-    await options.goto(`chrome-extension://${extensionId}/options.html`);
-    // A loopback address counts as "on this computer", where the settings page shows no key
-    // field: send exactly what the key field sends (lib/key-input.js submit()).
-    await options.waitForFunction(() => document.getElementById("status")?.className.includes("status--connected"));
-    await options.evaluate(
-      (key) => chrome.runtime.sendMessage({ type: "coati:client-message", payload: { type: "settings.set", id: "e2e-key", provider: "openai-compat", apiKey: key } }),
-      FAKE_MODEL_KEY,
-    );
-    await waitFor(async () => await page.locator("#firstRun").isHidden(), 10_000, "first-run card closing after the key is saved").catch(
-      async (err) => {
-        const card = await page.locator("#firstRun").innerText().catch(() => "?");
-        throw new Error(`${err.message}\n--- card ---\n${card}\n--- broker log ---\n${brokerLogTail()}`);
-      },
-    );
-    pass("key saved in the settings page: the open panel's first-run card closed without a reload");
-  }
-  // Attach mode starts with a working model, so the card closes by itself. Either way, the card
-  // closing starts the guided tour once, and the tour covers the composer.
-  await page.locator(".tour .tour-skip").click({ timeout: 15_000 });
-
-  // The panel is opened as a plain tab, so there is no page Coati may read:
-  // the question must still go out, without the page (no switch to turn page
-  // reading off any more — an unreadable tab never blocks a question).
-  async function askPanel(question, expected) {
-    await page.locator("#input").fill(question);
-    await page.locator("#send").click();
+  const consoleLines = [];
+  ctx.on("console", (m) => consoleLines.push(m.text()));
+  const chatgptFailure = async (err) => {
+    throw new Error(`${err.message}\nfake ChatGPT problems: ${chatgpt.problems.join(" | ") || "none"}\n--- broker log ---\n${brokerLogTail()}`);
+  };
+  // Clicks the open service's sign-in button on `from` and returns the tab the extension opened on `prefix`.
+  const openSignInTab = async (from, prefix) => {
+    await from.locator(".c-oauth button:visible").click();
+    // The real site may already have bounced the tab to its sign-up page, which carries the
+    // sign-in address as `redirect_url`.
+    const find = () => ctx.pages().find((p) => p.url().startsWith(prefix));
+    await waitFor(async () => Boolean(find()), 10_000, "the sign-in tab").catch(async (err) => {
+      const status = await from.locator(".c-oauth").innerText().catch(() => "?");
+      throw new Error(`${err.message}\ntabs: ${ctx.pages().map((p) => p.url()).join(" | ")}\nblock: ${status}\n--- broker log ---\n${brokerLogTail()}`);
+    });
+    return find();
+  };
+  // Opens a service of the access block's online side on `from`.
+  const pickService = async (from, id, name) => {
+    const head = from.locator(`.access-service[data-service="${id}"] > .access-service-head`);
     await waitFor(
       async () => {
-        const bubble = page.locator(".message--assistant").last();
-        if ((await bubble.count()) === 0) return false;
-        const streaming = await page.locator(".message--assistant.message--streaming").count();
-        const text = await bubble.textContent().catch(() => "");
-        return streaming === 0 && !!text && text.includes(expected);
+        if (await head.isVisible()) return true;
+        await from.locator('.c-segment[data-side="online"]').click();
+        return false;
       },
-      30000,
-      `assistant answer containing "${expected}"`,
-    ).catch(async (err) => {
-      const panel = await page.locator("body").innerText().catch(() => "?");
-      const html = await page.locator("#messages, main, body").first().innerHTML().catch(() => "?");
-      throw new Error(
-        `${err.message}\n--- panel text ---\n${panel.slice(0, 800)}\n--- markup ---\n${html.slice(0, 1500)}` +
-          `\n--- broker log ---\n${brokerLogTail()}`,
-      );
-    });
-    return page.locator(".message--assistant").last().textContent();
-  }
-  const answerText = await askPanel(`coati extension e2e ${Date.now()}`, "echo:");
-  pass(`assistant answer received from the fake provider: ${answerText.slice(0, 80)}`);
-
-  // The settings page loads as a module graph the lab bundle never exercises.
-  if (!options) {
-    options = await ctx.newPage();
-    options.on("pageerror", (e) => optionsErrors.push(String(e)));
-  }
-  await options.goto(`chrome-extension://${extensionId}/options.html`);
-  await waitFor(
-    async () => (await options.locator("#setupLocal .setup-step").count()) > 0,
-    15_000,
-    "settings page renders the local setup guide",
-  );
-  if (optionsErrors.length) throw new Error(`settings page errors:\n${optionsErrors.join("\n")}`);
-  pass("settings page rendered the local setup guide without errors");
+      10_000,
+      "the online side's service list",
+    );
+    if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+    if (!(await head.innerText()).includes(name) || (await head.getAttribute("aria-expanded")) !== "true") throw new Error(`${name} did not open`);
+  };
 
   if (!ATTACH) {
-    // One-click sign-in: the guide asks the program for the sign-in address and opens it; the
-    // provider then sends the browser back to the program, which exchanges the code for a key.
-    const pickService = async (id, name) => {
-      const row = options.locator(`.setup-service[data-service="${id}"]:visible`);
-      await waitFor(
-        async () => {
-          if ((await row.count()) > 0) return true;
-          if ((await options.locator("#tabOnline").getAttribute("aria-expanded")) !== "true") await options.locator("#tabOnline").click();
-          // A service already chosen folds the list behind its "Change" button.
-          const change = options.locator(".setup-service-chosen:visible button");
-          if ((await change.count()) > 0) await change.click();
-          await options.locator("#addService").evaluate((d) => (d.open = true));
-          return false;
-        },
-        10_000,
-        "the online side's service list",
-      );
-      await row.click();
-      if (!(await options.locator(".setup-service-chosen:visible", { hasText: name }).count())) throw new Error(`the service list did not fold to ${name}`);
+    // A new client: the welcome tab opens on install and waits for the local program, which is
+    // installed only now; the tab must notice it without a click.
+    const findWelcome = () => ctx.pages().find((p) => p.url().includes("/welcome/welcome.html"));
+    await waitFor(async () => Boolean(findWelcome()), 15_000, "the welcome tab opened on install");
+    const welcome = findWelcome();
+    const welcomeErrors = [];
+    welcome.on("pageerror", (e) => welcomeErrors.push(String(e)));
+    const openStep = () => welcome.evaluate(() => [...document.querySelectorAll(".welcome-step")].findIndex((li) => li.dataset.state === "current"));
+    const welcomeFailure = async (err) => {
+      const text = await welcome.locator("body").innerText().catch(() => "?");
+      throw new Error(`${err.message}\nopen step: ${await openStep().catch(() => "?")}\n--- welcome ---\n${text.slice(-900)}\n--- broker log ---\n${brokerLogTail()}`);
     };
-    // Clicks the guide's sign-in button and returns the tab the extension opened on `prefix`.
-    const openSignInTab = async (prefix) => {
-      await options.locator(".c-oauth button:visible").click();
-      // The real site may already have bounced the tab to its sign-up page, which carries the
-      // sign-in address as `redirect_url`.
-      const find = () => ctx.pages().find((p) => p.url().startsWith(prefix));
-      await waitFor(async () => Boolean(find()), 10_000, "the sign-in tab").catch(async (err) => {
-        const status = await options.locator(".c-oauth").innerText().catch(() => "?");
-        throw new Error(`${err.message}\ntabs: ${ctx.pages().map((p) => p.url()).join(" | ")}\nguide: ${status}\n--- broker log ---\n${brokerLogTail()}`);
-      });
-      return find();
-    };
-    await pickService("openrouter", "OpenRouter");
-    const signIn = await openSignInTab("https://openrouter.ai/");
-    const opened = new URL(signIn.url());
-    const authUrl = opened.pathname === "/auth" ? opened : new URL(opened.searchParams.get("redirect_url"));
-    await signIn.close();
-    const callback = new URL(authUrl.searchParams.get("callback_url"));
-    if (authUrl.host !== "openrouter.ai" || callback.hostname !== "localhost") throw new Error(`unexpected sign-in address ${authUrl}`);
-    callback.search = new URLSearchParams({ code: "e2e-code", state: authUrl.searchParams.get("state") }).toString();
-    const back = await ctx.newPage();
-    const response = await back.goto(callback.toString());
-    if (response.status() !== 200) throw new Error(`callback answered ${response.status()}: ${await back.locator("body").innerText()}`);
-    if (!exchangeBody.includes('"code":"e2e-code"')) throw new Error(`exchange not received: ${exchangeBody}`);
-    const saved = JSON.parse(readFileSync(path.join(home, ".config", "coati", "config.json"), "utf8"));
-    if (saved.provider !== "openai-compat" || saved.baseUrl !== "https://openrouter.ai/api/v1" || !saved.apiKeys?.["openai-compat"]?.["https://openrouter.ai"]) {
-      throw new Error(`OpenRouter not active after sign-in: provider=${saved.provider} baseUrl=${saved.baseUrl}`);
-    }
-    // The guide then checks the key on screen; no model is chosen for the user, the list is offered.
-    if (saved.model !== undefined) throw new Error(`a model was chosen for the user: ${saved.model}`);
-    const modelInGuide = options.locator("#setupOnline #modelField:not([hidden])");
-    await waitFor(async () => (await modelInGuide.count()) > 0, 15_000, "the guide offers the model list under the key").catch(async (err) => {
-      const block = await options.locator("#setupOnline").innerText();
-      throw new Error(`${err.message}\nguide:\n${block.slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
-    });
-    const focused = await options.evaluate(() => document.activeElement?.id);
-    if (focused !== "modelSearch" && focused !== "modelInput") throw new Error(`model field not focused (${focused})`);
-    if ((await options.locator('#serviceList a[href="https://openrouter.ai/settings/keys"]').count()) !== 1) {
-      throw new Error("the configured OpenRouter row has no link to its keys page");
-    }
-    pass("one-click OpenRouter sign-in: callback on localhost, code exchanged, key saved and checked, model list focused");
+    await waitFor(async () => (await openStep()) === 0 && (await welcome.locator('.welcome-status[data-state="waiting"]').isVisible()), 10_000, "program step open and waiting").catch(welcomeFailure);
+    pass("welcome tab opened on install, program step open and waiting for the program");
+    installProgram();
+    await brokerKeyWritten();
+    await waitFor(async () => (await openStep()) === 1, 20_000, "the access step opening by itself").catch(welcomeFailure);
+    pass("program detected with no click: the welcome tab moved on to the access step");
 
-    // Sign in with ChatGPT: the browser tab is held on a stub (the real site is never reached),
-    // the redirect goes to the broker, and the tokens stay in the broker's own file.
-    const consoleLines = [];
-    ctx.on("console", (m) => consoleLines.push(m.text()));
+    // Sign in with ChatGPT from the welcome tab: the browser tab is held on a stub (the real site is
+    // never reached), the redirect goes to the broker, and the tokens stay in the broker's own file.
     await ctx.route("https://auth.openai.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>sign-in</title>" }));
-    const chatgptFailure = async (err) => {
-      throw new Error(`${err.message}\nfake ChatGPT problems: ${chatgpt.problems.join(" | ") || "none"}\n--- broker log ---\n${brokerLogTail()}`);
-    };
-    await pickService("chatgpt", "ChatGPT");
-    const chatgptTab = await openSignInTab("https://auth.openai.com/api/accounts/authorize?");
+    await pickService(welcome, "chatgpt", "ChatGPT");
+    const chatgptTab = await openSignInTab(welcome, "https://auth.openai.com/api/accounts/authorize?");
     const authorize = new URL(chatgptTab.url());
     await chatgptTab.close();
     const q = (name) => authorize.searchParams.get(name);
@@ -542,31 +441,80 @@ try {
     if (authMode !== 0o600) throw new Error(`chatgpt-auth.json mode is ${authMode.toString(8)}, expected 600`);
     const chatgptSaved = JSON.parse(readFileSync(configPath, "utf8"));
     if (chatgptSaved.provider !== "chatgpt") throw new Error(`ChatGPT not active after sign-in: provider=${chatgptSaved.provider}`);
-    if (chatgptSaved.model !== undefined) throw new Error(`a model was chosen for the user: ${chatgptSaved.model}`);
+    if (chatgptSaved.model !== undefined && chatgptSaved.model !== "e2e-model") throw new Error(`a model was chosen for the user: ${chatgptSaved.model}`);
     pass("ChatGPT callback: 200, no token in the page, chatgpt-auth.json is 0600, provider chatgpt, no model chosen");
 
-    // The one-time welcome line sits in the guide's access block; its button is the only one there.
-    const welcomeButton = options.locator(".setup-online-access .setup-text button:visible");
-    await waitFor(async () => (await welcomeButton.count()) > 0, 15_000, "the ChatGPT welcome line").catch(async (err) => {
-      const block = await options.locator("#setupOnline").innerText().catch(() => "?");
-      return chatgptFailure(new Error(`${err.message}\nguide:\n${block.slice(-600)}`));
-    });
+    // The one-time line sits in ChatGPT's open block; its button is the only one there.
+    const welcomeButton = welcome.locator(".access-service-body .c-note button:visible");
+    await waitFor(async () => (await welcomeButton.count()) > 0, 15_000, "the ChatGPT one-time line").catch(welcomeFailure);
     await welcomeButton.click();
-    await waitFor(() => JSON.parse(readFileSync(authFile, "utf8")).welcomed === true, 10_000, "the welcome flag saved");
-    await waitFor(async () => (await welcomeButton.count()) === 0, 10_000, "the welcome line closing");
-    const picker = options.locator("#setupOnline #modelField:not([hidden]) #modelPickerList");
-    await waitFor(async () => (await picker.locator('[data-model="e2e-gpt"]').count()) > 0, 15_000, "the guide offers E2E GPT").catch(async (err) => {
-      const block = await options.locator("#setupOnline").innerText().catch(() => "?");
-      return chatgptFailure(new Error(`${err.message}\nguide:\n${block.slice(-600)}`));
-    });
-    const listText = await picker.innerText();
-    if (!listText.includes("E2E GPT") || listText.includes("Hidden") || (await picker.locator('[data-model="e2e-hidden"]').count()) !== 0) {
-      throw new Error(`the model list must offer "E2E GPT" and not "Hidden":\n${listText}`);
-    }
-    await picker.locator('[data-model="e2e-gpt"]').click();
+    await waitFor(() => JSON.parse(readFileSync(authFile, "utf8")).welcomed === true, 10_000, "the one-time flag saved");
+    const modelSelect = welcome.locator('.access-service[data-service="chatgpt"] select');
+    await waitFor(async () => (await modelSelect.locator('option[value="e2e-gpt"]').count()) > 0, 15_000, "the block offers E2E GPT").catch(welcomeFailure);
+    const listText = await modelSelect.innerText();
+    if (!listText.includes("E2E GPT") || listText.includes("Hidden")) throw new Error(`the model list must offer "E2E GPT" and not "Hidden":\n${listText}`);
+    await modelSelect.selectOption("e2e-gpt");
     await waitFor(() => JSON.parse(readFileSync(configPath, "utf8")).model === "e2e-gpt", 10_000, "model e2e-gpt saved");
-    pass("ChatGPT guide: welcome line dismissed, model list shows E2E GPT without the hidden model, e2e-gpt chosen");
+    await waitFor(async () => (await openStep()) === 2, 10_000, "the first-question step opening by itself").catch(welcomeFailure);
+    if (welcomeErrors.length) throw new Error(`welcome page errors:\n${welcomeErrors.join("\n")}`);
+    const windows = ctx.pages().map((p) => p.url()).filter((u) => !u.startsWith("about:"));
+    if (windows.length !== 1) throw new Error(`the first run should leave one tab, found: ${windows.join(" | ")}`);
+    pass("welcome: one-time line dismissed, E2E GPT chosen, first-question step open, a single tab left");
+  }
 
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${extensionId}/panel/panel.html`);
+
+  await waitFor(
+    async () => {
+      const cls = await page.locator("#status").getAttribute("class").catch(() => "");
+      return (cls || "").includes("status--connected");
+    },
+    20000,
+    "status--connected",
+  ).catch(async (err) => {
+    const cls = await page.locator("#status").getAttribute("class").catch(() => "?");
+    const text = await page.locator("#status").textContent().catch(() => "?");
+    const banner = await page.locator("body").innerText().catch(() => "?");
+    throw new Error(
+      `${err.message}\nstatus class="${cls}" text="${text}"\n--- panel text ---\n${banner.slice(0, 800)}` +
+        `\n--- broker log ---\n${brokerLogTail()}`,
+    );
+  });
+  pass("panel reached status--connected (Native Messaging handshake succeeded)");
+  // Program and model work: no first-run card, no tour started on its own.
+  await waitFor(async () => await page.locator("#firstRun").isHidden(), 10_000, "no first-run card once the welcome is done");
+  if (await page.locator(".tour").isVisible().catch(() => false)) throw new Error("the guided tour started on its own");
+  pass("panel after the welcome: no first-run card, no guided tour");
+
+  // The panel is opened as a plain tab, so there is no page Coati may read:
+  // the question must still go out, without the page (no switch to turn page
+  // reading off any more — an unreadable tab never blocks a question).
+  async function askPanel(question, expected) {
+    await page.locator("#input").fill(question);
+    await page.locator("#send").click();
+    await waitFor(
+      async () => {
+        const bubble = page.locator(".message--assistant").last();
+        if ((await bubble.count()) === 0) return false;
+        const streaming = await page.locator(".message--assistant.message--streaming").count();
+        const text = await bubble.textContent().catch(() => "");
+        return streaming === 0 && !!text && text.includes(expected);
+      },
+      30000,
+      `assistant answer containing "${expected}"`,
+    ).catch(async (err) => {
+      const panel = await page.locator("body").innerText().catch(() => "?");
+      const html = await page.locator("#messages, main, body").first().innerHTML().catch(() => "?");
+      throw new Error(
+        `${err.message}\n--- panel text ---\n${panel.slice(0, 800)}\n--- markup ---\n${html.slice(0, 1500)}` +
+          `\n--- broker log ---\n${brokerLogTail()}`,
+      );
+    });
+    return page.locator(".message--assistant").last().textContent();
+  }
+
+  if (!ATTACH) {
     const chatgptAnswer = await askPanel(`coati chatgpt e2e ${Date.now()}`, CHATGPT_ANSWER.join("")).catch(chatgptFailure);
     const [refused, retried] = chatgpt.responses;
     if (chatgpt.responses.length !== 2 || chatgpt.access.length !== 2 || retried.auth !== chatgpt.access[1] || refused.auth === retried.auth) {
@@ -576,9 +524,68 @@ try {
       );
     }
     if (chatgpt.problems.length) throw new Error(`fake ChatGPT saw contract violations:\n${chatgpt.problems.join("\n")}`);
-    pass(`ChatGPT answer in the panel (${chatgptAnswer.slice(0, 40)}); the 401 triggered one refresh and one retry with the new token; request bodies stateless and minimal`);
+    pass(`first answer in the panel from ChatGPT (${chatgptAnswer.slice(0, 40)}); the 401 triggered one refresh and one retry with the new token; request bodies stateless and minimal`);
+  }
 
-    // No token reaches the extension: not its storage, not its consoles.
+  // The settings page loads as a module graph the lab bundle never exercises.
+  const options = await ctx.newPage();
+  const optionsErrors = [];
+  options.on("pageerror", (e) => optionsErrors.push(String(e)));
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await waitFor(
+    async () => (await options.locator("#accessMount .c-segment").count()) === 2,
+    15_000,
+    "settings page renders the access block",
+  );
+  if (optionsErrors.length) throw new Error(`settings page errors:\n${optionsErrors.join("\n")}`);
+  pass("settings page rendered the access block without errors");
+
+  if (!ATTACH) {
+    // A loopback address counts as "on this computer", where the access block shows no key
+    // field: send exactly what the key field sends (lib/key-input.js submit()).
+    await options.waitForFunction(() => document.getElementById("status")?.className.includes("status--connected"));
+    await options.evaluate(
+      (key) => chrome.runtime.sendMessage({ type: "coati:client-message", payload: { type: "settings.set", id: "e2e-key", provider: "openai-compat", apiKey: key, model: "e2e-model" } }),
+      FAKE_MODEL_KEY,
+    );
+  }
+  const answerText = await askPanel(`coati extension e2e ${Date.now()}`, "echo:");
+  pass(`assistant answer received from the ${ATTACH ? "installed" : "key saved in Settings, from the"} fake provider: ${answerText.slice(0, 80)}`);
+
+  if (!ATTACH) {
+    // One-click sign-in: the block asks the program for the sign-in address and opens it; the
+    // provider then sends the browser back to the program, which exchanges the code for a key.
+    await pickService(options, "openrouter", "OpenRouter");
+    const signIn = await openSignInTab(options, "https://openrouter.ai/");
+    const opened = new URL(signIn.url());
+    const authUrl = opened.pathname === "/auth" ? opened : new URL(opened.searchParams.get("redirect_url"));
+    await signIn.close();
+    const callback = new URL(authUrl.searchParams.get("callback_url"));
+    if (authUrl.host !== "openrouter.ai" || callback.hostname !== "localhost") throw new Error(`unexpected sign-in address ${authUrl}`);
+    callback.search = new URLSearchParams({ code: "e2e-code", state: authUrl.searchParams.get("state") }).toString();
+    const back = await ctx.newPage();
+    const response = await back.goto(callback.toString());
+    if (response.status() !== 200) throw new Error(`callback answered ${response.status()}: ${await back.locator("body").innerText()}`);
+    if (!exchangeBody.includes('"code":"e2e-code"')) throw new Error(`exchange not received: ${exchangeBody}`);
+    const saved = JSON.parse(readFileSync(path.join(home, ".config", "coati", "config.json"), "utf8"));
+    if (saved.provider !== "openai-compat" || saved.baseUrl !== "https://openrouter.ai/api/v1" || !saved.apiKeys?.["openai-compat"]?.["https://openrouter.ai"]) {
+      throw new Error(`OpenRouter not active after sign-in: provider=${saved.provider} baseUrl=${saved.baseUrl}`);
+    }
+    // The block then checks the key on screen; the list is offered, no model is chosen for the user.
+    if (saved.model !== undefined && saved.model !== "e2e-model") throw new Error(`a model was chosen for the user: ${saved.model}`);
+    const modelInGuide = options.locator("#accessMount #modelField:not([hidden])");
+    await waitFor(async () => (await modelInGuide.count()) > 0, 15_000, "the block offers the model list under the key").catch(async (err) => {
+      const block = await options.locator("#accessMount").innerText();
+      throw new Error(`${err.message}\nblock:\n${block.slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
+    });
+    const focused = await options.evaluate(() => document.activeElement?.id);
+    if (focused !== "modelSearch" && focused !== "modelInput") throw new Error(`model field not focused (${focused})`);
+    if ((await options.locator('#serviceList a[href="https://openrouter.ai/settings/keys"]').count()) !== 1) {
+      throw new Error("the configured OpenRouter row has no link to its keys page");
+    }
+    pass("one-click OpenRouter sign-in: callback on localhost, code exchanged, key saved and checked, model list focused");
+
+    // No ChatGPT token reaches the extension: not its storage, not its consoles.
     const stored = await options.evaluate(async () => JSON.stringify({ local: await chrome.storage.local.get(null), session: await chrome.storage.session.get(null) }));
     const secrets = [...chatgpt.access, ...chatgpt.refresh, chatgpt.idToken, CHATGPT_CODE];
     for (const [where, text] of [["chrome.storage", stored], ["console", consoleLines.join("\n")]]) {
@@ -586,7 +593,6 @@ try {
     }
     pass(`no ChatGPT token in chrome.storage.local/session or in ${consoleLines.length} console messages`);
   }
-
   console.log("== scripts/ci/extension-e2e.mjs: ALL PASS ==");
 } catch (err) {
   console.error(`FAIL: ${err.stack || err}`);

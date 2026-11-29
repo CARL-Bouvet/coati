@@ -46,13 +46,13 @@ jobs:
       - name: dry run against the latest release
         run: |
           echo "sh is $(readlink -f /bin/sh)"
-          su -s /bin/sh -c "cd $PWD && sh site/install.sh --dry-run" tester > out.txt 2>&1 || { cat out.txt; exit 1; }
+          su -s /bin/sh -c "cd $PWD && cat site/install.sh | sh -s -- --dry-run" tester > out.txt 2>&1 || { cat out.txt; exit 1; }
           cat out.txt
           grep -qx 'Nothing written (dry run).' out.txt
           if grep -q 'Go back to your browser' out.txt; then echo "dry run must not say it is done"; exit 1; fi
 
       - name: a release that does not exist fails clearly
         run: |
-          if su -s /bin/sh -c "cd $PWD && COATI_VERSION=v0.0.0-missing sh site/install.sh --dry-run" tester > out.txt 2>&1; then cat out.txt; exit 1; fi
+          if su -s /bin/sh -c "cd $PWD && cat site/install.sh | COATI_VERSION=v0.0.0-missing sh -s -- --dry-run" tester > out.txt 2>&1; then cat out.txt; exit 1; fi
           cat out.txt
           grep -q 'coati: download failed' out.txt

@@ -1,5 +1,5 @@
-// One-click sign-in, shared by the settings page's guide (options-setup.js) and the
-// welcome tab (welcome/access-step.js): the button, the oauth.start request, the
+// One-click sign-in, used by the way to a model (lib/access-block.js, welcome page and
+// settings): the button, the oauth.start request, the
 // "waiting" / "failed" line, and ChatGPT's two moments (sign in, then allow the plan).
 // The key never passes here: the local program keeps it and pushes fresh settings.
 // Classes are the shared ones (components.css); no innerHTML.

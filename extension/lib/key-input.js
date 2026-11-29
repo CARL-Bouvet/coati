@@ -1,6 +1,6 @@
 // The ONE API-key entry component, shared by the settings page's
-// provider cards (options.js) and the "Connect an AI model" guide
-// (options-setup.js). Rules:
+// service rows (options/model-services.js) and the model access block
+// (lib/access-block.js). Rules:
 //
 // - masked field with a show/hide toggle; autocomplete/spellcheck/
 //   autocapitalize/autocorrect all off (Chrome's enhanced spellcheck sends
@@ -13,8 +13,10 @@
 //   kept in the extension: no storage, no module/closure copy, the field is
 //   cleared right after sending and never refilled — only "Key saved";
 // - right after a successful save, a free `settings.test` checks the key and
-//   the result is shown in one plain sentence (accepted / refused / no
-//   credit / rate-limited), mapped from the result's optional `code`;
+//   the result is shown in one plain sentence (accepted / refused / expired /
+//   no credit / rate-limited), mapped from the result's optional `code`, with
+//   the service's keys or credit page when `links` names them; an accepted key whose
+//   balance the check cannot see (`creditUnchecked`) says so under the sentence;
 // - "Delete the key" (two-step confirm, no native dialog) sends `apiKey: ""`.
 //
 // `provider` is always sent with the key: the broker binds a key to
@@ -57,6 +59,8 @@ function describeTestFailure(code, brokerMessage) {
   switch (code) {
     case "auth-required":
       return t("keyInput_refused");
+    case "auth-expired":
+      return t("keyInput_fail_expired");
     case "quota-exceeded":
       return t("keyInput_fail_credit");
     case "rate-limited":
@@ -78,17 +82,21 @@ function describeTestFailure(code, brokerMessage) {
  * @param {string} [opts.placeholder]   placeholder when no key is stored yet
  * @param {string} [opts.limitsUrl]     paid provider: page where a monthly cap is set
  * @param {() => (string|undefined)} [opts.getBaseUrl]  address of an openai-compat service (selects the key format)
+ * @param {{ keysUrl?: string, billingUrl?: string, name: string }} [opts.links]  the service's pages, linked from a failure
+ * @param {string[]} [opts.notes]       the service's own warnings, first under the field
  * @param {(ok: boolean, code?: string) => void} [opts.onVerified]  called after each verification
  * @returns {{ element: HTMLElement, update(entry: object|null): void,
  *   handleBrokerMessage(message: object): void, setConnected(connected: boolean): void,
  *   verify(): void }}
  */
-export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, getBaseUrl, onVerified }) {
+export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, getBaseUrl, links, notes: serviceNotes = [], onVerified }) {
   let configured = false;
   let connected = true;
   // "idle" | "saving" | "verifying" | "accepted" | "failed" | "save-failed" | "deleting" | "deleted"
   let state = "idle";
   let failureText = "";
+  let failureCode = null;
+  let creditUnchecked = false;
   let saveId = null;
   let testId = null;
   let deleteConfirmPending = false;
@@ -147,7 +155,11 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
   statusMark.setAttribute("aria-hidden", "true");
   const statusText = document.createElement("span");
   statusText.className = "key-input-status-text";
-  status.append(statusMark, statusText);
+  const statusDetail = document.createElement("span");
+  statusDetail.className = "key-input-status-detail";
+  const statusBody = document.createElement("span");
+  statusBody.append(statusText, statusDetail);
+  status.append(statusMark, statusBody);
 
   const retry = document.createElement("button");
   retry.type = "button";
@@ -161,10 +173,18 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
   remove.textContent = t("keyInput_delete");
   remove.addEventListener("click", onDeleteClick);
 
-  statusRow.append(status, retry, remove);
+  // The remedy, the one main action of a failed check: the keys page (refused or expired),
+  // the credit page (no credit).
+  const fix = document.createElement("a");
+  fix.className = "c-button c-button--primary key-input-fix";
+  fix.target = "_blank";
+  fix.rel = "noopener noreferrer";
+
+  statusRow.append(status, fix, retry, remove);
 
   const notes = document.createElement("ul");
   notes.className = "key-input-notes";
+  for (const text of serviceNotes) addNote(text);
   addNote(t("keyInput_note_storage"));
   addNote(t("keyInput_note_never_share"));
   if (limitsUrl) {
@@ -289,10 +309,12 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
     }
     if (message.type === "settings.test-result" && testId && message.id === testId) {
       testId = null;
+      creditUnchecked = Boolean(message.ok && message.creditUnchecked);
       if (message.ok) {
         state = "accepted";
       } else {
         state = "failed";
+        failureCode = message.code ?? null;
         failureText = describeTestFailure(message.code, message.message);
       }
       render();
@@ -321,6 +343,7 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
 
     let mark = "";
     let text = "";
+    let detail = "";
     let tone = "neutral";
     switch (state) {
       case "saving":
@@ -333,6 +356,7 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
       case "accepted":
         mark = "✓"; // i18n-allow: symbol, not a word
         text = `${t("keyInput_saved")} · ${t("keyInput_accepted")}`;
+        detail = creditUnchecked ? t("options_credit_unchecked") : "";
         tone = "ok";
         break;
       case "failed":
@@ -369,10 +393,17 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
     root.dataset.state = state;
     statusMark.textContent = mark;
     statusText.textContent = text;
+    statusDetail.textContent = detail;
     status.hidden = !text;
+    const fixUrl = state !== "failed" ? null : failureCode === "quota-exceeded" ? links?.billingUrl : ["auth-required", "auth-expired"].includes(failureCode) ? links?.keysUrl : null;
+    fix.hidden = !fixUrl;
+    if (fixUrl) {
+      fix.href = fixUrl;
+      fix.textContent = failureCode === "quota-exceeded" ? t("options_service_billing_link") : t("options_service_keys_link", [links.name]);
+    }
     retry.hidden = !(connected && configured && state === "failed");
     remove.hidden = !(connected && configured && !busy);
-    statusRow.hidden = status.hidden && retry.hidden && remove.hidden;
+    statusRow.hidden = status.hidden && fix.hidden && retry.hidden && remove.hidden;
   }
 
   return { element: root, update, handleBrokerMessage, setConnected, verify };

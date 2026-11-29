@@ -82,7 +82,7 @@ describe("readButtonState (T50)", () => {
 });
 
 describe("firstRunChecks (T51)", () => {
-  const facts = { connState: "connected", providerState: null, modelAnswered: false, pageAccess: false };
+  const facts = { connState: "connected", providerState: null, modelAnswered: false };
 
   test("no-host: program missing, model waits for it", () => {
     const c = firstRunChecks({ ...facts, connState: "no-host" });
@@ -112,7 +112,7 @@ describe("firstRunChecks (T51)", () => {
     expect(firstRunChecks(facts).model).toBe("pending");
   });
 
-  test("the card closes as soon as the program and the model work, page access or not", () => {
+  test("the card closes as soon as the program and the model work", () => {
     expect(firstRunChecks({ ...facts, providerState: "ko" }).allMet).toBe(false);
     expect(firstRunChecks({ ...facts, providerState: "ok" }).allMet).toBe(true);
   });

@@ -62,7 +62,7 @@ describe("describeError", () => {
   // panel's normal path for these two shows the broker's own ready-to-display
   // `message` instead (see panel.js's describeBrokerError()).
   test("quota-exceeded has its own fallback label", () => {
-    expect(describeError("quota-exceeded")).toBe("Votre compte chez le fournisseur n'a plus de crédit.");
+    expect(describeError("quota-exceeded")).toBe("Ce modèle demande des crédits.");
   });
 
   test("model-empty has its own label", () => {

@@ -26,7 +26,7 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import { account, accessToken, chatGptApiBase, forceRefresh } from "../chatgpt-auth.ts";
+import { account, accessToken, chatGptApiBase, forceRefresh, sessionExpired } from "../chatgpt-auth.ts";
 import { readSseLines } from "./openai-compat.ts";
 import type { Availability, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG, type Lang, type MessageCode } from "../messages.ts";
@@ -131,20 +131,29 @@ async function isAvailable(opts: ProviderRuntimeOptions): Promise<Availability> 
   return { available: true };
 }
 
+/** No tokens held: the session ended (the refresh was refused as expired) or the user never signed in. */
+function signedOutProbe(lang: Lang) {
+  return sessionExpired()
+    ? { state: "ko" as const, reason: "session-expired", code: "auth-expired" as const, message: t("auth.chatgpt.expired", lang) }
+    : { state: "ko" as const, reason: "not-signed-in", code: "auth-required" as const, message: t("auth.chatgpt.notSignedIn", lang) };
+}
+
 /** The free probe behind `provider.status` and `settings.test`: state and reason (docs/PROTOCOL.md
  * "Provider availability"), plus the localized sentence for a failure. */
 async function probe(opts: ProviderRuntimeOptions & { timeoutMs?: number }): Promise<StatusCheck & { code?: TestConnectionResult["code"]; message?: string }> {
   const lang = opts.lang ?? DEFAULT_LANG;
   const a = account();
-  if (!a.signedIn) return { state: "ko", reason: "not-signed-in", code: "auth-required", message: t("auth.chatgpt.notSignedIn", lang) };
+  if (!a.signedIn) return signedOutProbe(lang);
   if (!a.planUsage) return { state: "ko", reason: "plan-usage-off", code: "auth-required", message: t("auth.chatgpt.planUsageOff", lang) };
   try {
     const res = await getModels(tokenGetter(opts), opts.timeoutMs ?? MODELS_TIMEOUT_MS);
-    if (!res || res.status === 401) return { state: "ko", reason: "signed-out", code: "auth-required", message: t("auth.chatgpt.signedOut", lang) };
+    if (!res || res.status === 401) {
+      return sessionExpired() ? signedOutProbe(lang) : { state: "ko", reason: "signed-out", code: "auth-required", message: t("auth.chatgpt.signedOut", lang) };
+    }
     await res.body?.cancel();
     if (res.ok) return { state: "ok", reason: "ready" };
     if (res.status === 403) return { state: "ko", reason: "not-eligible", code: "auth-required", message: t("auth.chatgpt.notEligible", lang) };
-    if (res.status === 429) return { state: "unknown", reason: "probe-failed", code: "quota-exceeded", message: t("provider.chatgpt.usageLimit", lang) };
+    if (res.status === 429) return { state: "ko", reason: "quota-exceeded", code: "quota-exceeded", message: t("provider.chatgpt.usageLimit", lang) };
     return { state: "unknown", reason: "probe-failed", code: res.status === 502 || res.status === 503 ? "provider-overloaded" : "model-unavailable" };
   } catch {
     return { state: "unknown", reason: "probe-failed", code: "model-unavailable" };

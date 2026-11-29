@@ -1,10 +1,10 @@
 // Welcome page (docs/DECISIONS.md T51) — opened once by the service worker's
-// runtime.onInstalled when reason === "install", never on an update. Four
-// steps: install the local program (download for this system, connection
-// state), pick a model access, ask a first question (pin the icon), and an
-// optional colour theme that recolours this page at once and is kept in
-// storage ("uiTheme"). "coati:welcomeStep" (a step id) is only set by
-// the lab, to review each step.
+// runtime.onInstalled when reason === "install", never on an update. One
+// accordion, one step open at a time, moving on by itself: install the local
+// program (direct download for this system, detected live), pick a model
+// access, ask a first question (pin the icon), and an optional colour theme
+// that recolours this page at once and is kept in storage ("uiTheme").
+// "coati:welcomeStep" (a step id) is only set by the lab, to review each step.
 
 import { api, IS_GECKO } from "../lib/browser-compat.js";
 import { t, setDocumentLanguage, reloadOnLanguageChange } from "../lib/i18n-page.js";
@@ -12,20 +12,31 @@ import { mountLanguageSelector } from "../lib/language-selector.js";
 import { initTheme, buildThemeMenu } from "../lib/theme-pref.js";
 import { createIcon } from "../lib/icons.js";
 import { commandLine } from "../lib/command-line.js";
-import { mountAccessStep } from "./access-step.js";
-import { DOWNLOAD_LABELS, HELP_KEYS, INSTALL_DOC_URL, platformFromInfo, programDownloads } from "../lib/program-download.js";
+import { mountAccessBlock } from "../lib/access-block.js";
+import { HELP_KEYS, INSTALL_DOC_URL, SNAP_DOC_URL, detectPlatform, programDownloads } from "../lib/program-download.js";
 
 const STEP_IDS = ["program", "access", "first", "theme"];
-// Shell commands, not text: they stay out of the locales.
-const INSTALL_SCRIPT_COMMAND = "curl -fsSLO https://getcoati.com/install.sh\nsh install.sh"; // i18n-allow: shell command
-const POLL_MS = 3000;
+// A shell command, not text: it stays out of the locales.
+const INSTALL_COMMAND = "curl -fsSL https://getcoati.com/install.sh | sh"; // i18n-allow: shell command
+const POLL_MS = 2000;
 const ADVANCE_MS = 1500;
+const LATE_MS = 120_000;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text != null) node.textContent = text;
   return node;
+}
+
+function link(className, text, href, external) {
+  const a = el("a", className, text);
+  a.href = href;
+  if (external) {
+    a.target = "_blank";
+    a.rel = "noopener";
+  } else a.download = "";
+  return a;
 }
 
 // The lab bundles this page as a classic script: no top-level await.
@@ -47,71 +58,88 @@ async function start() {
   let status = (await api.runtime.sendMessage({ type: "coati:get-status" }).catch(() => null))?.state ?? "unknown";
   const statusLine = el("p", "welcome-status");
   statusLine.setAttribute("role", "status");
+  const statusText = el("span");
+  const spinner = el("span", "welcome-spinner");
+  spinner.setAttribute("aria-hidden", "true");
+  statusLine.append(spinner, statusText);
+  // The system's help (Windows, macOS), and whether two minutes went by without the program.
+  let help = null;
+  let late = false;
 
   // --- Step bodies (built once, kept across updates) --------------------------
+  // Step 1: the installer for this system, its help, then the live status.
   function programBody() {
-    const body = el("div", "welcome-body");
-    const links = el("p", "welcome-links");
-    const alt = el("div", "welcome-alt");
-    body.append(links, alt, statusLine);
-    api.runtime
-      .getPlatformInfo()
-      .then(platformFromInfo, () => ({ os: null, arch: "x64" }))
-      .then(({ os, arch }) => {
-        for (const { kind, url } of programDownloads(os, arch)) {
-          const a = el("a", "c-button c-button--primary c-button--large", t(DOWNLOAD_LABELS[kind === "mac" ? `mac_${arch}` : kind]));
-          a.href = url;
-          a.download = "";
-          links.append(a);
+    const body = el("div", "welcome-body welcome-program");
+    const get = el("div", "welcome-get");
+    body.append(el("p", "welcome-step-text", t("welcome_step_program_text")), get, statusLine);
+    detectPlatform().then(({ os, arch }) => {
+      const downloads = programDownloads(os, arch).map(({ label, url }) => link("c-button c-button--primary c-button--large", t(label), url));
+      if (os === "linux") {
+        // The command covers every distribution; the packages are the other way.
+        const packages = el("p", "welcome-packages", t("welcome_program_linux_packages"));
+        for (const a of downloads) a.className = "c-text-link";
+        packages.append(...downloads);
+        get.append(el("p", null, t("welcome_program_linux_command")), commandLine(INSTALL_COMMAND, { primary: true }), packages);
+        if (IS_GECKO) {
+          const snap = el("p", "welcome-note", t("setup_program_linux_snap"));
+          snap.append(" ", link("c-text-link", t("welcome_program_snap_link"), SNAP_DOC_URL, true));
+          get.after(snap);
         }
-        const other = el("a", "c-text-link", t("setup_program_other"));
-        other.href = INSTALL_DOC_URL;
-        other.target = "_blank";
-        other.rel = "noopener";
-        links.append(other);
-        if (os === "linux") {
-          alt.append(el("p", null, t("setup_program_other_distro")), commandLine(INSTALL_SCRIPT_COMMAND, { block: true }));
-        }
-        if (!HELP_KEYS[os]) return;
-        const fold = el("details", "welcome-fold");
-        const list = el("ol", "welcome-list-text");
-        for (const key of HELP_KEYS[os]) list.append(el("li", null, t(key)));
-        fold.append(el("summary", null, t("setup_program_help_title")), list);
-        if (os === "linux") fold.append(el("p", null, t("setup_program_linux_snap")));
-        alt.after(fold);
-      });
+      } else if (downloads.length) {
+        get.append(...downloads);
+      } else {
+        get.append(link("c-text-link", t("setup_program_other"), INSTALL_DOC_URL, true));
+      }
+      if (!HELP_KEYS[os]) return;
+      // The system's warnings, folded; opened by the download they follow, or after two minutes.
+      help = el("details", "welcome-fold");
+      const list = el("ol", "welcome-list-text");
+      for (const key of HELP_KEYS[os]) list.append(el("li", null, t(key)));
+      help.append(el("summary", null, t("setup_program_help_title")), list);
+      for (const a of downloads) a.addEventListener("click", () => (help.open = true));
+      get.after(help);
+    });
     return body;
   }
 
-  // Step 2: the way to a model and its one action (welcome/access-step.js).
+  // Step 2: the way to a model and its one action (lib/access-block.js).
   let access = null;
   function accessBody() {
-    access = mountAccessStep({
+    access = mountAccessBlock({
       send: (payload) => api.runtime.sendMessage({ type: "coati:client-message", payload }).catch(() => {}),
       newId: () => `welcome-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     });
     return access.element;
   }
 
-  function pinBody() {
-    const body = el("div", "welcome-body");
+  // Step 3: pin the icon, then use it on any page.
+  function firstBody() {
     const list = el("ol", "welcome-list-text");
     const suffix = IS_GECKO ? "gecko" : "chromium";
-    for (const n of [1, 2, 3]) list.append(el("li", null, t(`welcome_pin_step${n}_${suffix}`)));
-    body.append(el("h3", "welcome-sub", t("welcome_pin_title")), list);
-    return body;
+    for (const key of ["welcome_pin_step1", `welcome_pin_step2_${suffix}`, "welcome_pin_step3"]) list.append(el("li", null, t(key)));
+    return list;
   }
 
   function themeBody() {
-    return buildThemeMenu(t);
+    const body = el("div", "welcome-body");
+    body.append(el("p", "welcome-step-text", t("welcome_step_theme_text")), buildThemeMenu(t));
+    return body;
   }
 
-  const BODIES = { program: programBody, access: accessBody, first: pinBody, theme: themeBody };
+  const BODIES = { program: programBody, access: accessBody, first: firstBody, theme: themeBody };
 
   // --- Steps: one accordion ----------------------------------------------------
   const passed = new Set();
   const startStep = STEP_IDS.indexOf(stored["coati:welcomeStep"]);
-  const hashStep = STEP_IDS.indexOf(location.hash.slice(1));
+  // #program / #access / #first: the panel and Settings bring this tab back on a
+  // step (lib/welcome-tab.js). The hash is read then dropped, so asking for the
+  // same step again changes it again and fires hashchange.
+  function takeHashStep() {
+    const i = STEP_IDS.indexOf(location.hash.slice(1));
+    if (i >= 0) history.replaceState(null, "", location.pathname + location.search);
+    return i;
+  }
+  const hashStep = takeHashStep();
   let open = hashStep >= 0 ? hashStep : startStep >= 0 ? startStep : status === "connected" ? 1 : 0;
 
   const list = el("ol", "welcome-list");
@@ -123,25 +151,21 @@ async function start() {
     mark.setAttribute("aria-hidden", "true");
     const label = el("span", "welcome-step-label");
     label.append(el("span", "welcome-step-title", t(`welcome_step_${id}_title`)));
-    if (id === "theme") label.append(el("span", "welcome-optional", t("welcome_step_optional")));
+    if (id === "theme") label.append(el("small", "welcome-optional", t("welcome_step_optional")));
     const sr = el("span", "welcome-sr");
     label.append(sr);
     const head = el("h2", "welcome-step-head");
     const panel = el("div", "welcome-panel");
     panel.id = `welcomePanel-${id}`;
-    const body = BODIES[id]?.();
+    panel.append(BODIES[id]());
     const toggle = el("button", "welcome-toggle");
     toggle.type = "button";
-    toggle.append(mark, label);
-    // Step 2's choices speak for themselves: no intro line.
-    if (id !== "access") panel.append(el("p", "welcome-step-text", t(`welcome_step_${id}_text`)));
-    const chevron = el("span", "welcome-chevron");
-    chevron.append(createIcon("chevron-down"));
-    toggle.append(chevron);
+    const chevron = createIcon("chevron-down");
+    chevron.classList.add("welcome-chevron");
+    toggle.append(mark, label, chevron);
     toggle.setAttribute("aria-controls", panel.id);
     toggle.addEventListener("click", () => go(open === i ? -1 : i));
     head.append(toggle);
-    if (body) panel.append(body);
     li.append(head, panel);
     list.append(li);
     return { li, head, toggle, panel, mark, sr };
@@ -162,15 +186,27 @@ async function start() {
       step.toggle.setAttribute("aria-expanded", String(expanded));
       step.panel.hidden = !expanded;
     });
-    statusLine.textContent = t(status === "connected" ? "setup_program_ok" : "setup_program_waiting");
+    statusText.textContent = t(
+      status === "connected" ? "setup_program_ok" : !late ? "setup_program_waiting" : help ? "welcome_program_late_help" : "welcome_program_late",
+    );
     statusLine.dataset.state = status === "connected" ? "ok" : "waiting";
   }
 
+  // Opening a later step only to read it ticks nothing: the program and the
+  // access steps are done by their own checks, the first question by moving on
+  // once the access step is done.
   function go(index) {
-    if (open > 0 && index > open) passed.add(open);
+    if (open > 1 && index > open && passed.has(open - 1)) passed.add(open);
     open = index;
     update();
   }
+
+  addEventListener("hashchange", () => {
+    const i = takeHashStep();
+    if (i < 0) return;
+    go(i);
+    steps[i].head.scrollIntoView({ block: "start" });
+  });
 
   function setStatus(next) {
     const was = status;
@@ -214,14 +250,24 @@ async function start() {
   });
   access.onStatus(status === "connected");
   if (status === "connected") askBroker();
-  // coati:panel-ready makes the worker try to connect; polled until the program answers.
-  setInterval(() => {
+  // coati:panel-ready makes the worker try to connect: asked at once, then
+  // every POLL_MS until the program answers.
+  function poll() {
     if (status === "connected" || document.hidden) return;
     api.runtime
       .sendMessage({ type: "coati:panel-ready" })
       .then((reply) => reply?.state && reply.state !== status && setStatus(reply.state))
       .catch(() => {});
-  }, POLL_MS);
+  }
+  poll();
+  setInterval(poll, POLL_MS);
+  // Two minutes without the program: its help opens and the status line says so; the polling goes on.
+  setTimeout(() => {
+    if (status === "connected") return;
+    late = true;
+    if (help) help.open = true;
+    update();
+  }, LATE_MS);
 
   update();
   // U1 — live language switch: reload, like the other pages.

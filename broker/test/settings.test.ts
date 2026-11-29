@@ -878,7 +878,8 @@ describe("oauth.start + /oauth/callback", () => {
 import { statSync } from "node:fs";
 import { spyOn } from "bun:test";
 import { t } from "../src/messages.ts";
-import { account, accessToken, forceRefresh, hasPlanUsage, setWelcomed, signOut } from "../src/chatgpt-auth.ts";
+import { chatgptProvider } from "../src/providers/chatgpt.ts";
+import { account, accessToken, forceRefresh, hasPlanUsage, sessionExpired, setWelcomed, signOut } from "../src/chatgpt-auth.ts";
 
 describe("oauth.start chatgpt + /auth/callback", () => {
   const PLAN = "chatgpt.tokens.use.direct";
@@ -1210,6 +1211,17 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     expect(stored.refreshToken).toBeUndefined();
     expect(stored).toMatchObject({ clientId: CLIENT, subject: "sub-123", email: "me@example.com" });
     expect(account().signedIn).toBe(false);
+    expect(sessionExpired()).toBe(false);
+    ws.close();
+  });
+
+  test("a refresh answered refresh_token_expired marks the session expired until the next sign-in or sign-out", async () => {
+    const { ws } = await firstSignInShort();
+    fake.refreshReply = { status: 400, body: { error: "refresh_token_expired" } };
+    expect(await accessToken()).toBeUndefined();
+    expect(sessionExpired()).toBe(true);
+    expect(await chatgptProvider.testConnection!({})).toMatchObject({ ok: false, code: "auth-expired" });
+    expect(await chatgptProvider.checkStatus({})).toEqual({ state: "ko", reason: "session-expired" });
     ws.close();
   });
 

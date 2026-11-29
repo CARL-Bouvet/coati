@@ -37,7 +37,7 @@ export function buildExternalLink(label, href) {
   return link;
 }
 
-/** Spec (parcours-panne-modele-02-10.md): "Add credit at [Provider]"
+/** Spec (parcours-panne-modele-02-10.md): "Add credits at [Provider]"
  * (billingUrl, external) + "Retry". Falls back to "Open settings"
  * when the provider/billing page isn't known (ollama has no billing page at
  * all, and reaches this with currentProviderLinks() undefined). */

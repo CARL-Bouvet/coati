@@ -25,7 +25,7 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import type { Availability, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
+import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import type { CatalogModel } from "../protocol.ts";
 
@@ -122,6 +122,7 @@ async function checkStatus(opts: ProviderRuntimeOptions): Promise<StatusCheck> {
   const result = await testConnection(opts);
   if (result.ok) return { state: "ok", reason: "ready" };
   if (result.code === "auth-required") return { state: "ko", reason: "key-rejected" };
+  if (result.code === "quota-exceeded") return { state: "ko", reason: "quota-exceeded" };
   if (result.code === "model-missing") return { state: "ko", reason: "model-missing" };
   return { state: "unknown", reason: "probe-failed" };
 }
@@ -141,6 +142,7 @@ async function testConnection(
 ): Promise<TestConnectionResult> {
   const key = opts.apiKey?.trim();
   if (!key) return { ok: false, code: "auth-required" };
+  if (quotaFailureRemembered("claude-api", opts)) return { ok: false, code: "quota-exceeded" };
   try {
     const response = await fetchImpl(ANTHROPIC_MODELS_URL, {
       headers: {
@@ -171,9 +173,10 @@ async function testConnection(
       }
       return { ok: true, creditUnchecked: true };
     }
-    if (response.status === 401) return { ok: false, code: "auth-required" };
-    if (response.status === 403) return { ok: false, code: "model-missing" };
-    if (response.status === 402) return { ok: false, code: "quota-exceeded" };
+    if (response.status === 401 || response.status === 403) return { ok: false, code: "auth-required" };
+    if (response.status === 402 || isAnthropicQuotaBody(await response.text().catch(() => ""))) {
+      return { ok: false, code: "quota-exceeded" };
+    }
     if (response.status === 429) return { ok: false, code: "rate-limited" };
     if (response.status === 529 || response.status === 502 || response.status === 503) {
       return { ok: false, code: "provider-overloaded" };
@@ -320,9 +323,16 @@ export async function* parseSseStream(body: ReadableStream<Uint8Array>): AsyncGe
  * API (SSE). Same timeout/abort/typed-error semantics as the other
  * providers — see providers/types.ts's ModelProvider doc.
  */
-export async function* streamAnswer(
+export function streamAnswer(
   built: BuiltPrompt,
   opts: StreamAnswerOptions & ProviderRuntimeOptions = {},
+): AsyncIterable<AnswerEvent> {
+  return rememberQuotaFailure("claude-api", opts, streamChat(built, opts));
+}
+
+async function* streamChat(
+  built: BuiltPrompt,
+  opts: StreamAnswerOptions & ProviderRuntimeOptions,
 ): AsyncIterable<AnswerEvent> {
   const key = opts.apiKey?.trim();
   if (!key) {

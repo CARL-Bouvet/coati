@@ -1,7 +1,10 @@
 /* Welcome page (docs/DECISIONS.md T51). lib/theme.css tokens only, never a
  * literal colour, so the colour themes and light/dark apply as everywhere.
  * Hero (logo + heading) above a full-width step accordion; below 70rem the
- * logo sits above the heading. */
+ * logo sits above the heading.
+ *
+ * Proportion contract (4 px grid): type 12 / 14 / 16 / 20, plus the 36 px
+ * title; inside a group 8, between groups 16, open step padding 16-24. */
 
 * {
   box-sizing: border-box;
@@ -18,7 +21,11 @@ body {
 
 .welcome {
   --display: 36px;
+  --step-title: 20px;
   --mark: 32px;
+  --gap-in: var(--space-2);
+  --gap-group: var(--space-4);
+  --steps-width: 46rem;
   position: relative;
   min-height: 100vh;
 }
@@ -96,15 +103,19 @@ body {
 }
 
 /* --- Steps: shared parts --------------------------------------------------- */
+/* One centred column: the open step's content fills it, the chevron stays
+ * near its title. */
 .welcome-list {
   list-style: none;
-  margin: 0;
+  max-width: var(--steps-width);
+  margin: 0 auto;
   padding: 0;
 }
 
 .welcome-step-head {
   margin: 0;
-  font-size: var(--text-l);
+  font-size: var(--step-title);
+  line-height: 1.3;
   font-weight: 600;
 }
 
@@ -117,7 +128,7 @@ body {
   min-height: 56px;
   padding: var(--space-3) var(--space-4);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -147,6 +158,7 @@ body {
   border-radius: 50%;
   color: var(--muted);
   font-size: var(--text-m);
+  line-height: 1;
   font-weight: 700;
 }
 
@@ -180,9 +192,10 @@ body {
 
 .welcome-optional {
   padding: 0 var(--space-2);
+  font-weight: 400;
   border: 1px solid var(--divider);
-  border-radius: var(--space-3);
-  font-size: var(--text-s);
+  border-radius: 999px;
+  font-size: var(--text-m);
   color: var(--muted);
 }
 
@@ -196,21 +209,18 @@ body {
 }
 
 .welcome-chevron {
-  display: grid;
-  place-items: center;
-  width: var(--mark);
-  height: var(--mark);
-  border-radius: 50%;
+  width: 20px;
+  height: 20px;
   color: var(--muted);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .welcome-chevron .c-icon {
+  .welcome-chevron {
     transition: transform 150ms ease-out;
   }
 }
 
-[aria-expanded="true"] .welcome-chevron .c-icon {
+[aria-expanded="true"] .welcome-chevron {
   transform: rotate(180deg);
 }
 
@@ -220,68 +230,95 @@ body {
 }
 
 .welcome-step-text {
-  margin: 0 0 var(--space-4);
+  margin: 0;
 }
 
 .welcome-body {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--gap-group);
   justify-items: start;
 }
 
-.welcome-links {
+/* --- Step 1: the installer, the Linux command, the live status ------------ */
+.welcome-program {
+  justify-items: stretch;
+}
+
+.welcome-get {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-4);
+  gap: var(--gap-in) var(--space-3);
+}
+
+.welcome-get > p,
+.welcome-get > .setup-command {
+  flex-basis: 100%;
   margin: 0;
 }
 
-.welcome-alt {
-  width: 100%;
-  min-width: 0;
-  max-width: 50ch;
+/* The command box fits the command; Copy stays beside it. */
+.welcome-get .setup-command-text {
+  flex: 0 1 auto;
 }
 
-.welcome-alt:empty {
-  display: none;
-}
-
-.welcome-alt > p {
-  margin: 0 0 var(--space-2);
+.welcome-packages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-m);
+  color: var(--muted);
 }
 
 .welcome-status {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   margin: 0;
   font-size: var(--text-m);
   color: var(--muted);
 }
 
-.welcome-status::before {
-  content: "";
+/* Waiting: a slow ring; answered: a still green dot. */
+.welcome-spinner {
   flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 2px solid var(--divider);
+  border-top-color: var(--muted);
   border-radius: 50%;
-  background: var(--status-connecting);
 }
 
-.welcome-status[data-state="ok"]::before {
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-status[data-state="waiting"] .welcome-spinner {
+    animation: welcome-spin 1.4s linear infinite;
+  }
+}
+
+@keyframes welcome-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.welcome-status[data-state="ok"] .welcome-spinner {
+  border-color: var(--status-connected);
   background: var(--status-connected);
+}
+
+.welcome-fold {
+  gap: var(--gap-in);
+  font-size: var(--text-m);
+}
+
+/* Grid only when open: a closed details still holds an empty content box. */
+.welcome-fold[open] {
+  display: grid;
 }
 
 .welcome-fold summary {
   color: var(--link);
   cursor: pointer;
-  font-size: var(--text-m);
-}
-
-.welcome-fold > :not(summary) {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-m);
 }
 
 .welcome-list-text {
@@ -291,14 +328,7 @@ body {
   padding-inline-start: var(--space-5);
 }
 
-.welcome-sub {
-  margin: 0;
-  padding: 0;
-  font-size: var(--text-m);
-  font-weight: 700;
-}
-
-/* --- Divided accordion --------------------------------------------------- */
+/* --- Accordion: closed steps are divided lines, the open one a raised card -- */
 .welcome-step {
   border-top: 1px solid var(--divider);
 }
@@ -307,8 +337,26 @@ body {
   border-bottom: 1px solid var(--divider);
 }
 
-.welcome-toggle {
-  border-radius: 0;
+.welcome-step[data-state="current"] {
+  margin-block: var(--space-2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-raised);
+}
+
+.welcome-step[data-state="current"] + .welcome-step {
+  border-top-color: transparent;
+}
+
+[data-state="current"] > .welcome-step-head .welcome-toggle {
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* Inside the card, the access lists keep a line instead of a second relief. */
+[data-state="current"] :is(.access-services, .access-pane[data-side="local"] > .access-models) {
+  border: 1px solid var(--divider);
+  box-shadow: none;
 }
 
 /* --- Wide screens: logo and heading side by side, steps full width -------- */
@@ -338,70 +386,8 @@ body {
   }
 }
 
-/* --- Step 2: ways to reach a model, and the action of the chosen one ---- */
-.welcome-access {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: grid;
-  justify-items: stretch;
-  gap: var(--space-1);
-  max-width: 400px;
-}
-
-.welcome-access-option {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-3);
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  cursor: pointer;
-}
-
-.welcome-access-option input {
-  grid-row: span 3;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.welcome-access-option:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.welcome-access-desc {
-  grid-column: 2;
-  font-size: var(--text-s);
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.welcome-access-desc:empty {
-  display: none;
-}
-
 .welcome-note {
   margin: 0;
   font-size: var(--text-s);
   color: var(--muted);
-}
-
-.welcome-models {
-  width: 100%;
-  max-width: 400px;
-}
-
-.welcome-models:empty {
-  display: none;
-}
-
-/* The chosen access already names the group; the heading still labels it for screen readers. */
-.welcome-models .model-list-section > .model-list-heading:first-child {
-  display: none;
-}
-
-.welcome-models select {
-  width: 100%;
 }

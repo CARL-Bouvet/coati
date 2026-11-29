@@ -31,7 +31,7 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import type { Availability, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
+import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import { openRouterApiBase } from "../oauth.ts";
 import type { CatalogModel, OpenRouterAccount } from "../protocol.ts";
@@ -83,8 +83,8 @@ export const OPENAI_COMPAT_PROVIDER_OVERLOADED_MESSAGE = t("provider.overloaded"
 /**
  * True when an OpenAI-compatible error response body names the
  * `insufficient_quota` condition — the convention used by OpenAI and most
- * compatible providers (OpenRouter, DeepSeek, Mistral…) for "this HTTP 429
- * is actually a billing problem, not a plain rate limit". Checked on either
+ * compatible providers (OpenRouter, DeepSeek, Mistral…) for "this failure is
+ * a billing problem, not a rate limit or a refused key". Checked on either
  * `error.code` or `error.type` (providers are inconsistent about which field
  * carries it). Never throws on a malformed/non-JSON body.
  */
@@ -178,8 +178,11 @@ async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promis
   });
   if (!response.ok) {
     const err = new Error(`${baseUrl}/models returned HTTP ${response.status}`);
-    const rejectedKey = response.status === 400 && isInvalidKeyBody(await response.text().catch(() => ""));
-    (err as Error & { status?: number }).status = rejectedKey ? 401 : response.status;
+    const bodyText = await response.text().catch(() => "");
+    const rejectedKey = response.status === 400 && isInvalidKeyBody(bodyText);
+    const failure = err as Error & { status?: number; quota?: true };
+    failure.status = rejectedKey ? 401 : response.status;
+    if (isInsufficientQuotaBody(bodyText)) failure.quota = true;
     throw err;
   }
   const body = (await response.json()) as { data?: unknown };
@@ -367,6 +370,8 @@ export async function fetchOpenRouterAccount(opts: ProviderRuntimeOptions): Prom
     const data = ((await response.json()) as { data?: Record<string, unknown> }).data ?? {};
     const account: OpenRouterAccount = {};
     if (typeof data.is_free_tier === "boolean") account.boughtCredit = !data.is_free_tier;
+    // The key's own credit cap used up: like an account without credit, only free models answer.
+    if (typeof data.limit_remaining === "number" && data.limit_remaining <= 0) account.boughtCredit = false;
     const daily = data.free_model_daily_requests as Record<string, unknown> | undefined;
     if ([daily?.used, daily?.limit, daily?.remaining].every((n) => Number.isInteger(n))) {
       account.freeRequests = { used: daily!.used as number, limit: daily!.limit as number, remaining: daily!.remaining as number };
@@ -374,6 +379,14 @@ export async function fetchOpenRouterAccount(opts: ProviderRuntimeOptions): Prom
     return Object.keys(account).length ? account : undefined;
   } catch {
     return undefined;
+  }
+}
+
+function isOpenRouter(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl).origin === OPENROUTER_ORIGIN;
+  } catch {
+    return false;
   }
 }
 
@@ -385,14 +398,24 @@ export async function fetchOpenRouterAccount(opts: ProviderRuntimeOptions): Prom
  * hosted presets checked at implementation time also document it as free).
  */
 async function checkStatus(opts: ProviderRuntimeOptions): Promise<StatusCheck> {
+  if (quotaFailureRemembered("openai-compat", opts)) return { state: "ko", reason: "quota-exceeded" };
   const baseUrl = resolveBaseUrl(opts.baseUrl);
   if (!baseUrl) return { state: "ko", reason: "no-base-url" };
   if (!isAllowedBaseUrl(baseUrl)) return { state: "ko", reason: "no-base-url" };
   try {
+    if (isOpenRouter(baseUrl)) {
+      // /models is a public catalogue there: the key is checked by the /key probe.
+      const r = await testConnection(opts);
+      if (r.ok) return { state: "ok", reason: "ready" };
+      if (r.code === "auth-required") return { state: "ko", reason: "key-rejected" };
+      if (r.code === "quota-exceeded") return { state: "ko", reason: "quota-exceeded" };
+      return { state: "unknown", reason: "probe-failed" };
+    }
     await fetchModelIds(baseUrl, opts.apiKey);
     return { state: "ok", reason: "ready" };
   } catch (err) {
-    const status = (err as Error & { status?: number })?.status;
+    const { status, quota } = err as Error & { status?: number; quota?: true };
+    if (quota || status === 402) return { state: "ko", reason: "quota-exceeded" };
     if (status === 401 || status === 403) return { state: "ko", reason: "key-rejected" };
     if (typeof status === "number") return { state: "unknown", reason: "probe-failed" };
     return { state: "unknown", reason: "base-url-unreachable" };
@@ -411,18 +434,12 @@ async function checkStatus(opts: ProviderRuntimeOptions): Promise<StatusCheck> {
 async function testConnection(
   opts: ProviderRuntimeOptions & { timeoutMs?: number },
 ): Promise<TestConnectionResult> {
+  if (quotaFailureRemembered("openai-compat", opts)) return { ok: false, code: "quota-exceeded" };
   const baseUrl = resolveBaseUrl(opts.baseUrl);
   if (!baseUrl || !isAllowedBaseUrl(baseUrl)) return { ok: false, code: "model-unavailable" };
   const timeoutMs = opts.timeoutMs ?? TEST_CONNECTION_DEFAULT_TIMEOUT_MS;
 
-  let origin: string | undefined;
-  try {
-    origin = new URL(baseUrl).origin;
-  } catch {
-    origin = undefined;
-  }
-
-  if (origin === OPENROUTER_ORIGIN) {
+  if (isOpenRouter(baseUrl)) {
     try {
       const response = await fetchImpl(`${openRouterApiBase()}/key`, {
         headers: authHeaders(opts.apiKey),
@@ -445,7 +462,7 @@ async function testConnection(
         return { ok: true, creditUnchecked: true };
       }
       if (response.status === 401 || response.status === 403) return { ok: false, code: "auth-required" };
-      if (response.status === 402) {
+      if (response.status === 402 || isInsufficientQuotaBody(await response.text().catch(() => ""))) {
         const retryAfter = response.headers.get("retry-after");
         return { ok: false, code: retryAfter ? "rate-limited" : "quota-exceeded" };
       }
@@ -462,10 +479,10 @@ async function testConnection(
     if (opts.model && !ids.includes(opts.model)) return { ok: false, code: "model-missing" };
     return { ok: true, creditUnchecked: true };
   } catch (err) {
-    const status = (err as Error & { status?: number })?.status;
+    const { status, quota } = err as Error & { status?: number; quota?: true };
+    if (quota || status === 402) return { ok: false, code: "quota-exceeded" };
     if (status === 401 || status === 403) return { ok: false, code: "auth-required" };
     if (status === 404) return { ok: false, code: "model-missing" };
-    if (status === 402) return { ok: false, code: "quota-exceeded" };
     if (status === 429) return { ok: false, code: "rate-limited" };
     if (status === 502 || status === 503) return { ok: false, code: "provider-overloaded" };
     return { ok: false, code: "model-unavailable" };
@@ -596,9 +613,16 @@ export async function* parseSseStream(body: ReadableStream<Uint8Array>): AsyncGe
  * semantics as the other providers — see providers/types.ts's ModelProvider
  * doc.
  */
-export async function* streamAnswer(
+export function streamAnswer(
   built: BuiltPrompt,
   opts: StreamAnswerOptions & ProviderRuntimeOptions = {},
+): AsyncIterable<AnswerEvent> {
+  return rememberQuotaFailure("openai-compat", opts, streamChat(built, opts));
+}
+
+async function* streamChat(
+  built: BuiltPrompt,
+  opts: StreamAnswerOptions & ProviderRuntimeOptions,
 ): AsyncIterable<AnswerEvent> {
   const baseUrl = resolveBaseUrl(opts.baseUrl);
   if (!baseUrl) {
@@ -718,47 +742,44 @@ export async function* streamAnswer(
           return false;
         }
       })();
+      const bodyText = await response.text().catch(() => "");
+      // An insufficient_quota body is about credit whatever the status, a 401 included.
+      if (isInsufficientQuotaBody(bodyText)) {
+        throw new QuotaExceededError(t("provider.quotaExceeded", lang));
+      }
       if (response.status === 401 || response.status === 403) {
         throw new AuthRequiredError(t("auth.apiKeyRejected", lang));
       }
       // 404, or Mistral's `unknown_model` body on another status — the model
       // itself is wrong, not auth, not a generic unreachable server
-      if (response.status === 404) {
+      if (response.status === 404 || isUnknownModelBody(bodyText)) {
         throw new ModelMissingError(t("provider.modelMissing", lang));
       }
-      {
-        const bodyText = await response.text().catch(() => "");
-        if (isUnknownModelBody(bodyText)) {
-          throw new ModelMissingError(t("provider.modelMissing", lang));
+      if (response.status === 400 && isInvalidKeyBody(bodyText)) {
+        throw new AuthRequiredError(t("auth.apiKeyRejected", lang));
+      }
+      // docs/PROTOCOL.md: the key/model
+      // are fine, the server's 400 is specifically about the image we
+      // attached — only ever reclassified when this request actually
+      // carried one, so an unrelated 400 mentioning "image" isn't misread.
+      if (response.status === 400 && images.length > 0 && /image|vision|multimodal/i.test(bodyText)) {
+        throw new VisionUnsupportedError(`server rejected the attached image: ${bodyText.slice(0, 300)}`);
+      }
+      if (response.status === 402) {
+        // OpenRouter's "in-flight budget" 402 carries a Retry-After header
+        // and is transient (rate-limited); without it, it's a plain empty
+        // balance (quota-exceeded). Every other provider's 402 stays
+        // quota-exceeded unconditionally.
+        const retryAfter = response.headers.get("retry-after");
+        if (isOpenRouter && retryAfter) {
+          throw new RateLimitedError(t("provider.rateLimited", lang), parseRetryAfterSec(retryAfter));
         }
-        if (response.status === 400 && isInvalidKeyBody(bodyText)) {
-          throw new AuthRequiredError(t("auth.apiKeyRejected", lang));
-        }
-        // docs/PROTOCOL.md: the key/model
-        // are fine, the server's 400 is specifically about the image we
-        // attached — only ever reclassified when this request actually
-        // carried one, so an unrelated 400 mentioning "image" isn't misread.
-        if (response.status === 400 && images.length > 0 && /image|vision|multimodal/i.test(bodyText)) {
-          throw new VisionUnsupportedError(`server rejected the attached image: ${bodyText.slice(0, 300)}`);
-        }
-        if (response.status === 402) {
-          // OpenRouter's "in-flight budget" 402 carries a Retry-After header
-          // and is transient (rate-limited); without it, it's a plain empty
-          // balance (quota-exceeded). Every other provider's 402 stays
-          // quota-exceeded unconditionally.
-          const retryAfter = response.headers.get("retry-after");
-          if (isOpenRouter && retryAfter) {
-            throw new RateLimitedError(t("provider.rateLimited", lang), parseRetryAfterSec(retryAfter));
-          }
-          throw new QuotaExceededError(t("provider.quotaExceeded", lang));
-        }
-        if (response.status === 429) {
-          if (isInsufficientQuotaBody(bodyText)) {
-            throw new QuotaExceededError(t("provider.quotaExceeded", lang));
-          }
-          const retryAfterSec = parseRetryAfterSec(response.headers.get("retry-after"));
-          throw new RateLimitedError(t("provider.rateLimited", lang), retryAfterSec);
-        }
+        throw new QuotaExceededError(t("provider.quotaExceeded", lang));
+      }
+      if (response.status === 429) {
+        // Gemini: a model outside the free tier gets a quota of 0, which no wait will lift.
+        if (/limit: 0\b|"quotaValue":\s*"0"/.test(bodyText)) throw new QuotaExceededError(t("provider.quotaExceeded", lang));
+        throw new RateLimitedError(t("provider.rateLimited", lang), parseRetryAfterSec(response.headers.get("retry-after")));
       }
       if (response.status === 502 || response.status === 503) {
         throw new ProviderOverloadedError(t("provider.overloaded", lang));

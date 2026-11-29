@@ -93,7 +93,7 @@
     "message": "发生错误。"
   },
   "common_error_quota_exceeded": {
-    "message": "您在该提供商的账户已没有余额。"
+    "message": "此模型需要额度。"
   },
   "common_error_rate_limited": {
     "message": "该提供商目前收到的请求过多。"
@@ -552,7 +552,7 @@
     }
   },
   "panel_recharge_at": {
-    "message": "在 $NAME$ 充值",
+    "message": "在 $NAME$ 添加额度",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -866,18 +866,6 @@
   "panel_first_run_model_action": {
     "message": "连接一个模型"
   },
-  "panel_first_run_page_ok": {
-    "message": "已获得页面访问权限"
-  },
-  "panel_first_run_page_missing": {
-    "message": "授予页面访问权限"
-  },
-  "panel_first_run_page_hint": {
-    "message": "点击卡片顶部的「读取此页面」。浏览器将请求所有网站的访问权限；Coati 只在你点击时才会读取页面。"
-  },
-  "panel_first_run_page_action": {
-    "message": "显示按钮"
-  },
   "panel_first_run_mark_done": {
     "message": "已完成"
   },
@@ -1102,7 +1090,7 @@
     "message": "已连接"
   },
   "options_credit_unchecked": {
-    "message": "此检查无法查看您剩余的额度。"
+    "message": "此处无法查看账户余额：账户没有额度时，提问将被拒绝。"
   },
   "options_claude_cli_auth_required": {
     "message": "Claude 会话已过期或已断开。"
@@ -1201,7 +1189,7 @@
     "message": "在此粘贴密钥"
   },
   "keyInput_placeholder_replace": {
-    "message": "粘贴新密钥以替换当前密钥"
+    "message": "粘贴新密钥"
   },
   "keyInput_show": {
     "message": "显示"
@@ -1225,7 +1213,7 @@
     "message": "服务拒绝了此密钥：请确认已完整复制，或在其网站上新建一个。"
   },
   "keyInput_fail_credit": {
-    "message": "该账户没有余额：请在服务网站上充值，然后点击“重新验证”。"
+    "message": "此模型需要额度：请在该服务的网站充值后重试。"
   },
   "keyInput_fail_busy": {
     "message": "该服务当前请求过多：请等待一分钟，然后点击“重新验证”。"
@@ -1302,32 +1290,8 @@
   "setup_copy_manual": {
     "message": "已选中：按 Ctrl+C 复制"
   },
-  "setup_try_title": {
-    "message": "在网页上试用"
-  },
-  "setup_try_text": {
-    "message": "打开任意网页，然后点击浏览器工具栏中的 Coati 图标。如果看不到它，请点击拼图形状的图标并固定 Coati。"
-  },
-  "setup_local_install_title": {
-    "message": "安装本地模型工具"
-  },
-  "setup_local_install_text": {
-    "message": "二选一。两者都免费，都在您的电脑上运行模型。"
-  },
   "setup_local_download_ollama": {
     "message": "下载 Ollama"
-  },
-  "setup_local_download_lmstudio": {
-    "message": "下载 LM Studio"
-  },
-  "setup_local_why_ollama": {
-    "message": "默认使用 Ollama：通过 Ollama 自己的 API，Coati 会按页面大小调整模型的上下文；通过兼容 OpenAI 的 API（LM Studio）则无法调整，较长的页面可能被截断。"
-  },
-  "setup_local_connect_title": {
-    "message": "连接 Coati"
-  },
-  "setup_local_running_text": {
-    "message": "使用 Ollama 时，Coati 会切换到它，并检查它在本电脑上是否响应。"
   },
   "setup_local_running_check": {
     "message": "使用 Ollama 并检查"
@@ -1335,78 +1299,11 @@
   "setup_local_running_ok": {
     "message": "Ollama 已响应。"
   },
-  "setup_local_unreachable": {
-    "message": "Ollama 无响应。请确认它已启动（第 1 步），然后重试。"
-  },
   "setup_local_model_title": {
-    "message": "用它下载模型"
-  },
-  "setup_local_model_text": {
-    "message": "Coati 不推荐任何模型：合适的模型取决于您的电脑。每个工具都说明了如何下载："
-  },
-  "setup_local_docs_ollama": {
-    "message": "Ollama：快速入门"
-  },
-  "setup_local_docs_lmstudio": {
-    "message": "LM Studio：下载模型"
-  },
-  "setup_local_find_text": {
-    "message": "可在 Ollama 模型库或 Hugging Face 上找到模型。"
+    "message": "用它下载模型（小模型约 1 到 4 GB）"
   },
   "setup_local_find_ollama": {
     "message": "Ollama 模型库"
-  },
-  "setup_local_find_hf": {
-    "message": "Hugging Face（GGUF）"
-  },
-  "setup_local_cap_gpu": {
-    "message": "不超过约 $GPU$ GB 的模型可在显卡上运行（快）；更大的模型（最大约 $MAX$ GB）在内存中运行（较慢）。",
-    "placeholders": {
-      "gpu": {
-        "content": "$1",
-        "example": "4.9"
-      },
-      "max": {
-        "content": "$2",
-        "example": "12.9"
-      }
-    }
-  },
-  "setup_local_cap_unified": {
-    "message": "不超过约 $GB$ GB 的模型可在这块统一内存上流畅运行；更大的模型放不下。",
-    "placeholders": {
-      "gb": {
-        "content": "$1",
-        "example": "10.5"
-      }
-    }
-  },
-  "setup_local_model_ok": {
-    "message": "模型已就绪。"
-  },
-  "setup_local_model_missing": {
-    "message": "模型 $MODEL$ 尚未在 Ollama 中：请下载它（第 2 步）。",
-    "placeholders": {
-      "model": {
-        "content": "$1",
-        "example": "gemma3:4b"
-      }
-    }
-  },
-  "setup_local_no_model": {
-    "message": "Ollama 中尚未安装任何模型：请下载一个（第 2 步）。"
-  },
-  "setup_local_choose_model": {
-    "message": "Ollama 正在运行且已有模型：请在本节顶部的“已安装的模型”中选择一个。"
-  },
-  "setup_lmstudio_text": {
-    "message": "在 LM Studio 中，打开 Developer 标签页并打开 Start server（默认是关闭的）。"
-  },
-  "setup_lmstudio_use": {
-    "message": "使用 LM Studio 并检查"
-  },
-  "setup_lmstudio_ok": {
-    "message": "LM Studio 已响应。请在下方“模型”部分选择其模型。"
   },
   "setup_speedup_title": {
     "message": "加速 Ollama"
@@ -1474,57 +1371,11 @@
   "setup_online_service_title": {
     "message": "选择服务"
   },
-  "setup_online_free_warning": {
-    "message": "OpenRouter 的免费模型可能会保留并使用您发送的文本。请勿发送任何机密内容。"
-  },
-  "setup_online_free_detail": {
-    "message": "免费模型：每天最多 $PERDAY$ 次提问（每天 $WITHCREDIT$ 次，需购买至少 $CREDIT$ 额度）。",
-    "placeholders": {
-      "perday": {
-        "content": "$1",
-        "example": "50"
-      },
-      "withcredit": {
-        "content": "$2",
-        "example": "1000"
-      },
-      "credit": {
-        "content": "$3",
-        "example": "10 $US"
-      }
-    }
-  },
-  "setup_online_paid_detail": {
-    "message": "付费：每次提问约 $COST$（按约 $WORDS$ 字的网页计算）。",
-    "placeholders": {
-      "cost": {
-        "content": "$1",
-        "example": "0,006 $US"
-      },
-      "words": {
-        "content": "$2",
-        "example": "2000"
-      }
-    }
-  },
-  "setup_online_freetier_detail": {
-    "message": "免费密钥有限额；超出后，每次提问约 $COST$（按约 $WORDS$ 字的网页计算）。",
-    "placeholders": {
-      "cost": {
-        "content": "$1",
-        "example": "0,002 $US"
-      },
-      "words": {
-        "content": "$2",
-        "example": "2000"
-      }
-    }
-  },
   "setup_online_purpose_openrouter": {
     "message": "一个密钥即可使用多家公司的众多模型，部分免费。免费模型可能会保留您的文本。"
   },
   "setup_online_purpose_chatgpt": {
-    "message": "使用您的 ChatGPT Plus 或 Pro 订阅：无需密钥，也无需另外充值。"
+    "message": "使用您的 ChatGPT 账户：无需密钥，也无需另外充值。"
   },
   "setup_online_purpose_claude": {
     "message": "Anthropic 自家的模型 Claude。"
@@ -1541,74 +1392,8 @@
   "setup_online_purpose_google": {
     "message": "Google 的模型，Gemini。"
   },
-  "setup_online_others": {
-    "message": "其他服务"
-  },
-  "setup_online_account_text": {
-    "message": "创建账户（或登录），打开 API 密钥页面，创建一个密钥，然后复制它。"
-  },
-  "setup_online_change": {
-    "message": "更改"
-  },
-  "setup_online_which_title": {
-    "message": "选择哪种接入方式？"
-  },
-  "setup_online_which_openrouter": {
-    "message": "OpenRouter（推荐）：一键连接，然后充值；每次提问都从该额度中扣费。同一个账户即可使用 Claude、GPT 和 Gemini。"
-  },
-  "setup_online_which_chatgpt": {
-    "message": "ChatGPT Plus 或 Pro 订阅：使用 ChatGPT 登录，每次提问都计入您的订阅额度，无需密钥，也无需另外充值。使用 Plus 时，5 小时的限额与您的其他应用共用。"
-  },
-  "setup_online_which_api_key": {
-    "message": "Claude（Anthropic）或 OpenAI 密钥：在其网站预先购买额度，没有月度套餐。需要在每家分别注册账户。"
-  },
-  "setup_online_which_free": {
-    "message": "免费密钥：通过 Google AI Studio 获取 Google Gemini，或使用 Mistral 的免费套餐。两者都有用量限制；使用免费密钥时，Google 可能使用您的文本改进其产品。"
-  },
   "setup_online_which_claude_plan": {
     "message": "Claude Pro 或 Max 订阅无法在 Coati 中使用。Anthropic 仅允许在自家应用中使用它；Coati 需要 API 密钥，它与订阅相互独立。"
-  },
-  "setup_online_do_account_link": {
-    "message": "在 $NAME$ 上创建账户",
-    "placeholders": {
-      "name": {
-        "content": "$1",
-        "example": "OpenRouter"
-      }
-    }
-  },
-  "setup_online_do_account_rest": {
-    "message": "（或登录）。"
-  },
-  "setup_online_do_credit_link": {
-    "message": "充值"
-  },
-  "setup_online_do_credit_rest": {
-    "message": "——账户有余额后，新密钥才能使用。"
-  },
-  "setup_online_do_key_link": {
-    "message": "创建一个密钥"
-  },
-  "setup_online_do_key_rest": {
-    "message": "，并将其命名为“Coati”。"
-  },
-  "setup_online_do_key_rest_claude": {
-    "message": "，将其命名为“Coati”，并选择“默认工作区”（组织级密钥在此无法使用）。"
-  },
-  "setup_online_do_copy": {
-    "message": "请立即复制：服务只会显示一次。"
-  },
-  "setup_online_signup": {
-    "message": "打开 $NAME$",
-    "placeholders": {
-      "name": {
-        "content": "$1",
-        "example": "OpenRouter"
-      }
-    }
-  },
-  "setup_online_keys_page": {
-    "message": "API 密钥页面"
   },
   "setup_oauth_signin": {
     "message": "使用 $NAME$ 登录",
@@ -1646,26 +1431,8 @@
   "setup_online_have_key": {
     "message": "我已有密钥"
   },
-  "setup_online_openrouter_privacy": {
-    "message": "如果免费模型拒绝回答，请在 OpenRouter 的隐私设置中允许使用免费模型。"
-  },
-  "setup_online_privacy_link": {
-    "message": "隐私设置"
-  },
-  "setup_online_claude_subscriber": {
-    "message": "已订阅 Claude Max 或 Team："
-  },
-  "setup_online_claude_subscriber_credit": {
-    "message": "在 claude.ai 点击“Link organization”：此后订阅每月为 API 付费。"
-  },
-  "setup_online_claude_others": {
-    "message": "没有订阅，或使用 Claude Pro（不含 API 额度）："
-  },
   "setup_online_ready": {
     "message": "Coati 已设置完成。"
-  },
-  "setup_online_no_key": {
-    "message": "我还没有密钥"
   },
   "setup_online_plan_claude_link": {
     "message": "领取订阅的 API 额度"
@@ -1673,44 +1440,68 @@
   "setup_online_plan_openai": {
     "message": "ChatGPT 订阅（Plus、Pro）不包含 API：API 单独计费，不含任何额度。"
   },
-  "setup_online_plan_mistral": {
-    "message": "Mistral 套餐（Free、Pro）每月含与 API 共享的用量：用同一账号创建密钥即可，无需领取。超出部分从预付额度中扣除。"
-  },
-  "setup_online_plan_google": {
-    "message": "使用免费密钥时，Google 可能使用你的文本改进其产品。Google AI 订阅（Pro、Ultra）不包含 API；它每月含 Google Cloud 额度，仅在 AI Studio 有预付余额时可用。"
-  },
   "setup_online_plan_google_link": {
     "message": "Google Developer Program"
-  },
-  "setup_online_openrouter_quota": {
-    "message": "免费模型限制：每分钟 $PERMIN$ 次提问。",
-    "placeholders": {
-      "permin": {
-        "content": "$1",
-        "example": "20"
-      }
-    }
-  },
-  "setup_online_paid_billing": {
-    "message": "付费服务：添加付款方式或充值，然后设置每月消费上限（下一步会再次提醒）。"
-  },
-  "setup_online_prepaid": {
-    "message": "预付费服务：您预先购买额度，花费永远不会超过该额度。"
-  },
-  "setup_online_key_text": {
-    "message": "该服务的密钥通常以“$PREFIX$”开头。",
-    "placeholders": {
-      "prefix": {
-        "content": "$1",
-        "example": "sk-or-"
-      }
-    }
   },
   "welcome_title": {
     "message": "欢迎使用 Coati"
   },
   "welcome_lead": {
     "message": "Coati 是一个开源扩展（AGPL-3.0）。接入您选择的 AI 模型：它会回答您关于正在阅读的页面的问题，还能在网上搜索，并给出来源。"
+  },
+  "access_get_key": {
+    "message": "获取我的密钥"
+  },
+  "access_change_key": {
+    "message": "更换密钥"
+  },
+  "access_state_invalid": {
+    "message": "密钥被拒绝"
+  },
+  "access_state_expired": {
+    "message": "已过期"
+  },
+  "access_state_no_credit": {
+    "message": "此模型需要额度"
+  },
+  "access_state_limit": {
+    "message": "已达上限"
+  },
+  "access_chatgpt_expired": {
+    "message": "您的 ChatGPT 会话已过期：请重新登录。"
+  },
+  "access_chatgpt_limit": {
+    "message": "您的 ChatGPT 套餐已达到使用上限。请在额度恢复后重试。"
+  },
+  "access_cost_free": {
+    "message": "免费"
+  },
+  "access_cost_limited": {
+    "message": "免费（有限额）"
+  },
+  "access_cost_paid": {
+    "message": "付费：需购买额度"
+  },
+  "access_cost_detail_openrouter": {
+    "message": "标为免费的模型可免费使用（无额度时每天 50 次提问）；其他模型需要额度。"
+  },
+  "access_cost_detail_chatgpt": {
+    "message": "可使用免费 ChatGPT 账户，但模型有限；Plus 或 Pro 可使用完整模型。"
+  },
+  "access_cost_detail_mistral": {
+    "message": "Mistral 的免费方案只包括其聊天应用。使用 API 需要开通计费。"
+  },
+  "access_cost_detail_google": {
+    "message": "免费密钥，无需银行卡，但有速率限制。使用免费方案时，Google 可能会用您的提问改进其模型。"
+  },
+  "access_models_free": {
+    "message": "免费"
+  },
+  "access_models_paid": {
+    "message": "付费：需要额度"
+  },
+  "keyInput_fail_expired": {
+    "message": "此密钥已过期：请在该服务的网站上创建新的密钥。"
   },
   "welcome_lead_privacy": {
     "message": "使用在您电脑上运行的模型（例如 Ollama）时，您与它的对话只留在您这里。使用在线服务（OpenRouter、ChatGPT、Anthropic……）时，您的问题以及 Coati 为回答而读取的页面会发送给该服务。"
@@ -1730,32 +1521,23 @@
   "welcome_step_program_text": {
     "message": "它把您的浏览器连接到您的 AI 模型，并把登录密钥保存在这台电脑上。"
   },
+  "welcome_program_linux_command": {
+    "message": "将此命令粘贴到终端中，然后按回车键："
+  },
+  "welcome_program_linux_packages": {
+    "message": "或下载安装包："
+  },
+  "welcome_program_snap_link": {
+    "message": "手动配对说明"
+  },
+  "welcome_program_late_help": {
+    "message": "两分钟后仍在等待：上方已展开适用于您系统的帮助。"
+  },
+  "welcome_program_late": {
+    "message": "两分钟后仍在等待：请确认安装已全部完成。"
+  },
   "welcome_step_access_title": {
     "message": "选择使用 AI 模型的方式"
-  },
-  "welcome_access_openrouter": {
-    "message": "OpenRouter"
-  },
-  "welcome_access_openrouter_desc": {
-    "message": "一个账户，一键连接。"
-  },
-  "welcome_access_chatgpt": {
-    "message": "ChatGPT（Plus 或 Pro）"
-  },
-  "welcome_access_chatgpt_desc": {
-    "message": "使用你的 ChatGPT 订阅登录。"
-  },
-  "welcome_access_paid": {
-    "message": "付费 API 密钥"
-  },
-  "welcome_access_paid_desc": {
-    "message": "Claude、Mistral、OpenAI……"
-  },
-  "welcome_access_free": {
-    "message": "免费密钥"
-  },
-  "welcome_access_free_desc": {
-    "message": "Gemini、Mistral。"
   },
   "welcome_access_local_unreachable": {
     "message": "Ollama 没有响应。请先启动它，然后重试。"
@@ -1763,17 +1545,8 @@
   "welcome_access_local_none": {
     "message": "Ollama 里还没有模型。请从它的模型库下载一个："
   },
-  "welcome_access_free_google": {
-    "message": "使用免费密钥时，Google 可能会将您的文本用于改进其产品。"
-  },
-  "welcome_access_more": {
-    "message": "在设置中查看更多选项"
-  },
   "welcome_step_first_title": {
     "message": "提出第一个问题"
-  },
-  "welcome_step_first_text": {
-    "message": "固定 Coati 图标，打开一个页面，然后点击该图标。"
   },
   "welcome_step_theme_title": {
     "message": "随心选择：为面板选一个主题"
@@ -1823,26 +1596,17 @@
   "theme_desc_ardoise": {
     "message": "灰色与焦糖，最初的主题"
   },
-  "welcome_pin_title": {
-    "message": "固定图标"
+  "welcome_pin_step1": {
+    "message": "点击地址栏右侧的拼图图标。"
   },
-  "welcome_pin_step1_chromium": {
-    "message": "点击地址栏右侧的扩展程序图标（拼图形状）。"
+  "welcome_pin_step3": {
+    "message": "在任意网页上点击 Coati 图标，然后提出您的问题。"
   },
   "welcome_pin_step2_chromium": {
     "message": "点击「Coati」旁边的固定图标。"
   },
-  "welcome_pin_step3_chromium": {
-    "message": "Coati 图标将保留在工具栏中：单击即可打开面板。"
-  },
-  "welcome_pin_step1_gecko": {
-    "message": "点击地址栏右侧的扩展程序按钮（拼图形状）。"
-  },
   "welcome_pin_step2_gecko": {
     "message": "点击「Coati」旁边的齿轮图标，然后选择「固定到工具栏」。"
-  },
-  "welcome_pin_step3_gecko": {
-    "message": "Coati 图标将保留在工具栏中：单击即可打开侧边栏。"
   },
   "prompts_page_title": {
     "message": "我的提示词 — Coati"
@@ -1961,12 +1725,6 @@
   "model_list_online": {
     "message": "在线"
   },
-  "model_split_local_summary": {
-    "message": "免费且私密。需要一台较新的电脑。"
-  },
-  "model_split_online_summary": {
-    "message": "速度快，按使用付费。需要一个密钥。"
-  },
   "model_list_size_gb": {
     "message": "$GB$ GB",
     "placeholders": {
@@ -1987,9 +1745,6 @@
   },
   "model_list_add": {
     "message": "添加模型…"
-  },
-  "model_list_loading": {
-    "message": "正在查找模型…"
   },
   "model_list_unavailable": {
     "message": "本地程序无法列出模型。"
@@ -2028,15 +1783,6 @@
       "where": {
         "content": "$2",
         "example": "本地"
-      }
-    }
-  },
-  "setup_local_model_chosen": {
-    "message": "Coati 现在使用 $MODEL$。",
-    "placeholders": {
-      "model": {
-        "content": "$1",
-        "example": "qwen3:4b"
       }
     }
   },
@@ -2089,9 +1835,6 @@
       }
     }
   },
-  "setup_local_none_fit": {
-    "message": "这台电脑的内存不足以运行本地模型。使用在线服务会更顺畅。"
-  },
   "model_list_provider_local": {
     "message": "在这台电脑上"
   },
@@ -2107,17 +1850,8 @@
   "options_test_short": {
     "message": "测试"
   },
-  "options_installed_title": {
-    "message": "已安装的模型"
-  },
-  "options_refresh": {
-    "message": "刷新"
-  },
   "options_services_title": {
     "message": "已配置的服务"
-  },
-  "options_add_service": {
-    "message": "添加服务"
   },
   "options_other_address_title": {
     "message": "其他兼容 OpenAI 的地址"
@@ -2169,9 +1903,6 @@
   },
   "options_service_key": {
     "message": "密钥"
-  },
-  "options_local_guide_title": {
-    "message": "分步设置本地模型"
   },
   "options_current_default_model": {
     "message": "服务的默认模型"
@@ -2351,29 +2082,14 @@
   "panel_search_pages_title": {
     "message": "已打开的页面"
   },
-  "setup_search_title": {
-    "message": "请求搜索"
+  "setup_program_line_ok": {
+    "message": "本地程序：已连接"
   },
-  "setup_search_example_1": {
-    "message": "在 GitHub 上找 3 个无需订阅、可生成专业图片的开源项目，并附上链接"
+  "setup_program_line_missing": {
+    "message": "本地程序：未找到"
   },
-  "setup_search_example_2": {
-    "message": "比较适用于小溪、价格低于 2,000 € 的小型水轮机，用表格列出价格和链接"
-  },
-  "setup_search_text": {
-    "message": "直接在问题里提出要求：Coati 会搜索网页、打开它选中的页面并引用来源。搜索需要“所有网站”权限。"
-  },
-  "setup_search_model": {
-    "message": "搜索和比较时，在线模型效果好得多。8B 及以下的本地模型通常只搜索一次，并可能编造价格等细节。"
-  },
-  "setup_program_title": {
-    "message": "安装本地程序"
-  },
-  "setup_program_step_title": {
-    "message": "下载适合你电脑的程序"
-  },
-  "setup_program_text": {
-    "message": "Coati 需要在这台电脑上安装一个小程序，才能与你的模型通信。请下载并打开它。程序就绪后，本页会自动发现。"
+  "setup_program_install_link": {
+    "message": "安装程序"
   },
   "setup_program_download_windows": {
     "message": "下载 Windows 版"
@@ -2385,16 +2101,13 @@
     "message": "下载 Mac 版（Intel 芯片）"
   },
   "setup_program_download_deb": {
-    "message": "下载 Ubuntu / Debian / Mint 版"
+    "message": "Ubuntu、Debian、Mint（.deb）"
   },
   "setup_program_download_rpm": {
-    "message": "下载 Fedora / openSUSE 版"
+    "message": "Fedora、openSUSE（.rpm）"
   },
   "setup_program_other": {
-    "message": "其他系统或其他发行版"
-  },
-  "setup_program_other_distro": {
-    "message": "其他发行版（Arch、Gentoo 等）："
+    "message": "安装说明"
   },
   "setup_program_help_title": {
     "message": "出现警告？请这样做"
@@ -2420,20 +2133,11 @@
   "setup_program_mac_4": {
     "message": "随后会打开“终端”窗口，显示安装过程。"
   },
-  "setup_program_linux_1": {
-    "message": "打开下载的文件。软件中心会随之打开：点击“安装”，然后输入你的密码。"
-  },
   "setup_program_linux_snap": {
     "message": "以 Snap 或 Flatpak 方式安装的 Firefox（Ubuntu 默认的 Firefox）无法自行连接该程序，需要手动配对："
   },
   "setup_program_waiting": {
-    "message": "正在等待程序……Coati 每隔几秒检查一次。"
-  },
-  "setup_program_checking": {
-    "message": "正在检查……"
-  },
-  "setup_program_retry": {
-    "message": "重试"
+    "message": "正在等待程序……"
   },
   "setup_program_ok": {
     "message": "程序已响应。接下来设置模型。"

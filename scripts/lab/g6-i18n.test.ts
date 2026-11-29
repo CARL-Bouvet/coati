@@ -36,11 +36,14 @@ describe("_locales — every key exists in every language", () => {
     });
   }
 
-  test("every online service's built keys exist (purpose, plan note)", async () => {
-    const { ONLINE_PROVIDERS } = await import(join(EXT, "lib", "setup-data.js"));
-    const keys = ONLINE_PROVIDERS.flatMap((p: Record<string, string>) =>
-      [`setup_online_purpose_${p.id}`, p.keyRest, p.planNote, p.planLink].filter(Boolean),
-    );
+  test("every online service's built keys exist (purpose, cost, plan link)", async () => {
+    const { OLLAMA, ONLINE_PROVIDERS } = await import(join(EXT, "lib", "setup-data.js"));
+    const keys = [
+      `access_cost_${OLLAMA.cost}`,
+      ...ONLINE_PROVIDERS.flatMap((p: Record<string, string>) =>
+        [`setup_online_purpose_${p.id}`, `access_cost_${p.cost}`, p.planLink].filter(Boolean),
+      ),
+    ];
     expect(keys.filter((k: string) => !messagesByLang.en[k])).toEqual([]);
   });
 });

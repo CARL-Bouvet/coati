@@ -217,7 +217,8 @@ export interface CatalogModel {
   usdPerToken?: { prompt: number; completion: number };
 }
 
-/** `boughtCredit`: the account has bought credit at least once (OpenRouter's `is_free_tier`, inverted).
+/** `boughtCredit`: the account has bought credit at least once (OpenRouter's `is_free_tier`, inverted):
+ * false means no credit bought, so only free models answer.
  * `freeRequests`: today's free-model request counter (UTC day). Each absent when not reported. */
 export interface OpenRouterAccount {
   boughtCredit?: boolean;

@@ -105,7 +105,6 @@ describe("key input format check", () => {
 describe("ChatGPT sign-in (extension side)", () => {
   const KEYS = [
     "common_provider_chatgpt",
-    "setup_online_which_chatgpt",
     "setup_online_purpose_chatgpt",
     "setup_chatgpt_welcome",
     "setup_chatgpt_got_it",

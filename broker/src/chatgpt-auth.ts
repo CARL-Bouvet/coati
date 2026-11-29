@@ -88,8 +88,15 @@ function current(): Stored {
   return state;
 }
 
+/** True after the server answered `refresh_token_expired` to a refresh: the session ended, it was not signed out by the user. */
+let expired = false;
+export function sessionExpired(): boolean {
+  return expired && !state?.accessToken;
+}
+
 /** Replaces the token set together (access, refresh, expiry, scopes); `undefined` fields are dropped. */
 function setTokens(t: Pick<Stored, "idToken" | "accessToken" | "refreshToken" | "expiresAt" | "earliestRefreshAt" | "scopes">): void {
+  expired = false;
   state = { ...current(), ...t };
   save();
 }
@@ -265,6 +272,7 @@ async function doRefresh(s: Stored): Promise<void> {
   if ((status === 400 || status === 401) && (TERMINAL_REFRESH_ERRORS.has(code) || /^invalid_|^refresh_token_/.test(code))) {
     console.error("coati-broker: chatgpt refresh refused, signed out");
     setTokens(NO_TOKENS);
+    expired = code === "refresh_token_expired";
   }
 }
 

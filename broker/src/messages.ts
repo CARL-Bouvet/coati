@@ -98,9 +98,9 @@ const MESSAGES: Catalog = {
   // auth.apiKeyRejected above: shown verbatim to a human, never
   // model-unavailable/internal's raw English technical detail. -------------
   "provider.quotaExceeded": {
-    en: "Your account with the provider has no credit left. Add credit on their website, or pick a free model in settings.",
-    fr: "Votre compte chez le fournisseur n'a plus de crédit. Rechargez-le sur son site, ou choisissez un modèle gratuit dans les réglages.",
-    zh_CN: "您在该提供商的账户余额不足。请在其官网充值，或在设置中选择一个免费模型。",
+    en: "This model needs credits. Add credits on the service's website, then try again.",
+    fr: "Ce modèle demande des crédits. Ajoutez-en sur le site du service, puis réessayez.",
+    zh_CN: "此模型需要额度。请在该服务的网站充值后重试。",
   },
   "provider.rateLimited": {
     en: "The provider is receiving too many requests right now. Wait a moment and try again.",
@@ -132,14 +132,19 @@ const MESSAGES: Catalog = {
     zh_CN: "允许 Coati 使用您的 ChatGPT 套餐",
   },
   "auth.chatgpt.notEligible": {
-    en: "Your ChatGPT account cannot use its plan in Coati (Plus or Pro)",
-    fr: "Votre compte ChatGPT ne peut pas utiliser son forfait dans Coati (Plus ou Pro)",
-    zh_CN: "您的 ChatGPT 账户无法在 Coati 中使用其套餐（Plus 或 Pro）",
+    en: "This ChatGPT account cannot be used in Coati",
+    fr: "Ce compte ChatGPT ne peut pas être utilisé dans Coati",
+    zh_CN: "此 ChatGPT 账户无法在 Coati 中使用",
   },
   "auth.chatgpt.signedOut": {
     en: "Reconnect with ChatGPT",
     fr: "Reconnectez-vous avec ChatGPT",
     zh_CN: "请重新连接 ChatGPT",
+  },
+  "auth.chatgpt.expired": {
+    en: "Your ChatGPT session has expired. Reconnect with ChatGPT.",
+    fr: "Votre session ChatGPT a expiré. Reconnectez-vous avec ChatGPT.",
+    zh_CN: "您的 ChatGPT 会话已过期。请重新连接 ChatGPT。",
   },
   "provider.chatgpt.usageLimit": {
     en: "You have reached the usage limit of your ChatGPT plan. Check your usage on chatgpt.com, then try again.",

@@ -10,6 +10,7 @@ import {
   parseSseStream,
   streamAnswer,
   openaiCompatProvider,
+  fetchOpenRouterAccount,
   isAllowedBaseUrl,
   OPENAI_COMPAT_AUTH_MESSAGE,
   __setFetchImplForTests,
@@ -467,26 +468,28 @@ describe("openai-compat streamAnswer — integration against a real fake server"
     }
   });
 
-  test("a 429 whose body names insufficient_quota (error.code or error.type) surfaces as quota-exceeded", async () => {
-    const server = fakeServer({
-      "POST /v1/chat/completions": () =>
-        new Response(JSON.stringify({ error: { code: "insufficient_quota", message: "no credit" } }), { status: 429 }),
-    });
-    try {
-      const built = buildPrompt({ kind: "chat", text: "salut" });
-      const err = await (async () => {
-        try {
-          for await (const _e of streamAnswer(built, { baseUrl: server.baseUrl, model: "m" })) {
-            // draining
+  test("a 429 or a 401 whose body names insufficient_quota surfaces as quota-exceeded", async () => {
+    for (const status of [429, 401]) {
+      const server = fakeServer({
+        "POST /v1/chat/completions": () =>
+          new Response(JSON.stringify({ error: { code: "insufficient_quota", message: "no credit" } }), { status }),
+      });
+      try {
+        const built = buildPrompt({ kind: "chat", text: "salut" });
+        const err = await (async () => {
+          try {
+            for await (const _e of streamAnswer(built, { baseUrl: server.baseUrl, model: "m" })) {
+              // draining
+            }
+          } catch (e) {
+            return e as Error;
           }
-        } catch (e) {
-          return e as Error;
-        }
-      })();
-      expect(err).toBeInstanceOf(QuotaExceededError);
-      expect(isQuotaExceededError(err)).toBe(true);
-    } finally {
-      server.stop();
+        })();
+        expect(err).toBeInstanceOf(QuotaExceededError);
+        expect(isQuotaExceededError(err)).toBe(true);
+      } finally {
+        server.stop();
+      }
     }
   });
 
@@ -669,6 +672,19 @@ describe("openai-compat listModels / GET /models", () => {
     }
   });
 
+  test("checkStatus and testConnection: 402 or an insufficient_quota body → quota-exceeded", async () => {
+    const quotaBody = (status: number) => () => Response.json({ error: { code: "insufficient_quota" } }, { status });
+    for (const res of [() => new Response("no", { status: 402 }), quotaBody(429), quotaBody(401)]) {
+      const server = fakeServer({ "GET /v1/models": res });
+      try {
+        expect(await openaiCompatProvider.checkStatus({ baseUrl: server.baseUrl })).toEqual({ state: "ko", reason: "quota-exceeded" });
+        expect(await openaiCompatProvider.testConnection!({ baseUrl: server.baseUrl })).toEqual({ ok: false, code: "quota-exceeded" });
+      } finally {
+        server.stop();
+      }
+    }
+  });
+
   test("checkStatus: unreachable server → unknown/base-url-unreachable", async () => {
     const server = fakeServer({});
     const baseUrl = server.baseUrl;
@@ -779,6 +795,66 @@ describe("openai-compat testConnection (goal U2)", () => {
       apiKey: "sk-or-v1-bad",
     });
     expect(result).toEqual({ ok: false, code: "auth-required" });
+  });
+});
+
+describe("openai-compat quota at the check", () => {
+  const drain = async (opts: Parameters<typeof streamAnswer>[1]) => {
+    try {
+      for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "hi" }), opts)) { /* drain */ }
+    } catch { /* expected */ }
+  };
+
+  test("OpenRouter: a key whose credit cap is used up counts as without credit", async () => {
+    __setFetchImplForTests((async () => Response.json({ data: { is_free_tier: false, limit_remaining: 0 } })) as unknown as typeof fetch);
+    expect(await fetchOpenRouterAccount({ baseUrl: "https://openrouter.ai/api/v1", apiKey: "sk-or-v1-cap" })).toEqual({ boughtCredit: false });
+  });
+
+  test("Gemini: a 429 giving the model a quota of 0 needs credits, any other 429 is a wait", async () => {
+    const zero = [{ error: { code: 429, status: "RESOURCE_EXHAUSTED", details: [{ violations: [{ quotaValue: "0" }] }] } }];
+    const busy = [{ error: { code: 429, status: "RESOURCE_EXHAUSTED", details: [{ violations: [{ quotaValue: "50" }] }] } }];
+    const opts = { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "AIza-zero", model: "pro" };
+    const failure = async (body: unknown) => {
+      __setFetchImplForTests((async () => Response.json(body, { status: 429 })) as unknown as typeof fetch);
+      try {
+        for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "hi" }), opts)) { /* drain */ }
+      } catch (e) {
+        return e;
+      }
+    };
+    expect(await failure(zero)).toBeInstanceOf(QuotaExceededError);
+    expect(await failure(busy)).toBeInstanceOf(RateLimitedError);
+  });
+
+  test("a quota failure of a chat is remembered per key and model: checks report it without a call, until a chat succeeds", async () => {
+    const opts = { baseUrl: "https://api.openai.com/v1", apiKey: "sk-remember", model: "m" };
+    let calls = 0;
+    __setFetchImplForTests((async () => { calls++; return new Response("{}", { status: 402 }); }) as unknown as typeof fetch);
+    await drain(opts);
+    calls = 0;
+    expect(await openaiCompatProvider.testConnection!(opts)).toEqual({ ok: false, code: "quota-exceeded" });
+    expect(await openaiCompatProvider.checkStatus(opts)).toEqual({ state: "ko", reason: "quota-exceeded" });
+    expect(calls).toBe(0);
+    __setFetchImplForTests((async () => new Response("{}", { status: 200 })) as unknown as typeof fetch);
+    expect((await openaiCompatProvider.testConnection!({ ...opts, apiKey: "sk-other" })).code).not.toBe("quota-exceeded");
+    expect((await openaiCompatProvider.testConnection!({ ...opts, model: "free" })).code).not.toBe("quota-exceeded");
+    __setFetchImplForTests((async () => new Response("data: [DONE]\n\n", { status: 200 })) as unknown as typeof fetch);
+    await drain(opts);
+    expect((await openaiCompatProvider.testConnection!(opts)).code).not.toBe("quota-exceeded");
+  });
+});
+
+describe("openai-compat OpenRouter status", () => {
+  test("checkStatus uses /api/v1/key: 401 → key-rejected, 402 → quota-exceeded, 200 → ready", async () => {
+    const urls: string[] = [];
+    for (const [status, want] of [[401, { state: "ko", reason: "key-rejected" }], [402, { state: "ko", reason: "quota-exceeded" }], [200, { state: "ok", reason: "ready" }]] as const) {
+      __setFetchImplForTests((async (u: string) => {
+        urls.push(String(u));
+        return status === 200 ? Response.json({ data: {} }) : new Response("{}", { status });
+      }) as unknown as typeof fetch);
+      expect(await openaiCompatProvider.checkStatus({ baseUrl: "https://openrouter.ai/api/v1", apiKey: "sk-or-v1-x" })).toEqual(want);
+    }
+    expect(urls.every((u) => u.endsWith("/api/v1/key"))).toBe(true);
   });
 });
 
@@ -1064,6 +1140,9 @@ describe("chatgpt provider (Responses API)", () => {
       status = 403;
       expect(await chatgptProvider.checkStatus(opts)).toEqual({ state: "ko", reason: "not-eligible" });
       expect(await chatgptProvider.testConnection!(opts)).toMatchObject({ code: "auth-required", message: t("auth.chatgpt.notEligible", "en") });
+      status = 429;
+      expect(await chatgptProvider.checkStatus(opts)).toEqual({ state: "ko", reason: "quota-exceeded" });
+      expect(await chatgptProvider.testConnection!(opts)).toMatchObject({ ok: false, code: "quota-exceeded" });
       status = 500;
       expect(await chatgptProvider.checkStatus(opts)).toEqual({ state: "unknown", reason: "probe-failed" });
       status = 503;

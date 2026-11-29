@@ -5,7 +5,7 @@
 // Prompt assembly (fencing, the shared system prompt) stays out of here —
 // that's ../model.ts, on purpose, so it cannot be duplicated per provider.
 
-import type { AnswerEvent, BuiltPrompt, StreamAnswerOptions } from "../model.ts";
+import { isQuotaExceededError, type AnswerEvent, type BuiltPrompt, type StreamAnswerOptions } from "../model.ts";
 import type { CatalogModel, ProviderStatusState } from "../protocol.ts";
 import type { Lang } from "../messages.ts";
 
@@ -66,6 +66,7 @@ export interface StatusCheck {
  * reason for ollama. */
 export type TestConnectionCode =
   | "auth-required"
+  | "auth-expired"
   | "quota-exceeded"
   | "rate-limited"
   | "model-unavailable"
@@ -150,4 +151,30 @@ export interface ModelProvider {
     built: BuiltPrompt,
     opts: StreamAnswerOptions & ProviderRuntimeOptions,
   ): AsyncIterable<AnswerEvent>;
+}
+
+/** Provider + address + key + model whose last chat ended with `quota-exceeded`: one model needing
+ * credits never hides the free ones. Memory only, never persisted. */
+const quotaFailures = new Set<string>();
+const quotaId = (provider: string, o: ProviderRuntimeOptions) => `${provider}\n${o.baseUrl ?? ""}\n${o.apiKey?.trim() ?? ""}\n${o.model ?? ""}`;
+
+/** True while a chat on this provider/address/key/model ended with `quota-exceeded` and none succeeded
+ * since: the free checks then report it without calling the service. */
+export function quotaFailureRemembered(provider: string, o: ProviderRuntimeOptions): boolean {
+  return quotaFailures.has(quotaId(provider, o));
+}
+
+/** Remembers a quota failure of `stream`, forgets it once a chat completes. */
+export async function* rememberQuotaFailure(
+  provider: string,
+  o: ProviderRuntimeOptions,
+  stream: AsyncIterable<AnswerEvent>,
+): AsyncIterable<AnswerEvent> {
+  try {
+    yield* stream;
+  } catch (err) {
+    if (isQuotaExceededError(err)) quotaFailures.add(quotaId(provider, o));
+    throw err;
+  }
+  quotaFailures.delete(quotaId(provider, o));
 }
