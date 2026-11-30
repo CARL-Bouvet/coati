@@ -42,6 +42,7 @@ export const els = {
   capBlock: document.getElementById("capBlock"),
   capLinks: document.getElementById("capLinks"),
   modelField: document.getElementById("modelField"),
+  modelLabel: document.getElementById("modelLabel"),
   modelPicker: document.getElementById("modelPicker"),
   modelInput: document.getElementById("modelInput"),
   modelSave: document.getElementById("modelSave"),

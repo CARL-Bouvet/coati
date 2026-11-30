@@ -67,9 +67,9 @@
           <span id="currentTestResult" class="test-result current-test-result" role="status"></span>
         </div>
 
-        <!-- The block (options/model-core.js mounts it here) takes the blocks below
-             under its sides: local, the model field for a program that cannot list
-             models; online, configured services, another address, spending cap. -->
+        <!-- The access block (options/model-core.js mounts it here); under it, the model
+             field for what it does not list, configured services, another address,
+             spending cap. -->
         <div id="accessMount"></div>
         <div id="modelFieldSlotLocal" class="model-field-slot"></div>
         <div id="servicesBlock" class="tab-block" hidden>
@@ -86,12 +86,12 @@
           <p id="capLinks" class="cap-links"></p>
         </div>
 
-        <!-- Model name for the active provider: moved by options.js into the
-             active online service's settings, or under the installed list when
-             the local program cannot list the models (older version). -->
+        <!-- Model of a service the access block does not list: moved by
+             options/model-services.js into the active service's row, or under the
+             block (another program on this computer, an older local program). -->
         <div id="modelField" class="field" hidden>
-          <label for="modelSearch" id="modelLabel" data-i18n="options_model_name_label">Model name</label>
-          <!-- options/model-picker.js mounts the chooser here (its search field is #modelSearch). -->
+          <label for="modelInput" id="modelLabel" data-i18n="options_model_name_label">Model name</label>
+          <!-- options/model-picker.js mounts the model choice here (it has its own title). -->
           <div id="modelPicker" hidden></div>
           <div class="inline-row">
             <input id="modelInput" class="c-field c-input" type="text" aria-labelledby="modelLabel" data-i18n-placeholder="options_model_name_placeholder" placeholder="Model name (optional)" hidden />

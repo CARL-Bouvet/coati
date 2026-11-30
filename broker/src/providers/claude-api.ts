@@ -28,7 +28,7 @@ import {
 import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import type { CatalogModel } from "../protocol.ts";
-import { serviceFor } from "../provider-data.ts";
+import { bundledPrice, serviceFor } from "../provider-data.ts";
 
 // Testing seam: production code always drives the real global `fetch`. Tests
 // substitute a fake here so the SSE-parsing and error-classification paths
@@ -214,6 +214,7 @@ async function listCatalog(opts: ProviderRuntimeOptions): Promise<Catalog> {
     if (typeof raw.display_name === "string" && raw.display_name) entry.name = raw.display_name;
     const created = typeof raw.created_at === "string" ? Math.floor(Date.parse(raw.created_at) / 1000) : NaN;
     if (created > 0) entry.created = created;
+    Object.assign(entry, bundledPrice(serviceFor("claude-api")?.id, raw.id));
     catalog.push(entry);
   }
   return { models: catalog };

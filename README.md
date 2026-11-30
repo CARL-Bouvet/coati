@@ -63,6 +63,8 @@ the [templates](https://github.com/CARL-Bouvet/coati/issues/new/choose), or pick
 
 AGPL-3.0, see [`LICENSE`](LICENSE). The Coati name and logo are not covered by the AGPL.
 
+Third-party data: model prices in `extension/lib/provider-prices.js` come from [LiteLLM](https://github.com/BerriAI/litellm)'s price table (MIT, Copyright (c) 2023 Berri AI).
+
 Made by [Carl Bouvet](https://github.com/CARL-Bouvet).
 
 ## Interface languages

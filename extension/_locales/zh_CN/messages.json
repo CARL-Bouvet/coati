@@ -1137,25 +1137,8 @@
   "options_address_refused": {
     "message": "地址被拒绝：仅支持 HTTPS，或 HTTP 到 localhost/127.0.0.1。"
   },
-  "options_model_search_placeholder": {
-    "message": "搜索模型（名称或 ID）"
-  },
-  "options_model_no_match": {
-    "message": "没有与“$QUERY$”匹配的模型。",
-    "placeholders": { "query": { "content": "$1", "example": "gemma" } }
-  },
-  "options_model_free": {
-    "message": "免费"
-  },
-  "options_model_price_unknown": {
-    "message": "价格未知"
-  },
-  "model_price_questions": {
-    "message": "每 $COUNT$ 个问题约 $COST$",
-    "placeholders": { "cost": { "content": "$1", "example": "US$0.30" }, "count": { "content": "$2", "example": "100" } }
-  },
   "model_sort_label": {
-    "message": "模型排序"
+    "message": "排序"
   },
   "model_sort_newest": {
     "message": "最新"
@@ -1164,17 +1147,17 @@
     "message": "最便宜"
   },
   "model_hidden_not_chat_one": {
-    "message": "已隐藏 1 个模型：它不能用于对话"
+    "message": "1 个无法对话"
   },
   "model_hidden_not_chat_many": {
-    "message": "已隐藏 $COUNT$ 个模型：它们不能用于对话",
+    "message": "$COUNT$ 个无法对话",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
   "model_hidden_needs_credit_one": {
-    "message": "已隐藏 1 个付费模型：需要额度"
+    "message": "1 个需要余额"
   },
   "model_hidden_needs_credit_many": {
-    "message": "已隐藏 $COUNT$ 个付费模型：需要额度",
+    "message": "$COUNT$ 个需要余额",
     "placeholders": { "count": { "content": "$1", "example": "348" } }
   },
   "model_hidden_too_big_one": {
@@ -1185,7 +1168,96 @@
     "placeholders": { "count": { "content": "$1", "example": "3" } }
   },
   "model_preselect_only_fit": {
-    "message": "已安装的模型中，只有它能装进这台电脑的内存。"
+    "message": "已预选：这是唯一一个适合这台电脑的已安装模型。"
+  },
+  "model_title": {
+    "message": "选择模型"
+  },
+  "model_pick_prompt": {
+    "message": "请选择一个模型。"
+  },
+  "model_chosen": {
+    "message": "已选择模型：$MODEL$。",
+    "placeholders": { "model": { "content": "$1", "example": "Gemma 3 4B" } }
+  },
+  "model_loading": {
+    "message": "正在读取模型列表……"
+  },
+  "model_empty_online": {
+    "message": "该服务没有可用此密钥对话的模型。"
+  },
+  "model_empty_local": {
+    "message": "Ollama 中尚未安装任何模型。"
+  },
+  "model_library_link": {
+    "message": "Ollama 模型库"
+  },
+  "model_search": {
+    "message": "搜索模型"
+  },
+  "model_search_none": {
+    "message": "没有与“$QUERY$”匹配的模型。",
+    "placeholders": { "query": { "content": "$1", "example": "gemma" } }
+  },
+  "model_matches_one": {
+    "message": "有 1 个模型匹配。"
+  },
+  "model_matches_many": {
+    "message": "有 $COUNT$ 个模型匹配。",
+    "placeholders": { "count": { "content": "$1", "example": "3" } }
+  },
+  "model_per_100": {
+    "message": "每 100 个问题"
+  },
+  "model_price_approx": {
+    "message": "约 $PRICE$",
+    "placeholders": { "price": { "content": "$1", "example": "0,3 $US" } }
+  },
+  "model_price_below": {
+    "message": "< $PRICE$",
+    "placeholders": { "price": { "content": "$1", "example": "0,01 $US" } }
+  },
+  "model_price_free": {
+    "message": "免费"
+  },
+  "model_price_plan": {
+    "message": "已包含"
+  },
+  "model_price_unknown": {
+    "message": "价格未知"
+  },
+  "model_verdict_gpu": {
+    "message": "可完全放入您的显卡"
+  },
+  "model_verdict_shared": {
+    "message": "可放入内存，速度较慢"
+  },
+  "model_verdict_too_big": {
+    "message": "超出这台电脑的容量"
+  },
+  "model_thinks": {
+    "message": "会思考，较慢"
+  },
+  "model_show_all_one": {
+    "message": "查看该模型"
+  },
+  "model_show_all_many": {
+    "message": "查看全部 $COUNT$ 个模型",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
+  "model_show_fewer": {
+    "message": "收起列表"
+  },
+  "model_expensive": {
+    "message": "价格较高的模型（$COUNT$）",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
+  "model_expensive_fact": {
+    "message": "每 100 个问题超过 $PRICE$",
+    "placeholders": { "price": { "content": "$1", "example": "1,5 $US" } }
+  },
+  "model_hidden_label": {
+    "message": "已隐藏："
   },
   "options_model_placeholder_claude": {
     "message": "例如：claude-sonnet-4-5（可选）"
@@ -1292,9 +1364,6 @@
   "setup_checking": {
     "message": "正在检查…"
   },
-  "setup_check_unknown": {
-    "message": "检查未完成。请稍后重试。"
-  },
   "setup_copy": {
     "message": "复制"
   },
@@ -1306,18 +1375,6 @@
   },
   "setup_local_download_ollama": {
     "message": "下载 Ollama"
-  },
-  "setup_local_running_check": {
-    "message": "使用 Ollama 并检查"
-  },
-  "setup_local_running_ok": {
-    "message": "Ollama 已响应。"
-  },
-  "setup_local_model_title": {
-    "message": "用它下载模型（小模型约 1 到 4 GB）"
-  },
-  "setup_local_find_ollama": {
-    "message": "Ollama 模型库"
   },
   "setup_speedup_title": {
     "message": "加速 Ollama"
@@ -1382,9 +1439,6 @@
   "setup_speedup_report": {
     "message": "没有生效？请在 GitHub 上反馈"
   },
-  "setup_online_service_title": {
-    "message": "选择服务"
-  },
   "setup_oauth_signin": {
     "message": "使用 $NAME$ 登录",
     "placeholders": {
@@ -1436,9 +1490,6 @@
   "setup_online_have_key": {
     "message": "我已有密钥"
   },
-  "setup_online_ready": {
-    "message": "Coati 已设置完成。"
-  },
   "welcome_title": {
     "message": "欢迎使用 Coati"
   },
@@ -1455,35 +1506,121 @@
     "message": "使用 $NAME$",
     "placeholders": { "name": { "content": "$1", "example": "ChatGPT" } }
   },
-  "access_state_invalid": {
-    "message": "密钥被拒绝"
-  },
-  "access_state_expired": {
-    "message": "已过期"
-  },
-  "access_state_no_credit": {
-    "message": "此模型需要额度"
-  },
-  "access_state_limit": {
-    "message": "已达上限"
-  },
   "access_chatgpt_expired": {
     "message": "您的 ChatGPT 会话已过期：请重新登录。"
   },
   "access_chatgpt_limit": {
     "message": "您的 ChatGPT 套餐已达到使用上限。请在额度恢复后重试。"
   },
-  "access_cost_free": {
-    "message": "免费"
+  "access_title": {
+    "message": "选择 AI 模型的使用方式"
   },
-  "access_cost_limited": {
-    "message": "免费（有限额）"
+  "access_intro": {
+    "message": "根据您的预算，有三种使用 AI 模型的方式。"
   },
-  "access_cost_paid": {
-    "message": "付费：需购买额度"
+  "access_menu": {
+    "message": "使用模型的三种方式"
   },
-  "access_cost_plan": {
-    "message": "付费：需订阅"
+  "access_family_local_name": {
+    "message": "本地"
+  },
+  "access_family_local_short": {
+    "message": "免费，在这台电脑上运行"
+  },
+  "access_family_local_what": {
+    "message": "免费。模型在这台电脑上运行，您的文本不会上传到网上。"
+  },
+  "access_family_local_needs": {
+    "message": "需要一台性能足够的电脑。"
+  },
+  "access_family_free_name": {
+    "message": "有条件免费"
+  },
+  "access_family_free_short": {
+    "message": "免费账户，有使用限制"
+  },
+  "access_family_free_what": {
+    "message": "注册在线账户即可免费使用，但须遵守服务设定的限制。"
+  },
+  "access_family_free_needs": {
+    "message": "需要一个账户，无需银行卡。"
+  },
+  "access_family_paid_name": {
+    "message": "付费"
+  },
+  "access_family_paid_short": {
+    "message": "订阅或额度"
+  },
+  "access_family_paid_what": {
+    "message": "按月订阅，或按用量购买额度。"
+  },
+  "access_family_paid_needs": {
+    "message": "需要一种付款方式。"
+  },
+  "access_in_use": {
+    "message": "正在使用的模型：$MODEL$",
+    "placeholders": { "model": { "content": "$1", "example": "Gemma 3 4B" } }
+  },
+  "access_range": {
+    "message": "每 100 个问题 $RANGE$",
+    "placeholders": { "range": { "content": "$1", "example": "0,06–6 $US" } }
+  },
+  "access_cost_credits": {
+    "message": "按用量购买额度"
+  },
+  "access_key_ok": {
+    "message": "密钥已保存 · 已通过验证"
+  },
+  "access_ollama_ok": {
+    "message": "Ollama 正在这台电脑上运行"
+  },
+  "access_chatgpt_signed_in": {
+    "message": "已使用您的 ChatGPT 账户登录"
+  },
+  "access_sign_out": {
+    "message": "退出登录"
+  },
+  "access_host_vram": {
+    "message": "这台电脑：显卡 $VRAM$ GB，内存 $RAM$ GB",
+    "placeholders": { "vram": { "content": "$1", "example": "8" }, "ram": { "content": "$2", "example": "16" } }
+  },
+  "access_host_ram": {
+    "message": "这台电脑：没有可用的显卡，内存 $RAM$ GB",
+    "placeholders": { "ram": { "content": "$1", "example": "16" } }
+  },
+  "access_host_unified": {
+    "message": "这台电脑：统一内存 $RAM$ GB",
+    "placeholders": { "ram": { "content": "$1", "example": "16" } }
+  },
+  "access_details": {
+    "message": "详情"
+  },
+  "access_retry": {
+    "message": "重试"
+  },
+  "access_add_credit": {
+    "message": "充值"
+  },
+  "access_key_refused": {
+    "message": "该服务拒绝了此密钥。"
+  },
+  "access_ollama_unreachable": {
+    "message": "Ollama 在这台电脑上没有响应。"
+  },
+  "access_no_credit": {
+    "message": "此账户已没有余额：在服务网站充值后，模型才会回答。"
+  },
+  "access_new_tab": {
+    "message": "（新标签页）"
+  },
+  "access_ollama_name": {
+    "message": "Ollama"
+  },
+  "access_ollama_desc": {
+    "message": "在您电脑上运行模型的免费程序。"
+  },
+  "access_ollama_cost": {
+    "message": "免费 · 速度取决于电脑"
   },
   "keyInput_fail_expired": {
     "message": "此密钥已过期：请在该服务的网站上创建新的密钥。"
@@ -1523,12 +1660,6 @@
   },
   "welcome_step_access_title": {
     "message": "选择使用 AI 模型的方式"
-  },
-  "welcome_access_local_unreachable": {
-    "message": "Ollama 没有响应。请先启动它，然后重试。"
-  },
-  "welcome_access_local_none": {
-    "message": "Ollama 里还没有模型。请从它的模型库下载一个："
   },
   "welcome_step_first_title": {
     "message": "提出第一个问题"
@@ -1786,37 +1917,6 @@
       "percent": {
         "content": "$1",
         "example": "100"
-      }
-    }
-  },
-  "setup_local_host_vram": {
-    "message": "这台电脑：$RAM$ GB 内存，$VRAM$ GB 显存。",
-    "placeholders": {
-      "ram": {
-        "content": "$1",
-        "example": "16"
-      },
-      "vram": {
-        "content": "$2",
-        "example": "6.4"
-      }
-    }
-  },
-  "setup_local_host_ram": {
-    "message": "这台电脑：$RAM$ GB 内存。",
-    "placeholders": {
-      "ram": {
-        "content": "$1",
-        "example": "16"
-      }
-    }
-  },
-  "setup_local_host_unified": {
-    "message": "这台电脑：$RAM$ GB 内存，统一内存（Mac）。",
-    "placeholders": {
-      "ram": {
-        "content": "$1",
-        "example": "16"
       }
     }
   },

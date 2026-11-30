@@ -219,6 +219,15 @@ function statusStates(): string[] {
 // suite, not just this file alone.
 const REAL_WEB_SOCKET = (globalThis as any).WebSocket;
 
+// Reconnect timers of an earlier test's service worker fire after afterEach,
+// while the real WebSocket is back: they must never reach the real broker port.
+class GuardedWebSocket extends REAL_WEB_SOCKET {
+  constructor(url: string | URL, ...rest: unknown[]) {
+    if (String(url).includes(":8787/")) throw new Error("test must not connect to the real broker port");
+    super(url, ...(rest as []));
+  }
+}
+
 beforeEach(() => {
   resetChromeMock();
   (globalThis as any).chrome = chromeMock;
@@ -235,7 +244,7 @@ afterEach(() => {
   // next test's context and corrupt nativeMessageCalls / FakeWebSocket state
   // (spaced retries are macrotasks).
   (globalThis as any).__coatiCancelPairingRetry__?.();
-  (globalThis as any).WebSocket = REAL_WEB_SOCKET;
+  (globalThis as any).WebSocket = GuardedWebSocket;
 });
 
 describe("service-worker: key storage and reuse", () => {

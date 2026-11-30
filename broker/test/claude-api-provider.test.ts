@@ -538,6 +538,15 @@ describe("claude-api testConnection (goal U2)", () => {
     expect(fetchCalled).toBe(false);
   });
 
+  test("listCatalog: a model the bundled data knows gets its price, others stay unpriced", async () => {
+    const { PROVIDER_PRICES } = await import("../../extension/lib/provider-prices.js");
+    const [known, [inUsd, outUsd]] = Object.entries(PROVIDER_PRICES.services.claude.prices)[0] as [string, [number, number]];
+    __setFetchImplForTests((async () => Response.json({ data: [{ id: known }, { id: "claude-unlisted" }] })) as unknown as typeof fetch);
+    expect(await claudeApiProvider.listCatalog!({ apiKey: "sk-ant-x" })).toEqual({
+      models: [{ id: known, usdPerToken: { prompt: inUsd / 1e6, completion: outUsd / 1e6 }, price: "paid" }, { id: "claude-unlisted" }],
+    });
+  });
+
   test("200 on GET /v1/models → ok, no code, and never calls POST /v1/messages", async () => {
     let calledUrl = "";
     let calledMethod = "";

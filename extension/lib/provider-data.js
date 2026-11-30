@@ -1,12 +1,11 @@
 // What Coati knows about the ways to a model: addresses, how each service bills, and the
 // sentences that describe it. Data only (strings, numbers, booleans, null, arrays, plain
-// objects), so a copy can travel as JSON: the local program may later hand the extension a
-// signed, newer copy (`serial` counts up), and this bundled one is the fallback. Read only
-// through lib/setup-data.js.
+// objects), bundled with the extension and read by the local program too. Read only through
+// lib/setup-data.js. Prices of models whose service does not publish them come from the
+// generated lib/provider-prices.js (scripts/refresh-provider-prices.ts).
 //
-// schema       version of this layout.
-// serial       0 for the bundled copy; each published copy counts up.
 // costBasis    tokens of a typical question (prompt, completion); prices show per `questions`.
+// expensivePer100Usd  above this price per `questions` questions, a model is listed folded.
 // local        loopback addresses and pages of the local runtimes (Ollama, LM Studio).
 // services[]   in display order:
 //   id, name
@@ -22,9 +21,9 @@
 //   rejectPrefix a token starting with it is not an API key (optional)
 //   signIn       { kind, urlPrefix }: one-click sign-in; the program's sign-in address must
 //                start with urlPrefix (optional)
-//   text         { field: { en, fr, zh_CN } }: purpose, cost, tag (the cost label), rowLabel
-//                (row title when the name alone is ambiguous), note, planLink (label of
-//                planUrl), billingLink (label of billingUrl); all optional but purpose.
+//   text         { field: { en, fr, zh_CN } }: purpose, cost, tag (the cost label), note,
+//                planLink (label of planUrl), billingLink (label of billingUrl); all optional
+//                but purpose.
 //   catalog      openai-compat, optional: how the local program reads the model list (absent:
 //                GET {baseUrl}/models, bearer key, data[].id / name / created, a
 //                leading "models/" cut from the id):
@@ -37,14 +36,10 @@
 //                the value is a list without `has`) or { path, not } (passes unless the value
 //                equals `not`); paths are dotted ("architecture.output_modalities").
 //   Reserved, not read yet: `models` (facts per model).
-//
-// A published copy may change paths and texts but never name a new site: every address keeps an
-// origin this bundled copy already has (broker/src/provider-data.ts checks it).
 
 export const PROVIDER_DATA = {
-  schema: 1,
-  serial: 0,
   costBasis: { prompt: 3000, completion: 500, questions: 100 },
+  expensivePer100Usd: 1.5,
   local: {
     ollama: {
       downloadUrl: "https://ollama.com/download",
@@ -79,9 +74,14 @@ export const PROVIDER_DATA = {
       },
       text: {
         purpose: {
-          en: "The models of Google, Gemini.",
-          fr: "Les modèles de Google, Gemini.",
-          zh_CN: "Google 的模型，Gemini。",
+          en: "Google's models. Free key, no card.",
+          fr: "Les modèles de Google. Clé gratuite, sans carte.",
+          zh_CN: "Google 的模型。免费密钥，无需银行卡。",
+        },
+        tag: {
+          en: "Limits per minute and per day · data rules depend on the country",
+          fr: "Limites par minute et par jour · règles de données selon le pays",
+          zh_CN: "每分钟和每天有限额 · 数据规则因国家而异",
         },
         cost: {
           en: "Free key, no card, with rate limits. In the European Economic Area, Switzerland and the UK, Google does not use free-tier questions to improve its models. Elsewhere it may, and people may read them.",
@@ -119,14 +119,14 @@ export const PROVIDER_DATA = {
       },
       text: {
         purpose: {
-          en: "Many models from several companies behind one key, some free. Free models may keep your texts.",
-          fr: "De nombreux modèles de plusieurs entreprises avec une seule clé, dont certains gratuits. Les modèles gratuits peuvent conserver vos textes.",
-          zh_CN: "一个密钥即可使用多家公司的众多模型，部分免费。免费模型可能会保留您的文本。",
+          en: "One key for models from many companies, some of them free.",
+          fr: "Une clé pour les modèles de nombreuses entreprises, dont certains gratuits.",
+          zh_CN: "一个密钥即可使用多家公司的模型，其中部分免费。",
         },
-        cost: {
-          en: "Free with the models marked free (50 questions a day without credit); the others need credits.",
-          fr: "Gratuit avec les modèles marqués gratuits (50 questions par jour sans crédit) ; les autres demandent des crédits.",
-          zh_CN: "标为免费的模型可免费使用（无额度时每天 50 次提问）；其他模型需要额度。",
+        tag: {
+          en: "50 questions a day without credit · free models may keep your texts",
+          fr: "50 questions par jour sans crédit · les modèles gratuits peuvent conserver vos textes",
+          zh_CN: "无额度时每天 50 次提问 · 免费模型可能保留您的文本",
         },
       },
     },
@@ -140,21 +140,15 @@ export const PROVIDER_DATA = {
       signIn: { kind: "chatgpt", urlPrefix: "https://auth.openai.com/api/accounts/authorize?" },
       text: {
         purpose: {
-          en: "Sign in with your ChatGPT Plus or Pro account, no key.",
-          fr: "Connexion avec votre compte ChatGPT Plus ou Pro, sans clé.",
-          zh_CN: "使用您的 ChatGPT Plus 或 Pro 账户登录，无需密钥。",
-        },
-        cost: {
-          en: "A free ChatGPT account is not enough.",
-          fr: "Un compte ChatGPT gratuit ne suffit pas.",
-          zh_CN: "免费的 ChatGPT 账户不够用。",
+          en: "Sign in with your account, no key.",
+          fr: "Connexion avec votre compte, sans clé.",
+          zh_CN: "用您的账户登录，无需密钥。",
         },
         tag: {
-          en: "Paid: Plus or Pro plan",
-          fr: "Payant : forfait Plus ou Pro",
-          zh_CN: "付费：Plus 或 Pro 订阅",
+          en: "Plus or Pro plan · a free account is not enough",
+          fr: "Forfait Plus ou Pro · un compte gratuit ne suffit pas",
+          zh_CN: "Plus 或 Pro 订阅 · 免费账户不够用",
         },
-        rowLabel: { en: "ChatGPT account", fr: "Compte ChatGPT", zh_CN: "ChatGPT 账户" },
         billingLink: { en: "Manage usage", fr: "Gérer l'utilisation", zh_CN: "管理用量" },
       },
     },
@@ -173,9 +167,9 @@ export const PROVIDER_DATA = {
       rejectPrefix: "sk-ant-oat",
       text: {
         purpose: {
-          en: "Anthropic's own models, Claude.",
-          fr: "Les modèles d'Anthropic, Claude.",
-          zh_CN: "Anthropic 自家的模型 Claude。",
+          en: "Anthropic's models. API key, separate from a Claude subscription.",
+          fr: "Les modèles d'Anthropic. Clé API, distincte de l'abonnement Claude.",
+          zh_CN: "Anthropic 的模型。API 密钥，与 Claude 订阅无关。",
         },
         note: {
           en: "A Claude Pro or Max subscription cannot be used in Coati. Anthropic reserves it for its own apps; Coati needs an API key, which is separate from the subscription.",
@@ -231,11 +225,6 @@ export const PROVIDER_DATA = {
           fr: "Les modèles de Mistral AI, une entreprise française.",
           zh_CN: "法国公司 Mistral AI 的模型。",
         },
-        cost: {
-          en: "Mistral's free plan covers only its chat. The API needs billing turned on.",
-          fr: "L'offre gratuite de Mistral couvre seulement son chat. Pour l'API, il faut activer la facturation.",
-          zh_CN: "Mistral 的免费方案只包括其聊天应用。使用 API 需要开通计费。",
-        },
       },
     },
     {
@@ -251,11 +240,10 @@ export const PROVIDER_DATA = {
       keyPrefix: "sk-",
       text: {
         purpose: {
-          en: "Developer key, paid by usage, separate from a ChatGPT subscription.",
-          fr: "Clé de développeur, payée à l'usage, indépendante de l'abonnement ChatGPT.",
-          zh_CN: "开发者密钥，按用量付费，与 ChatGPT 订阅无关。",
+          en: "Developer key, paid by usage, separate from ChatGPT.",
+          fr: "Clé de développeur, payée à l'usage, distincte de ChatGPT.",
+          zh_CN: "开发者密钥，按用量付费，与 ChatGPT 无关。",
         },
-        rowLabel: { en: "OpenAI API key", fr: "Clé API OpenAI", zh_CN: "OpenAI API 密钥" },
         note: {
           en: "A ChatGPT subscription (Plus, Pro) does not cover the API: it is billed separately and includes no API credit.",
           fr: "Un abonnement ChatGPT (Plus, Pro) ne couvre pas l'API : elle est facturée à part, sans crédit inclus.",

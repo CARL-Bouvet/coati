@@ -3,6 +3,9 @@
   "version": "0.1.6",
   "private": true,
   "description": "Coati development tools (measurement bench, design lab) — not the broker or the extension, which have no build dependencies.",
+  "scripts": {
+    "refresh-prices": "bun scripts/refresh-provider-prices.ts"
+  },
   "devDependencies": {
     "playwright": "1.63.0"
   }

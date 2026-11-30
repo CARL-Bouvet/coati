@@ -109,12 +109,13 @@ async function start() {
     return body;
   }
 
-  // Step 2: the way to a model and its one action (lib/access-block.js).
+  // Step 2: the way to a model (lib/access-block.js), under the step's own heading.
   let access = null;
   function accessBody() {
     access = mountAccessBlock({
       send: (payload) => api.runtime.sendMessage({ type: "coati:client-message", payload }).catch(() => {}),
       newId: () => `welcome-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      titled: false,
     });
     return access.element;
   }

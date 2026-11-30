@@ -658,6 +658,19 @@ describe("openai-compat listModels / GET /models", () => {
     });
   });
 
+  test("services that publish no price take the bundled one; bundled non-chat models are dropped", async () => {
+    const { PROVIDER_PRICES } = await import("../../extension/lib/provider-prices.js");
+    const openai = PROVIDER_PRICES.services.openai;
+    const [priced] = Object.keys(openai.prices);
+    const [embedding] = openai.notChat;
+    __setFetchImplForTests((async () => Response.json({ data: [{ id: priced }, { id: embedding }, { id: "not-in-the-data" }] })) as unknown as typeof fetch);
+    const [inUsd, outUsd] = openai.prices[priced];
+    expect(await openaiCompatProvider.listCatalog!({ baseUrl: "https://api.openai.com/v1" })).toEqual({
+      models: [{ id: priced, usdPerToken: { prompt: inUsd / 1e6, completion: outUsd / 1e6 }, price: "paid" }, { id: "not-in-the-data" }],
+      notChat: 1,
+    });
+  });
+
   test("Gemini: reads the native list (key in a header, pages followed) and keeps generateContent models", async () => {
     const calls: Array<{ url: string; key: string | null }> = [];
     __setFetchImplForTests((async (input: string, init: RequestInit) => {

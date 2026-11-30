@@ -135,6 +135,15 @@ async function waitFor(predicate: () => boolean, timeoutMs = 1000) {
 
 const REAL_WEB_SOCKET = (globalThis as any).WebSocket;
 
+// Reconnect timers of an earlier test's service worker fire after afterEach,
+// while the real WebSocket is back: they must never reach the real broker port.
+class GuardedWebSocket extends REAL_WEB_SOCKET {
+  constructor(url: string | URL, ...rest: unknown[]) {
+    if (String(url).includes(":8787/")) throw new Error("test must not connect to the real broker port");
+    super(url, ...(rest as []));
+  }
+}
+
 beforeEach(() => {
   onMessageHandler = null;
   uiLangPref = undefined;
@@ -145,7 +154,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  (globalThis as any).WebSocket = REAL_WEB_SOCKET;
+  (globalThis as any).WebSocket = GuardedWebSocket;
 });
 
 async function firstHelloPayload(): Promise<Record<string, unknown>> {

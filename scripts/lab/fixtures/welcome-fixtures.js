@@ -106,42 +106,67 @@
   };
 
   var NO_OLLAMA = { current: { provider: "ollama", model: null }, entries: [], sources: [{ provider: "ollama", state: "unreachable" }], host: { ramGb: 16, vramGb: 6.4 } };
+  var NO_MODEL = { current: { provider: "ollama", model: null }, entries: [], sources: [OLLAMA_UP], host: { ramGb: 16, vramGb: 6.4 } };
   var FAIL = function (provider, code) {
     var results = {};
     results[provider] = { ok: false, code: code };
     return results;
   };
+  // Claude's models with their prices: two under the threshold, two folded above it.
+  function claudeModel(id, name, ageDays, inUsd, outUsd) {
+    return { id: id, name: name, created: NOW - ageDays * DAY, usdPerToken: { prompt: inUsd / 1e6, completion: outUsd / 1e6 } };
+  }
+  var claudeCatalog = [
+    claudeModel("claude-haiku-4-5", "Claude Haiku 4.5", 40, 1, 5),
+    claudeModel("claude-sonnet-4-5", "Claude Sonnet 4.5", 60, 3, 15),
+    claudeModel("claude-opus-4-5", "Claude Opus 4.5", 5, 5, 25),
+    claudeModel("claude-3-5-haiku", "Claude Haiku 3.5", 400, 0.8, 4),
+  ];
+  // Claude in use with a model: a return visit.
+  var CLAUDE_IN_USE = withKey("claude-api", {
+    provider: "claude-api",
+    model: "claude-haiku-4-5",
+    catalog: claudeCatalog,
+    models: claudeCatalog.map(function (m) { return m.id; }),
+  });
+  var FAMILY = { ollama: "local", google: "free", openrouter: "free", chatgpt: "paid", claude: "paid", deepseek: "paid", mistral: "paid", openai: "paid" };
 
-  // Step 2. `ready`: a READY state saved in the local program (shown open, its key checked), or
-  // `settings` itself;
-  // `click`: a service id, or "local" for the pill; `ollama`: Ollama lists models (`models`: these);
-  // `test`: the free key check's answer per provider; `paste`: a key pasted into the open service's
-  // field, `afterKey`: what the service lists once it has one; `use`: « Use ChatGPT » clicked once the
-  // open row's check found a sign-in; `sort`: the sort chosen in the model chooser;
-  // `signIn`: the program's answer to the open service's sign-in button, then clicked; `failed`: the
-  // oauth.failed reason the program pushes once the sign-in tab is open.
+  // Step 2. `ready`: a READY state saved in the local program, or `settings` itself; `family`: a
+  // family opened; `click`: a service row opened (its family first); `models`: Ollama's reply
+  // (`modelsDelayMs`: held); `test`: the free check's answer per provider (a list: one per check);
+  // `paste`: a key pasted into the open row's field, `afterKey`: what the service lists once it has
+  // one; `use`: « Use ChatGPT » clicked; `sort`: a sort chosen; `fold`: the dearer models unfolded;
+  // `signIn`: the program's answer to the open row's sign-in button, then clicked; `failed`: the
+  // oauth.failed reason pushed once the sign-in tab is open; `pushSettings`: a settings broadcast
+  // after that (the sign-in done).
   function access(o) {
     o = o || {};
     var f = welcome({ status: "connected", step: "access" });
     f.settings = o.settings || (o.ready ? READY[o.ready] : settings());
     f.echoSettingsSet = true;
-    var models = o.models || (o.ollama ? ollamaModels : null);
-    f.models = models || NO_OLLAMA;
-    f.providerStatus = models ? { provider: "ollama", state: "ok", reason: "ready" } : { provider: "ollama", state: "unavailable", reason: "ollama-unreachable" };
+    f.models = o.models || NO_OLLAMA;
+    if (o.modelsDelayMs) f.modelsDelayMs = o.modelsDelayMs;
     if (o.test) f.testResults = o.test;
-    var selector = o.click === "local" ? '.c-segment[data-side="local"]' : '.access-service[data-service="' + o.click + '"] > .access-service-head';
     var steps = [];
-    if (o.click) steps.push({ type: "click", selector: selector, delayMs: 100 });
-    if (o.paste) steps.push({ type: "fill", selector: ".access-service-body .key-input-field", value: o.paste, paste: true, delayMs: 200 });
-    if (o.use) steps.push({ type: "click", selector: ".access-service-body .access-use", delayMs: 400 });
-    if (o.sort) steps.push({ type: "fill", selector: ".access-models .model-chooser-sort", value: o.sort, delayMs: 500 });
+    var family = o.family || FAMILY[o.click];
+    if (family) steps.push({ type: "click", selector: '.ax-fam-link[data-family="' + family + '"]', delayMs: 80 });
+    if (o.click) steps.push({ type: "click", selector: '.ax-item[data-provider="' + o.click + '"] > .ax-prov', delayMs: 120 });
+    if (o.paste) steps.push({ type: "fill", selector: ".ax-panel .key-input-field", value: o.paste, paste: true, delayMs: 200 });
+    if (o.use) steps.push({ type: "click", selector: ".ax-panel .ax-use", delayMs: 400 });
+    // The sort shows once the whole list is in view.
+    if (o.sort) steps.push({ type: "click", selector: ".ax-panel .ax-more", delayMs: 450 }, { type: "click", selector: '.ax-panel .c-segment[data-sort="' + o.sort + '"]', delayMs: 550 });
+    if (o.fold) steps.push({ type: "click", selector: ".ax-panel .ax-fold-toggle", delayMs: 500 });
     if (o.signIn) {
       f.oauthStart = o.signIn;
-      steps.push({ type: "click", selector: ".access-service-body .c-oauth > .c-button", delayMs: 300 });
+      steps.push({ type: "click", selector: ".ax-panel .c-oauth > .c-button", delayMs: 300 });
     }
     if (o.failed) {
       var failed = { type: "oauth.failed", id: "oauth", service: o.click, reason: o.failed };
       steps.push({ type: "broker-message", message: { type: "coati:broker-message", message: failed }, delayMs: 500 });
+    }
+    if (o.pushSettings) {
+      var pushed = Object.assign({ type: "settings" }, o.pushSettings);
+      steps.push({ type: "broker-message", message: { type: "coati:broker-message", message: pushed }, delayMs: 500 });
     }
     if (steps.length) f.autoAction = { steps: steps };
     if (o.afterKey) f.afterKey = o.afterKey;
@@ -197,46 +222,60 @@
     "connected-next": welcome({ status: "connected" }),
     first: welcome({ status: "connected", step: "first" }),
     theme: welcome({ status: "connected", step: "theme" }),
+    // The first screen: three families, nothing open.
     access: access(),
-    "access-local": access({ ollama: true }),
-    // A fresh install: the only model that fits is picked, the reason under the list, the other one counted.
-    "access-local-one-fit": access({ models: oneFit }),
-    "access-local-none": access({ click: "local" }),
-    "access-chatgpt": access({ click: "chatgpt" }),
-    "access-chatgpt-ready": access({ ready: "chatgpt" }),
-    // Signed in, another service in use: the row's check finds the session, « Use ChatGPT » instead
-    // of a new sign-in; once clicked (its own check), ChatGPT's models, and a pick selects it.
-    "access-chatgpt-signed-in": access({ settings: chatgptSaved, click: "chatgpt", test: CHATGPT_CHECK }),
-    "access-chatgpt-models": access({ settings: chatgptSaved, click: "chatgpt", test: CHATGPT_CHECK, use: true }),
-    "access-chatgpt-expired": access({
-      settings: withKey("chatgpt", { provider: "chatgpt", account: { signedIn: false, planUsage: false, welcomed: true } }),
-      test: FAIL("chatgpt", "auth-expired"),
-    }),
-    "access-chatgpt-limit": access({ ready: "chatgpt", test: FAIL("chatgpt", "quota-exceeded") }),
-    // ChatGPT's sign-in: an older program refuses the service; the sign-in tab reports a failure.
-    "access-chatgpt-outdated": access({ click: "chatgpt", signIn: UNKNOWN_SERVICE }),
-    "access-chatgpt-failed-refused": access({ click: "chatgpt", signIn: STARTED.chatgpt, failed: "refused" }),
-    "access-chatgpt-failed-expired": access({ click: "chatgpt", signIn: STARTED.chatgpt, failed: "expired" }),
+    "access-local": access({ family: "local" }),
+    "access-free": access({ family: "free" }),
+    "access-paid": access({ family: "paid" }),
+    // Ollama opened: its models (two that fit, none picked), on their way, not running, none installed.
+    "access-ollama": access({ click: "ollama", models: ollamaModels }),
+    "access-ollama-loading": access({ click: "ollama", models: ollamaModels, modelsDelayMs: 3600000 }),
+    "access-ollama-error": access({ click: "ollama" }),
+    "access-ollama-empty": access({ click: "ollama", models: NO_MODEL }),
+    // A fresh install: the only model that fits is picked, the reason under the title.
+    "access-ollama-one-fit": access({ click: "ollama", models: oneFit }),
+    // OpenRouter: its sign-in (the key by hand folded), a sign-in that failed; its key saved, not in
+    // use: no credit bought (the free models, the rest counted), credit bought (prices, the sort).
     "access-openrouter": access({ click: "openrouter" }),
     "access-openrouter-failed": access({ click: "openrouter", signIn: STARTED.openrouter, failed: "denied" }),
-    "access-openrouter-ready": access({ ready: "openrouter" }),
-    "access-openrouter-no-credit": access({ ready: "openrouterNoCredit" }),
-    // The saved key checked on opening, an account without credit: the free models, then the paid
-    // ones and the router (price unknown) counted as needing credit, and the models that cannot chat.
-    "access-openrouter-models": access({ settings: openrouterSaved, click: "openrouter", test: OPENROUTER_CHECK }),
-    "access-key": access({ click: "claude" }),
-    "access-key-ready": access({ ready: "paid" }),
-    // Credit bought, prices known: "Cheapest" chosen, free first, the router's unknown price last.
-    "access-key-models-cheapest": access({ ready: "openrouter", sort: "cheapest" }),
-    "access-key-credit-unchecked": access({
+    "access-openrouter-no-credit": access({ settings: openrouterSaved, click: "openrouter", test: OPENROUTER_CHECK }),
+    "access-openrouter-credit": access({ ready: "openrouter", click: "openrouter" }),
+    "access-openrouter-cheapest": access({ ready: "openrouter", click: "openrouter", sort: "cheapest" }),
+    "access-openrouter-quota": access({ ready: "openrouter", click: "openrouter", test: FAIL("openai-compat", "quota-exceeded") }),
+    // Claude: its key to get; in use, the dearer models folded, then unfolded; its key refused.
+    "access-claude": access({ click: "claude" }),
+    "access-claude-fold": access({ settings: CLAUDE_IN_USE, click: "claude" }),
+    "access-claude-fold-open": access({ settings: CLAUDE_IN_USE, click: "claude", fold: true }),
+    "access-claude-refused": access({ settings: CLAUDE_IN_USE, click: "claude", test: FAIL("claude-api", "auth-required") }),
+    // A key pasted, its credit unchecked: the models it lists come next.
+    "access-openai-pasted": access({
       click: "openai",
       paste: "sk-lab-not-a-real-key",
       afterKey: { catalog: catalog, models: catalog.map(function (m) { return m.id; }) },
       test: { "openai-compat": { ok: true, creditUnchecked: true, message: "OK" } },
     }),
-    "access-key-invalid": access({ ready: "paid", test: FAIL("claude-api", "auth-required") }),
-    "access-key-expired": access({ ready: "free", test: FAIL("openai-compat", "auth-expired") }),
-    "access-key-no-credit": access({ ready: "openrouter", test: FAIL("openai-compat", "quota-exceeded") }),
+    // ChatGPT: its sign-in; signed in, another service in use (« Use ChatGPT »), then its models;
+    // just signed in from its row (its models at once); expired; its plan's limit; an older program;
+    // a refused sign-in.
+    "access-chatgpt": access({ click: "chatgpt" }),
+    "access-chatgpt-signed-in": access({ settings: chatgptSaved, click: "chatgpt", test: CHATGPT_CHECK }),
+    "access-chatgpt-models": access({ settings: chatgptSaved, click: "chatgpt", test: CHATGPT_CHECK, use: true }),
+    "access-chatgpt-just-signed-in": access({
+      click: "chatgpt",
+      test: { chatgpt: [{ ok: false, code: "auth-required", account: { signedIn: false, planUsage: false } }, CHATGPT_CHECK.chatgpt] },
+      signIn: STARTED.chatgpt,
+      pushSettings: chatgptSaved,
+    }),
+    "access-chatgpt-expired": access({
+      settings: withKey("chatgpt", { provider: "chatgpt", account: { signedIn: false, planUsage: false, welcomed: true } }),
+      click: "chatgpt",
+      test: FAIL("chatgpt", "auth-expired"),
+    }),
+    "access-chatgpt-limit": access({ ready: "chatgpt", click: "chatgpt", test: FAIL("chatgpt", "quota-exceeded") }),
+    "access-chatgpt-outdated": access({ click: "chatgpt", signIn: UNKNOWN_SERVICE }),
+    "access-chatgpt-failed": access({ click: "chatgpt", signIn: STARTED.chatgpt, failed: "refused" }),
+    // A return visit: the family of the service in use opens, its row closed with the model in use.
+    "access-return": access({ settings: CLAUDE_IN_USE }),
   };
 
   // Zone map (workflow-front, phase 2), applied to the real markup on load and

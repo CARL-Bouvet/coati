@@ -1,23 +1,25 @@
-// Coati options page — the model chooser of the online service in use (lib/model-chooser.js):
-// the service's catalog with its facts (docs/PROTOCOL.md `catalog`), plus any model the local
-// program lists without them.
+// Coati options page — the model choice of a service the access block does not list (another
+// OpenAI-compatible address, another program on this computer): lib/model-chooser.js over the
+// service's catalog with its facts (docs/PROTOCOL.md `catalog`), plus any model the local program
+// lists without them.
 
-import { createModelChooser } from "../lib/model-chooser.js";
+import { onlineChoice } from "../lib/model-choice.js";
+import { createModelChoice } from "../lib/model-chooser.js";
 import { els } from "./dom-refs.js";
 
 let chooser = null;
 
 /**
- * Shows the chooser for the active online service.
+ * Shows the choice for the service in use.
  * @param {{ entries: object[], model?: string, account?: object, catalogHidden?: object }} state
  */
 export function renderModelPicker({ entries, model, account, catalogHidden }) {
-  chooser.update({ catalog: entries, current: model, account, catalogHidden });
+  const choice = onlineChoice(entries, { account, catalogHidden, current: model ?? null });
+  chooser.update({ choice, selected: choice.checked });
 }
 
-/** Mounts the chooser once (options.js init); `pick(id)` saves the chosen model. */
+/** Mounts the choice once (options.js init); `pick(id)` saves the chosen model. */
 export function wireModelPicker(pick) {
-  // The field's own <label for="modelSearch"> names the search.
-  chooser = createModelChooser({ onPick: pick, searchId: "modelSearch" });
+  chooser = createModelChoice({ onPick: pick, prefix: "modelPicker" });
   els.modelPicker.append(chooser.element);
 }

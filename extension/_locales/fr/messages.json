@@ -1137,25 +1137,8 @@
   "options_address_refused": {
     "message": "Adresse refusée : HTTPS, ou HTTP vers localhost/127.0.0.1 seulement."
   },
-  "options_model_search_placeholder": {
-    "message": "Chercher un modèle (nom ou identifiant)"
-  },
-  "options_model_no_match": {
-    "message": "Aucun modèle ne correspond à « $QUERY$ ».",
-    "placeholders": { "query": { "content": "$1", "example": "gemma" } }
-  },
-  "options_model_free": {
-    "message": "Gratuit"
-  },
-  "options_model_price_unknown": {
-    "message": "Prix inconnu"
-  },
-  "model_price_questions": {
-    "message": "Environ $COST$ pour $COUNT$ questions",
-    "placeholders": { "cost": { "content": "$1", "example": "0,30 $US" }, "count": { "content": "$2", "example": "100" } }
-  },
   "model_sort_label": {
-    "message": "Trier les modèles"
+    "message": "Trier"
   },
   "model_sort_newest": {
     "message": "Plus récent"
@@ -1164,17 +1147,17 @@
     "message": "Moins cher"
   },
   "model_hidden_not_chat_one": {
-    "message": "1 modèle masqué : il ne sert pas à discuter"
+    "message": "1 ne converse pas"
   },
   "model_hidden_not_chat_many": {
-    "message": "$COUNT$ modèles masqués : ils ne servent pas à discuter",
+    "message": "$COUNT$ ne conversent pas",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
   "model_hidden_needs_credit_one": {
-    "message": "1 modèle payant masqué : il demande du crédit"
+    "message": "1 demande du crédit"
   },
   "model_hidden_needs_credit_many": {
-    "message": "$COUNT$ modèles payants masqués : ils demandent du crédit",
+    "message": "$COUNT$ demandent du crédit",
     "placeholders": { "count": { "content": "$1", "example": "348" } }
   },
   "model_hidden_too_big_one": {
@@ -1185,7 +1168,96 @@
     "placeholders": { "count": { "content": "$1", "example": "3" } }
   },
   "model_preselect_only_fit": {
-    "message": "Seul modèle installé qui tient dans la mémoire de cet ordinateur."
+    "message": "Présélectionné : c'est le seul modèle installé qui tient dans cet ordinateur."
+  },
+  "model_title": {
+    "message": "Choisir le modèle"
+  },
+  "model_pick_prompt": {
+    "message": "Choisissez un modèle."
+  },
+  "model_chosen": {
+    "message": "Modèle choisi : $MODEL$.",
+    "placeholders": { "model": { "content": "$1", "example": "Gemma 3 4B" } }
+  },
+  "model_loading": {
+    "message": "Lecture de la liste des modèles…"
+  },
+  "model_empty_online": {
+    "message": "Aucun modèle de ce service ne sait converser avec cette clé."
+  },
+  "model_empty_local": {
+    "message": "Aucun modèle installé dans Ollama pour l'instant."
+  },
+  "model_library_link": {
+    "message": "Bibliothèque des modèles Ollama"
+  },
+  "model_search": {
+    "message": "Chercher un modèle"
+  },
+  "model_search_none": {
+    "message": "Aucun modèle ne correspond à « $QUERY$ ».",
+    "placeholders": { "query": { "content": "$1", "example": "gemma" } }
+  },
+  "model_matches_one": {
+    "message": "1 modèle correspond."
+  },
+  "model_matches_many": {
+    "message": "$COUNT$ modèles correspondent.",
+    "placeholders": { "count": { "content": "$1", "example": "3" } }
+  },
+  "model_per_100": {
+    "message": "pour 100 questions"
+  },
+  "model_price_approx": {
+    "message": "≈ $PRICE$",
+    "placeholders": { "price": { "content": "$1", "example": "0,3 $US" } }
+  },
+  "model_price_below": {
+    "message": "< $PRICE$",
+    "placeholders": { "price": { "content": "$1", "example": "0,01 $US" } }
+  },
+  "model_price_free": {
+    "message": "Gratuit"
+  },
+  "model_price_plan": {
+    "message": "inclus"
+  },
+  "model_price_unknown": {
+    "message": "prix inconnu"
+  },
+  "model_verdict_gpu": {
+    "message": "Tient dans votre carte graphique"
+  },
+  "model_verdict_shared": {
+    "message": "Tient en mémoire, plus lent"
+  },
+  "model_verdict_too_big": {
+    "message": "Ne tient pas dans cet ordinateur"
+  },
+  "model_thinks": {
+    "message": "réfléchit, plus lent"
+  },
+  "model_show_all_one": {
+    "message": "Voir le modèle"
+  },
+  "model_show_all_many": {
+    "message": "Voir les $COUNT$ modèles",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
+  "model_show_fewer": {
+    "message": "Réduire la liste"
+  },
+  "model_expensive": {
+    "message": "Modèles plus chers ($COUNT$)",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
+  "model_expensive_fact": {
+    "message": "plus de $PRICE$ pour 100 questions",
+    "placeholders": { "price": { "content": "$1", "example": "1,5 $US" } }
+  },
+  "model_hidden_label": {
+    "message": "Masqués :"
   },
   "options_model_placeholder_claude": {
     "message": "ex : claude-sonnet-4-5 (facultatif)"
@@ -1292,9 +1364,6 @@
   "setup_checking": {
     "message": "Vérification…"
   },
-  "setup_check_unknown": {
-    "message": "La vérification n'a pas abouti. Réessayez dans un instant."
-  },
   "setup_copy": {
     "message": "Copier"
   },
@@ -1306,18 +1375,6 @@
   },
   "setup_local_download_ollama": {
     "message": "Télécharger Ollama"
-  },
-  "setup_local_running_check": {
-    "message": "Utiliser Ollama et vérifier"
-  },
-  "setup_local_running_ok": {
-    "message": "Ollama répond."
-  },
-  "setup_local_model_title": {
-    "message": "Télécharger un modèle avec cet outil (les petits pèsent de 1 à 4 Go)"
-  },
-  "setup_local_find_ollama": {
-    "message": "Bibliothèque Ollama"
   },
   "setup_speedup_title": {
     "message": "Accélérer Ollama"
@@ -1382,9 +1439,6 @@
   "setup_speedup_report": {
     "message": "Ça n'a pas marché ? Signalez-le sur GitHub"
   },
-  "setup_online_service_title": {
-    "message": "Choisir un service"
-  },
   "setup_oauth_signin": {
     "message": "Se connecter avec $NAME$",
     "placeholders": {
@@ -1436,9 +1490,6 @@
   "setup_online_have_key": {
     "message": "J'ai déjà une clé"
   },
-  "setup_online_ready": {
-    "message": "Coati est paramétré."
-  },
   "welcome_title": {
     "message": "Bienvenue dans Coati"
   },
@@ -1449,23 +1500,11 @@
     "message": "Obtenir ma clé"
   },
   "access_change_key": {
-    "message": "Changer de clé"
+    "message": "Changer la clé"
   },
   "access_use_service": {
     "message": "Utiliser $NAME$",
     "placeholders": { "name": { "content": "$1", "example": "ChatGPT" } }
-  },
-  "access_state_invalid": {
-    "message": "Clé refusée"
-  },
-  "access_state_expired": {
-    "message": "Expirée"
-  },
-  "access_state_no_credit": {
-    "message": "Ce modèle demande des crédits"
-  },
-  "access_state_limit": {
-    "message": "Limite atteinte"
   },
   "access_chatgpt_expired": {
     "message": "Votre session ChatGPT a expiré : reconnectez-vous."
@@ -1473,17 +1512,115 @@
   "access_chatgpt_limit": {
     "message": "Votre forfait ChatGPT a atteint sa limite d'utilisation. Réessayez quand elle se renouvelle."
   },
-  "access_cost_free": {
-    "message": "Gratuit"
+  "access_title": {
+    "message": "Choisir l'accès à un modèle d'IA"
   },
-  "access_cost_limited": {
-    "message": "Gratuit, avec limites"
+  "access_intro": {
+    "message": "Trois façons d'utiliser un modèle d'IA, selon votre budget."
   },
-  "access_cost_paid": {
-    "message": "Payant : crédits"
+  "access_menu": {
+    "message": "Trois façons d'accéder à un modèle"
   },
-  "access_cost_plan": {
-    "message": "Payant : un abonnement"
+  "access_family_local_name": {
+    "message": "Local"
+  },
+  "access_family_local_short": {
+    "message": "Gratuit, sur cet ordinateur"
+  },
+  "access_family_local_what": {
+    "message": "Gratuit. Le modèle tourne sur cet ordinateur ; vos textes ne partent pas sur Internet."
+  },
+  "access_family_local_needs": {
+    "message": "Il faut un ordinateur assez puissant."
+  },
+  "access_family_free_name": {
+    "message": "Gratuit sous conditions"
+  },
+  "access_family_free_short": {
+    "message": "Compte gratuit, avec des limites"
+  },
+  "access_family_free_what": {
+    "message": "Gratuit avec un compte en ligne, dans les limites fixées par le service."
+  },
+  "access_family_free_needs": {
+    "message": "Il faut un compte, sans carte bancaire."
+  },
+  "access_family_paid_name": {
+    "message": "Payant"
+  },
+  "access_family_paid_short": {
+    "message": "Forfait ou crédits"
+  },
+  "access_family_paid_what": {
+    "message": "Un forfait mensuel ou des crédits payés à l'usage."
+  },
+  "access_family_paid_needs": {
+    "message": "Il faut un moyen de paiement."
+  },
+  "access_in_use": {
+    "message": "Modèle utilisé : $MODEL$",
+    "placeholders": { "model": { "content": "$1", "example": "Gemma 3 4B" } }
+  },
+  "access_range": {
+    "message": "$RANGE$ pour 100 questions",
+    "placeholders": { "range": { "content": "$1", "example": "0,06–6 $US" } }
+  },
+  "access_cost_credits": {
+    "message": "Crédits payés à l'usage"
+  },
+  "access_key_ok": {
+    "message": "Clé enregistrée · acceptée"
+  },
+  "access_ollama_ok": {
+    "message": "Ollama répond sur cet ordinateur"
+  },
+  "access_chatgpt_signed_in": {
+    "message": "Connecté avec votre compte ChatGPT"
+  },
+  "access_sign_out": {
+    "message": "Se déconnecter"
+  },
+  "access_host_vram": {
+    "message": "Cet ordinateur : carte graphique $VRAM$ Go, mémoire $RAM$ Go",
+    "placeholders": { "vram": { "content": "$1", "example": "8" }, "ram": { "content": "$2", "example": "16" } }
+  },
+  "access_host_ram": {
+    "message": "Cet ordinateur : pas de carte graphique utilisable, mémoire $RAM$ Go",
+    "placeholders": { "ram": { "content": "$1", "example": "16" } }
+  },
+  "access_host_unified": {
+    "message": "Cet ordinateur : mémoire unifiée $RAM$ Go",
+    "placeholders": { "ram": { "content": "$1", "example": "16" } }
+  },
+  "access_details": {
+    "message": "Détails"
+  },
+  "access_retry": {
+    "message": "Réessayer"
+  },
+  "access_add_credit": {
+    "message": "Ajouter du crédit"
+  },
+  "access_key_refused": {
+    "message": "Le service refuse cette clé."
+  },
+  "access_ollama_unreachable": {
+    "message": "Ollama ne répond pas sur cet ordinateur."
+  },
+  "access_no_credit": {
+    "message": "Ce compte n'a plus de crédit : les modèles répondront après un ajout sur le site du service."
+  },
+  "access_new_tab": {
+    "message": "(nouvel onglet)"
+  },
+  "access_ollama_name": {
+    "message": "Ollama"
+  },
+  "access_ollama_desc": {
+    "message": "Programme gratuit qui fait tourner des modèles sur votre ordinateur."
+  },
+  "access_ollama_cost": {
+    "message": "Gratuit · la vitesse dépend de l'ordinateur"
   },
   "keyInput_fail_expired": {
     "message": "Cette clé a expiré : créez-en une nouvelle sur le site du service."
@@ -1523,12 +1660,6 @@
   },
   "welcome_step_access_title": {
     "message": "Choisir l'accès à un modèle d'IA"
-  },
-  "welcome_access_local_unreachable": {
-    "message": "Ollama ne répond pas. Lancez-le, puis réessayez."
-  },
-  "welcome_access_local_none": {
-    "message": "Ollama n'a pas encore de modèle. Téléchargez-en un depuis sa bibliothèque :"
   },
   "welcome_step_first_title": {
     "message": "Poser une première question"
@@ -1786,37 +1917,6 @@
       "percent": {
         "content": "$1",
         "example": "100"
-      }
-    }
-  },
-  "setup_local_host_vram": {
-    "message": "Cet ordinateur : $RAM$ Go de mémoire, $VRAM$ Go de mémoire graphique.",
-    "placeholders": {
-      "ram": {
-        "content": "$1",
-        "example": "16"
-      },
-      "vram": {
-        "content": "$2",
-        "example": "6,4"
-      }
-    }
-  },
-  "setup_local_host_ram": {
-    "message": "Cet ordinateur : $RAM$ Go de mémoire.",
-    "placeholders": {
-      "ram": {
-        "content": "$1",
-        "example": "16"
-      }
-    }
-  },
-  "setup_local_host_unified": {
-    "message": "Cet ordinateur : $RAM$ Go de mémoire, mémoire partagée (Mac).",
-    "placeholders": {
-      "ram": {
-        "content": "$1",
-        "example": "16"
       }
     }
   },

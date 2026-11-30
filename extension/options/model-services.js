@@ -3,7 +3,7 @@
 
 import { t } from "../lib/i18n-page.js";
 import { createKeyInput } from "../lib/key-input.js";
-import { LM_STUDIO, OLLAMA, ONLINE_PROVIDERS, getProviderLinks } from "../lib/setup-data.js";
+import { LM_STUDIO, OLLAMA, ONLINE_PROVIDERS, getProviderLinks, serviceFor } from "../lib/setup-data.js";
 import { externalLink } from "../options-setup.js";
 import { sameModel } from "../lib/model-list.js";
 import { els } from "./dom-refs.js";
@@ -21,7 +21,6 @@ import {
   onlineServices,
   keyInputs,
   openServiceDetails,
-  accessModelSlot,
 } from "./model-core.js";
 
 // --- "Online" side: configured services (zone Z2d) ----------------------
@@ -30,21 +29,19 @@ export function renderServices(settings) {
   // The model field and the key components are re-parented below: park the
   // field first, remember the focus to give it back after the rebuild.
   const focused = els.serviceList.contains(document.activeElement) ? document.activeElement : null;
-  // In the access block, the model field stays put (placeModelField).
-  const inBlock = Boolean(accessModelSlot());
-  if (!inBlock) els.modelSection.appendChild(els.modelField);
+  els.modelSection.appendChild(els.modelField);
   els.serviceList.replaceChildren();
   for (const key of [...testTargets.keys()]) if (key.startsWith("row:")) testTargets.delete(key);
 
   const services = settings ? onlineServices(settings) : [];
   els.servicesBlock.hidden = services.length === 0;
-  for (const entry of services) els.serviceList.appendChild(buildServiceRow(entry, settings, inBlock));
+  for (const entry of services) els.serviceList.appendChild(buildServiceRow(entry, settings));
   if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
 /** One row: name, "In use" tag, state; the active row then shows its model and its folded key;
  * Use / Test / Remove last. */
-function buildServiceRow(entry, settings, modelInBlock) {
+function buildServiceRow(entry, settings) {
   const active = entry.active;
   const row = el("li", active ? "c-card service service--active" : "c-card service");
   // Stable anchor for the panel's deep link (#provider-<id>); with several openai-compat
@@ -90,7 +87,7 @@ function buildServiceRow(entry, settings, modelInBlock) {
   }
   // The active row reads in order: the model to use, its key (folded), then Test / Remove.
   if (active) {
-    if (!modelInBlock) row.append(els.modelField);
+    if (!listedByBlock(settings)) row.append(els.modelField);
     if (entry.id === "claude-api" || entry.id === "openai-compat") {
       const details = el("details", "fold fold--inner service-details");
       details.open = openServiceDetails.has(entry.key) || !entry.configured;
@@ -198,34 +195,22 @@ export function renderCapLinks() {
 
 // --- Model name field (active provider) ---------------------------------------
 
-/** Online: inside the active service's settings fold (buildServiceRow).
- * Local: the installed list is the chooser; the field stands in only when
- * the local program cannot list models (older version). */
+/** The access block offers the models of the service in use in its open row: Ollama's (when the
+ * program can list them) and its online services'. */
+function listedByBlock(settings) {
+  return settings.provider === "ollama" ? !modelsUnsupported : Boolean(serviceFor(settings.provider, settings.baseUrl));
+}
+
+/** The model field, for what the access block does not list: in the active service's row (another
+ * address), under the block for another program on this computer or an older local program. */
 export function placeModelField(settings) {
-  if (!settings) {
+  if (!settings || listedByBlock(settings)) {
     els.modelField.hidden = true;
     els.modelSection.appendChild(els.modelField);
     return;
   }
-  if (isLocalProvider(settings.provider, settings)) {
-    if (modelsUnsupported) {
-      els.modelFieldSlotLocal.appendChild(els.modelField);
-      renderModelField(settings);
-    } else {
-      els.modelField.hidden = true;
-      els.modelSection.appendChild(els.modelField);
-    }
-    return;
-  }
-  const slot = accessModelSlot();
-  if (slot) {
-    if (els.modelField.parentElement !== slot) slot.append(els.modelField);
-    renderModelField(settings);
-    return;
-  }
-  // Back from the access block: the active row takes the field again.
-  if (els.accessMount.contains(els.modelField)) renderServices(settings);
-  if (els.modelField.closest(".service")) renderModelField(settings);
+  if (isLocalProvider(settings.provider, settings)) els.modelFieldSlotLocal.appendChild(els.modelField);
+  if (els.modelField.closest(".service, .model-field-slot")) renderModelField(settings);
   else els.modelField.hidden = true;
 }
 
@@ -247,6 +232,7 @@ function renderModelField(settings) {
 
   if (names.length > 0) {
     els.modelPicker.hidden = false;
+    els.modelLabel.hidden = true;
     els.modelInput.hidden = true;
     els.modelSave.hidden = true;
     // The service's facts when it gives them, else the bare ids.
@@ -255,6 +241,7 @@ function renderModelField(settings) {
     renderModelPicker({ entries, model: settings.model, account: settings.account, catalogHidden: settings.catalogHidden });
   } else {
     els.modelPicker.hidden = true;
+    els.modelLabel.hidden = false;
     els.modelInput.hidden = false;
     els.modelSave.hidden = false;
     if (document.activeElement !== els.modelInput) els.modelInput.value = settings.model ?? "";
@@ -267,9 +254,11 @@ function renderModelField(settings) {
   }
 }
 
-/** The model field in view: the picker's search, or the free-text name. */
+/** The model field in view: the picker's first control (its search, else a model), or the free-text name. */
 export function focusModelField() {
-  const field = els.modelPicker.hidden ? els.modelInput : document.getElementById("modelSearch");
+  if (els.modelField.hidden) return;
+  const field = els.modelPicker.hidden ? els.modelInput : [...els.modelPicker.querySelectorAll("input")].find((node) => node.offsetParent);
+  if (!field) return;
   field.scrollIntoView?.({ block: "center" });
   field.focus({ preventScroll: true });
 }

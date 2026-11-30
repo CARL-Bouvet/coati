@@ -366,17 +366,17 @@ try {
     });
     return find();
   };
-  // Opens a service of the access block's online side on `from`.
-  const pickService = async (from, id, name) => {
-    const head = from.locator(`.access-service[data-service="${id}"] > .access-service-head`);
+  // Opens a service row of the access block on `from`, its family first.
+  const pickService = async (from, id, name, family) => {
+    const head = from.locator(`.ax-item[data-provider="${id}"] > .ax-prov`);
     await waitFor(
       async () => {
         if (await head.isVisible()) return true;
-        await from.locator('.c-segment[data-side="online"]').click();
+        await from.locator(`.ax-fam-link[data-family="${family}"]`).click();
         return false;
       },
       10_000,
-      "the online side's service list",
+      `the ${family} family's services`,
     );
     if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
     if (!(await head.innerText()).includes(name) || (await head.getAttribute("aria-expanded")) !== "true") throw new Error(`${name} did not open`);
@@ -405,7 +405,7 @@ try {
     // Sign in with ChatGPT from the welcome tab: the browser tab is held on a stub (the real site is
     // never reached), the redirect goes to the broker, and the tokens stay in the broker's own file.
     await ctx.route("https://auth.openai.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>sign-in</title>" }));
-    await pickService(welcome, "chatgpt", "ChatGPT");
+    await pickService(welcome, "chatgpt", "ChatGPT", "paid");
     const chatgptTab = await openSignInTab(welcome, "https://auth.openai.com/api/accounts/authorize?");
     const authorize = new URL(chatgptTab.url());
     await chatgptTab.close();
@@ -449,18 +449,15 @@ try {
     if (chatgptSaved.model !== undefined && chatgptSaved.model !== "e2e-model") throw new Error(`a model was chosen for the user: ${chatgptSaved.model}`);
     pass("ChatGPT callback: 200, no token in the page, chatgpt-auth.json is 0600, nothing selected");
 
-    // Signed in, another service in use: « Use ChatGPT » (no new sign-in) checks the session.
-    const useChatgpt = welcome.locator('.access-service[data-service="chatgpt"] .access-use');
-    await waitFor(async () => (await useChatgpt.count()) > 0, 15_000, "« Use ChatGPT » once signed in").catch(welcomeFailure);
-    await useChatgpt.click();
-    // The one-time line sits in ChatGPT's open block; its button is the only one there.
-    const welcomeButton = welcome.locator(".access-service-body .c-note button:visible");
+    // Back from a sign-in started in its row, another service in use: the row's own check lists
+    // ChatGPT's models at once. The one-time line sits in its open row, its button the only one there.
+    const welcomeButton = welcome.locator('.ax-item[data-provider="chatgpt"] .ax-conn-note button:visible');
     await waitFor(async () => (await welcomeButton.count()) > 0, 15_000, "the ChatGPT one-time line").catch(welcomeFailure);
     await welcomeButton.click();
     await waitFor(() => JSON.parse(readFileSync(authFile, "utf8")).welcomed === true, 10_000, "the one-time flag saved");
-    // Signed in, not in use: the row's own check lists ChatGPT's models; a pick selects it.
-    const modelList = welcome.locator('.access-service[data-service="chatgpt"] .model-chooser-list');
-    const e2eGpt = modelList.locator('[data-model="e2e-gpt"]');
+    // A pick selects it.
+    const modelList = welcome.locator('.ax-item[data-provider="chatgpt"] .ax-models:not(#axb-fold-list)');
+    const e2eGpt = modelList.locator('.ax-radio[value="e2e-gpt"]');
     await waitFor(async () => (await e2eGpt.count()) > 0, 15_000, "the block offers E2E GPT").catch(welcomeFailure);
     const listText = await modelList.innerText();
     if (!listText.includes("E2E GPT") || listText.includes("Hidden")) throw new Error(`the model list must offer "E2E GPT" and not "Hidden":\n${listText}`);
@@ -547,7 +544,7 @@ try {
   options.on("pageerror", (e) => optionsErrors.push(String(e)));
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   await waitFor(
-    async () => (await options.locator("#accessMount .c-segment").count()) === 2,
+    async () => (await options.locator("#accessMount .ax-fam-link").count()) === 3,
     15_000,
     "settings page renders the access block",
   );
@@ -569,7 +566,7 @@ try {
   if (!ATTACH) {
     // One-click sign-in: the block asks the program for the sign-in address and opens it; the
     // provider then sends the browser back to the program, which exchanges the code for a key.
-    await pickService(options, "openrouter", "OpenRouter");
+    await pickService(options, "openrouter", "OpenRouter", "free");
     const signIn = await openSignInTab(options, "https://openrouter.ai/");
     const opened = new URL(signIn.url());
     const authUrl = opened.pathname === "/auth" ? opened : new URL(opened.searchParams.get("redirect_url"));
@@ -587,13 +584,18 @@ try {
     if (!saved.apiKeys?.["openai-compat"]?.["https://openrouter.ai"] || saved.baseUrl === "https://openrouter.ai/api/v1" || saved.model !== "e2e-model") {
       throw new Error(`sign-in changed the service in use or lost the key: provider=${saved.provider} baseUrl=${saved.baseUrl} model=${saved.model}`);
     }
-    // The block checks the key on screen and offers OpenRouter's own list, its search focused.
-    const blockList = options.locator("#accessMount .access-service[data-service=openrouter] .access-models .model-chooser-search");
-    await waitFor(async () => (await blockList.count()) > 0, 15_000, "the block offers the model list under the key").catch(async (err) => {
+    // The block checks the key on screen ("Key working") and offers OpenRouter's own models, the
+    // choice's first control focused (its search, else a model; none when the list is empty).
+    const openRouter = options.locator('#accessMount .ax-item[data-provider="openrouter"]');
+    await waitFor(async () => (await openRouter.locator(".ax-conn-line .ax-ok").count()) > 0, 15_000, "the block checks the key and offers its models").catch(async (err) => {
       const block = await options.locator("#accessMount").innerText();
       throw new Error(`${err.message}\nblock:\n${block.slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
     });
-    if (!(await blockList.evaluate((node) => node === document.activeElement))) throw new Error("the block's model search is not focused");
+    const focus = await openRouter.locator(".ax-choice").evaluate((node) => ({
+      controls: [...node.querySelectorAll("input")].some((input) => input.offsetParent),
+      focused: node.contains(document.activeElement),
+    }));
+    if (focus.controls && !focus.focused) throw new Error("the block's model choice is not focused");
     // Picking a model selects the service (the list is OpenRouter's live catalog: send what a
     // row sends); the service left keeps its own model.
     await options.evaluate(() => chrome.runtime.sendMessage({ type: "coati:client-message", payload: { type: "settings.set", id: "e2e-pick", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1", model: "e2e/free-model" } }));
@@ -606,7 +608,7 @@ try {
     if ((await options.locator('#serviceList a[href="https://openrouter.ai/settings/keys"]').count()) !== 1) {
       throw new Error("the configured OpenRouter row has no link to its keys page");
     }
-    pass("one-click OpenRouter sign-in: callback on localhost, code exchanged, key saved and checked without changing the service in use, model search focused; a model pick selects OpenRouter");
+    pass("one-click OpenRouter sign-in: callback on localhost, code exchanged, key saved and checked without changing the service in use, model choice focused; a model pick selects OpenRouter");
 
     // No ChatGPT token reaches the extension: not its storage, not its consoles.
     const stored = await options.evaluate(async () => JSON.stringify({ local: await chrome.storage.local.get(null), session: await chrome.storage.session.get(null) }));

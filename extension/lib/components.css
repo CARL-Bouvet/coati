@@ -20,6 +20,8 @@
  * Tooltip      .c-tooltip  (shows its own aria-label)
  * Page band    .page-head > .page-head-inner  (the pages' dark top band)
  * Command     .setup-command > .setup-command-text + .setup-copy  (lib/command-line.js)
+ * Segmented    .c-segmented > .c-segment[aria-pressed]
+ * Access block .ax  (lib/access-block.js, lib/model-chooser.js)
  *
  * Active item: a pale caramel band (--accent-tint) and a heavier weight;
  * caramel marks (✓) use --accent-mark, readable on both light and dark.
@@ -443,39 +445,6 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
   font-size: var(--text-s);
 }
 
-/* --- Online model chooser (lib/model-chooser.js): search and sort, the rows
- * in one card that scrolls past about five of them, then what is hidden. */
-.model-chooser {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  align-self: stretch;
-  min-width: 0;
-}
-
-.model-chooser-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.model-chooser-search { flex: 1 1 12em; min-width: 0; }
-
-.model-chooser-sort { flex: none; max-width: 100%; }
-
-.model-chooser-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 22rem;
-  overflow-y: auto;
-  padding: var(--space-1);
-}
-
-.model-chooser-list .model-item { padding: var(--space-2); }
-
-.model-chooser-date { white-space: nowrap; }
-
 /* --- Connection status: a coloured dot and a short label. ---------------- */
 .status {
   display: flex;
@@ -761,31 +730,7 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
 
 .setup-copy { flex: none; }
 
-/* --- Way to a model (lib/access-block.js), welcome page and settings ---------
- * Two sides as raised pills, the chosen one pressed and caramel; under it the
- * local steps, or the flat list of online services with one of them open. */
-.access,
-.access-pane,
-.access-service-body,
-.access-action,
-.access-key {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-/* The block's own text size on any page (the welcome page reads at 16 px). */
-.access { gap: var(--space-4); font-size: var(--text-m); }
-
-.access-action,
-.access-key { gap: var(--space-2); align-items: flex-start; }
-
-.access-action > *,
-.access-key > * { max-width: 100%; }
-
-.access-key > .key-input { align-self: stretch; }
-
+/* --- Segmented control: raised pills, the pressed one caramel. ------------- */
 .c-segmented {
   display: inline-flex;
   align-self: flex-start;
@@ -819,155 +764,572 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
   box-shadow: var(--shadow-pressed);
 }
 
-.access-steps {
+/* --- Way to a model (lib/access-block.js, lib/model-chooser.js), welcome page
+ * and settings. First screen: three family cards in one row, each with a 4 px
+ * bar in its family hue. A family open: the same row folded to icon and name,
+ * the open entry a band with a 3 px edge, its panel under it. The three panels
+ * share one grid cell, the closed ones hidden and inert, so switching family
+ * moves nothing; only an opened service grows the area. An opened service shows
+ * its connection then its model choice in a recessed well under its row.
+ * Family hues: equal OKLCH lightness and chroma, one light and one dark value. */
+.ax {
+  --axb-local: light-dark(#117878, #71c9c8);
+  --axb-free: light-dark(#686097, #b6afeb);
+  --axb-paid: light-dark(#8a5578, #dda2c9);
+  /* 12/14/16/20 px type on 4 px line boxes, 8 inside a group, 16 between
+   * groups, 32 between sections. */
+  --axb-lh-s: 18px;
+  --axb-lh-m: 20px;
+  --axb-lh-l: 24px;
+  --axb-lh-title: 28px;
+  --axb-in: var(--space-2);
+  --axb-group: var(--space-4);
+  --axb-section: 32px;
+  --axb-pad-x: var(--space-4);
+  --axb-pad-y: var(--space-3);
+  --axb-target: 40px;
+  --axr-bar: 4px;
+  --axr-current: 3px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding-left: var(--space-5);
+  gap: var(--axb-section);
+  min-width: 0;
+  font-size: var(--text-m);
+  line-height: var(--axb-lh-m);
 }
 
-.access-host {
-  display: block;
-  font-size: var(--text-s);
+.ax [data-family="local"] { --axr-fam: var(--axb-local); }
+.ax [data-family="free"] { --axr-fam: var(--axb-free); }
+.ax [data-family="paid"] { --axr-fam: var(--axb-paid); }
+
+/* Touch screens: 44 px targets. */
+@media (max-width: 767px) {
+  .ax { --axb-target: 44px; }
+}
+
+@media (max-width: 479px) {
+  .ax { --axb-pad-x: var(--space-3); }
+}
+
+.ax-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ax-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: var(--axb-lh-title);
+  font-weight: 600;
+}
+
+.ax-intro {
+  margin: 0;
   color: var(--muted);
 }
 
-.access-host:empty { display: none; }
-
-.access-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
+/* The family menu: one row of three equal entries, at every width. */
+.ax-menu {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--axb-in);
 }
 
-.access-row > .c-note { flex: 1 1 16em; }
+.ax-fam-icon { color: var(--axr-fam); }
 
-.access-models {
+/* A name or a short line may wrap, the icon sits above them: never a scroll. */
+.ax-fam-link {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--axb-target);
+  padding: var(--axb-group) var(--space-2);
+  color: var(--fg);
+  text-align: center;
 }
 
-/* The local models: one card, like the service list, names at the same inset. */
-.access-pane[data-side="local"] > .access-models {
+/* The card look stays under .c-row's hover, focus and current bands (:where, no weight). */
+:where(.ax:not([data-open])) .ax-fam-link {
+  border-top: var(--axr-bar) solid var(--axr-fam);
+  background: var(--card);
+  box-shadow: var(--shadow-raised);
+}
+
+.ax-fam-link-name {
+  font-size: var(--text-l);
+  line-height: var(--axb-lh-l);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ax-fam-link-short {
+  line-height: var(--axb-lh-m);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* At 320 px a card is 90 px wide: its longest word needs the room. */
+@media (max-width: 479px) {
+  .ax-fam-link { padding-inline: var(--space-1); }
+}
+
+/* The band of .c-row would hide the keyboard focus. */
+.ax-fam-link.c-row:focus-visible,
+.ax-prov.c-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A family open: the settings page's section menu. The open family: band,
+ * weight and a 3 px edge on the side that faces its panel. */
+.ax[data-open] .ax-menu {
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--divider);
+}
+
+.ax[data-open] .ax-fam-link {
+  padding: var(--space-2) var(--space-1) calc(var(--space-2) - var(--axr-current));
+  border-bottom: var(--axr-current) solid transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.ax[data-open] .ax-fam-link-name {
+  font-size: var(--text-m);
+  line-height: var(--axb-lh-m);
+  font-weight: inherit;
+}
+
+.ax[data-open] .ax-fam-link-short { display: none; }
+
+.ax[data-open] .ax-fam-link[aria-current="true"] { border-bottom-color: var(--accent-mark); }
+
+/* The panels share one grid cell: the area keeps the tallest closed panel. */
+.ax-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--axb-group);
+}
+
+.ax-fam {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--axb-in);
+  min-width: 0;
+}
+
+/* A closed family keeps its place and its height, out of sight and out of reach. */
+.ax-fam[inert] { visibility: hidden; }
+
+.ax-fam-name {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--axb-lh-m);
+  font-weight: 600;
+}
+
+.ax-fam-name > .ax-fam-icon { margin-top: 2px; }
+
+/* Reached by script when a family is chosen; it is not a control. */
+.ax-fam-name:focus { outline: none; }
+
+.ax-fam-text {
+  margin: 0;
+  color: var(--muted);
+}
+
+.ax-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
   border-radius: var(--radius);
   background: var(--card);
   box-shadow: var(--shadow-raised);
 }
 
-/* A failed check reads on its own line; its link and buttons go under it. */
-.access-key .key-input-status { flex-basis: 100%; }
+.ax-item + .ax-item { border-top: 1px solid var(--divider); }
 
-.access-models:empty { display: none; }
+/* A service row: its text, then the chevron. */
+.ax-prov {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  column-gap: var(--space-2);
+  align-items: start;
+  width: 100%;
+  min-height: var(--axb-target);
+  padding: var(--axb-pad-y) var(--axb-pad-x);
+  border-radius: 0;
+  text-align: left;
+}
 
-/* Under the local models: why one was picked, what is hidden. */
-.access-notes { display: flex; flex-direction: column; gap: var(--space-1); }
+/* The chevron is centred on the name's 24 px line. */
+.ax-prov > svg { margin-top: 4px; }
+.ax-end { color: var(--muted); }
 
-.access-notes:empty { display: none; }
+.ax-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
 
-.access-models .model-list-section { display: flex; flex-direction: column; gap: var(--space-1); }
-.access-models .model-item { padding: var(--space-2) var(--space-3); }
-/* ✓ at the row's end, so every name starts at the services' inset. */
-.access-models .model-item-check { order: 1; margin-left: auto; }
-.access-models .model-item-fit[data-fit="gpu"] { color: var(--success); }
-.access-models .model-item-fit[data-fit="shared"] { color: var(--warning); }
+.ax-name {
+  display: block;
+  font-size: var(--text-l);
+  line-height: var(--axb-lh-l);
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
 
-/* The pill already says "On this computer": screen readers only. */
-.access-models .model-list-heading {
+.ax-meta,
+.ax-desc {
+  font-size: var(--text-m);
+  line-height: var(--axb-lh-m);
+  font-weight: 400;
+}
+
+.ax-meta { color: var(--fg); }
+.ax-desc,
+.ax-range { color: var(--muted); }
+
+/* The range wraps as one phrase, never inside « for 100 questions ». */
+.ax-range { display: inline-block; }
+
+.ax-inuse {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.ax-inuse-icon {
+  margin-top: 2px;
+  color: var(--accent-mark);
+}
+
+/* Muted grey falls under 4.5:1 on the dark themes' open band: --fg there. */
+.ax-prov[aria-expanded="true"] :is(.ax-desc, .ax-range),
+.ax-model:has(> .ax-radio:checked) .ax-maker { color: var(--fg); }
+
+/* The opened service: a recessed well under its row. */
+.ax-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--axb-section);
+  padding: var(--axb-group) calc(var(--axb-pad-x) - var(--space-2));
+  background: var(--bg);
+  box-shadow: var(--shadow-field);
+}
+
+/* Everything in the well starts at the model rows' inset. */
+.ax-conn,
+.ax-choice-head,
+.ax-notice,
+.ax-state,
+.ax-tools,
+.ax-caption,
+.ax-foot { padding: 0 var(--space-2); }
+
+.ax-conn,
+.ax-key-box,
+.ax-conn-action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--axb-in);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.ax-conn > *,
+.ax-key-box > *,
+.ax-conn-action > * { max-width: 100%; }
+
+.ax-key,
+.ax-key-box > .key-input,
+.ax-key .key-input { align-self: stretch; }
+
+.ax-key .key-input-status { flex-basis: 100%; }
+
+.ax-conn-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--axb-target);
+}
+
+.ax-conn-state {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.ax-conn-state > svg { margin-top: 2px; }
+.ax-ok { color: var(--success); }
+.ax-err,
+.ax-alert { color: var(--danger); }
+
+.ax-alert:empty { display: none; }
+
+.ax-link.c-link {
+  min-height: var(--axb-target);
+  padding: 0 var(--space-1);
+  font-size: var(--text-m);
+  text-align: left;
+}
+
+.ax-action.c-button,
+.ax-more.c-button {
+  min-height: var(--axb-target);
+  padding: var(--space-2) var(--space-4);
+}
+
+.ax-conn-note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.ax-details > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--axb-target);
+  color: var(--link);
+  cursor: pointer;
+}
+
+.ax-details > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+.ax-details > p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The model choice. */
+.ax-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--axb-in);
+}
+
+.ax-choice-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.ax-choice-title {
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--axb-lh-m);
+  font-weight: 600;
+}
+
+.ax-presel,
+.ax-state {
+  margin: 0;
+  color: var(--muted);
+}
+
+.ax-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1);
+  margin: 0;
+}
+
+/* Search and sort share one line when there is room; each keeps its visible label. */
+.ax-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--axb-in);
+  margin-bottom: var(--space-2);
+}
+
+.ax-search,
+.ax-sort {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ax-search { flex: 1 1 14rem; }
+
+/* Next to the sort control the field takes its height (44 + 2 x 4), so both labels line up. */
+.ax-tools:has(.ax-sort:not([hidden])) .ax-search-input { min-height: 52px; }
+
+.ax-label {
+  font-size: var(--text-s);
+  line-height: var(--axb-lh-s);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ax-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--axb-target);
+}
+
+/* The price column's unit, once, right-aligned over the prices. */
+.ax-caption {
+  margin: 0 0 calc(-1 * var(--space-2));
+  font-size: var(--text-s);
+  line-height: var(--axb-lh-s);
+  color: var(--muted);
+  text-align: right;
+}
+
+/* One line per model, in columns shared by every row (subgrid): radio | name
+ * (maker) | price for 100 questions. Local: radio | name | size and fit. A long
+ * name or long facts wrap inside their own column. */
+.ax-models {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+}
+
+.ax-model {
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+  min-height: var(--axb-target);
+  padding: 10px var(--space-2);
+}
+
+.ax-radio {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent-mark);
+  cursor: pointer;
+}
+
+.ax-radio:focus-visible { outline: none; }
+
+.ax-model:has(> .ax-radio:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ax-model-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ax-maker {
+  font-size: var(--text-s);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.ax-price { text-align: right; }
+
+/* Local models: size, fit and thinking as text after the name (capped so the
+ * facts keep room). A model that does not fit stays listed and selectable,
+ * muted until it is chosen. */
+.ax-models[data-local] { grid-template-columns: 16px fit-content(45%) minmax(0, 1fr); }
+
+.ax-models[data-local] .ax-price { text-align: left; }
+
+.ax-fact { display: inline-block; }
+
+.ax-model[data-fit="too-big"]:not(:has(> .ax-radio:checked)) { color: var(--muted); }
+
+/* The one link of the empty state: the library of models. */
+.ax-lib {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--axb-target);
+}
+
+.ax-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--muted);
+}
+
+.ax-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--axb-in);
+  margin-top: var(--space-2);
+}
+
+/* The models above the price threshold: one folded line after the list, its
+ * rows (same format, same order) below it once opened. */
+.ax-fold {
+  align-self: stretch;
+  margin: 0 calc(-1 * var(--space-2));
+}
+
+.ax-fold-toggle {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  column-gap: var(--space-2);
+  align-items: start;
+  width: 100%;
+  min-height: var(--axb-target);
+  padding: 10px var(--space-2);
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ax-fold-toggle:hover { background: var(--surface); }
+
+.ax-fold-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ax-fold-toggle > svg { margin-top: 2px; }
+
+.ax-fold-text {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+}
+
+.ax-fold-fact { color: var(--muted); }
+
+.ax-hidden-note {
+  margin: 0;
+  font-size: var(--text-s);
+  line-height: var(--axb-lh-s);
+  color: var(--muted);
+}
+
+.ax-sr {
   position: absolute;
+  margin: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-
-.access-services {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: var(--shadow-raised);
-}
-
-.access-service + .access-service { border-top: 1px solid var(--divider); }
-
-/* Name and cost, then the state at the end of the line, or under them when it does not fit. */
-.access-service-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-}
-
-/* On the white card the hover band alone barely shows the keyboard focus. */
-.access-service-head.c-row:focus-visible,
-.access-models .c-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.access-service-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-}
-
-.access-service-name { font-weight: 600; }
-
-/* What the access costs: a neutral outlined tag (a fact, not a judgement: no red or green). */
-.access-cost {
-  padding: 0 var(--space-2);
-  border: 1px solid var(--divider);
-  border-radius: 999px;
-  font-size: var(--text-s);
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.access-steps .access-cost {
-  margin-left: var(--space-2);
-  vertical-align: middle;
-}
-
-.access-service-state {
-  font-size: var(--text-s);
-  color: var(--success);
-}
-
-.access-service-state:empty { display: none; }
-
-.access-service-desc {
-  flex: 0 0 100%;
-  font-size: var(--text-s);
-  font-weight: 400;
-  color: var(--muted);
-}
-
-/* Muted grey falls under 4.5:1 on the dark themes' open band. */
-.access-service-head[aria-expanded="true"] :is(.access-service-desc, .access-service-state, .access-cost) { color: var(--fg); }
-.access-service-head[aria-expanded="true"] .access-cost { border-color: var(--muted); }
-
-.access-service-body { padding: var(--space-3) var(--space-3) var(--space-4); }
-
-.access-fold > summary {
-  cursor: pointer;
-  color: var(--link);
-}
-
-.access-fold[open] > summary { margin-bottom: var(--space-2); }
-
-.access-done { color: var(--success); }
-
-.access-service-state[data-tone="error"],
-.access-alert { color: var(--danger); }
-
-.access-alert:empty { display: none; }

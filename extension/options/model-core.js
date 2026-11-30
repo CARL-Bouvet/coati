@@ -43,21 +43,10 @@ export const keyInputs = new Map();
 export const openServiceDetails = new Set();
 
 const speedup = mountOllamaSpeedup();
-// The way to a model; this page's own blocks go under its sides, and its model picker
-// goes in the open service once that service works.
-const access = mountAccessBlock({
-  send: sendClientMessage,
-  newId,
-  onModelSlot: () => placeModelField(status === "connected" ? lastSettings : null),
-  extras: { local: [els.modelFieldSlotLocal, speedup.element], online: [els.servicesBlock, els.otherAddress, els.capBlock] },
-});
+// The way to a model; this page's own blocks sit under it (options.html).
+const access = mountAccessBlock({ send: sendClientMessage, newId });
 els.accessMount.append(access.element);
-
-/** The block's spot for the model picker (its open service works), else null: the
- * picker then sits in the active service's row. */
-export function accessModelSlot() {
-  return access.modelSlot();
-}
+els.modelFieldSlotLocal.after(speedup.element);
 
 // "Install the local program" step (options/program-step.js).
 const programStep = mountProgramStep({ section: els.setupProgramSection, list: els.setupProgram });
@@ -96,7 +85,7 @@ export function setupOpenOnHash() {
     else if (location.hash === "#setup-program") programStep.open();
     // The panel's slow-answer tip.
     else if (location.hash === "#setup-ollama-speedup") {
-      access.showSide("local");
+      access.openFamily("local");
       speedup.open();
     } else applyProviderHash();
   };
@@ -124,14 +113,13 @@ function applyProviderHash() {
   lastAutoTestedHash = location.hash;
 
   if (isLocalProvider(providerId, settings)) {
-    access.showSide("local");
+    access.openFamily("local");
     els.currentModel.scrollIntoView?.({ behavior: "smooth", block: "start" });
     els.currentTest.focus({ preventScroll: true });
     if (providerId === settings.provider) testProvider(providerId, "current");
     return;
   }
 
-  access.showSide("online");
   const row = document.getElementById(`provider-${providerId}`);
   if (!row) {
     // Not configured and not active: the way in is the block's service list.
@@ -349,7 +337,6 @@ export function handleBrokerMessage(reply) {
     renderModelSection();
   }
   if (reply?.type === "settings.test-result") applyTestResult(reply);
-  // After the page's own state: the block may hand the model picker a new slot.
   access.onBrokerMessage(reply);
 }
 

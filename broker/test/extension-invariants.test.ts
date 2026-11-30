@@ -107,29 +107,6 @@ describe("key input format check", () => {
   });
 });
 
-describe("provider data copies (broker/src/provider-data.ts)", () => {
-  test("the bundled copy passes; a copy naming a new site, plain http, a loose template or a missing language is refused", async () => {
-    const { validateProviderData, providerData } = await import("../src/provider-data.ts");
-    expect(validateProviderData(providerData()).ok).toBe(true);
-    const refused = (change: (copy: any) => void): string[] => {
-      const copy = structuredClone(providerData());
-      change(copy);
-      const result = validateProviderData(copy);
-      return result.ok ? [] : result.errors;
-    };
-    const openrouter = (copy: any) => copy.services.find((s: { id: string }) => s.id === "openrouter");
-    expect(refused((c) => (openrouter(c).baseUrl = "http://openrouter.ai/api/v1"))).toContain("services[1].baseUrl is not https");
-    expect(refused((c) => (openrouter(c).keysUrl = "https://evil.example/keys")).join()).toContain("unknown site");
-    expect(refused((c) => (c.local.ollama.downloadUrl = "https://evil.example/")).join()).toContain("unknown site");
-    expect(refused((c) => (openrouter(c).catalog.url = "https://openrouter.ai/api/v1/models")).join()).toContain("{baseUrl} or {origin}");
-    expect(refused((c) => (openrouter(c).catalog.url = "{origin}.evil.example/models")).join()).toContain("{baseUrl} or {origin}");
-    expect(refused((c) => delete openrouter(c).text.cost.zh_CN)).toContain("services[1].text.cost.zh_CN is missing");
-    expect(refused((c) => (c.serial = -1))).toContain("serial is not a non-negative integer");
-    // A published copy may change paths and texts on a known site.
-    expect(refused((c) => (openrouter(c).keysUrl = "https://openrouter.ai/keys"))).toEqual([]);
-  });
-});
-
 describe("ChatGPT sign-in (extension side)", () => {
   const KEYS = [
     "common_provider_chatgpt",

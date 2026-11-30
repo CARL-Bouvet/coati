@@ -56,6 +56,7 @@ FILES=(
   "lib/open-guard.js"
   "lib/program-download.js"
   "lib/provider-data.js"
+  "lib/provider-prices.js"
   "lib/search-results.js"
   "lib/sensitive-scan.js"
   "lib/setup-data.js"

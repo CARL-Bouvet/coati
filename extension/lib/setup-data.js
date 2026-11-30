@@ -1,25 +1,14 @@
 // The provider facts (lib/provider-data.js) for the rest of the extension: the only module that
-// reads them. setProviderData() swaps in a newer copy at run time; the exported `let` bindings
-// are live, so every importer reads the copy in use. No i18n import: lib/model-list.js stays
-// testable under bun.
+// reads them. No i18n import: lib/model-list.js stays testable under bun.
 
 import { PROVIDER_DATA } from "./provider-data.js";
 import { normalizeLang } from "./ui-lang.js";
 
-let data = PROVIDER_DATA;
 /** Online services, in display order. */
-export let ONLINE_PROVIDERS = data.services;
+export const ONLINE_PROVIDERS = PROVIDER_DATA.services;
 /** Ollama's pages and its OpenAI-compatible address. */
-export let OLLAMA = data.local.ollama;
-export let LM_STUDIO = data.local.lmStudio;
-
-/** Replaces the provider data in use (a newer copy the local program hands over). */
-export function setProviderData(next) {
-  data = next;
-  ONLINE_PROVIDERS = data.services;
-  OLLAMA = data.local.ollama;
-  LM_STUDIO = data.local.lmStudio;
-}
+export const OLLAMA = PROVIDER_DATA.local.ollama;
+export const LM_STUDIO = PROVIDER_DATA.local.lmStudio;
 
 /** "Speed up Ollama": flash attention + a q8_0 KV cache, about half the memory the page takes,
  * little quality loss. Two environment variables, set the way each OS's Ollama reads them
@@ -47,19 +36,24 @@ export function servicesByFamily() {
 
 /** Price in USD of the typical question for a model's rates (`usdPerToken`, docs/PROTOCOL.md). */
 export function usdPerQuestion(usdPerToken) {
-  return usdPerToken.prompt * data.costBasis.prompt + usdPerToken.completion * data.costBasis.completion;
+  return usdPerToken.prompt * PROVIDER_DATA.costBasis.prompt + usdPerToken.completion * PROVIDER_DATA.costBasis.completion;
 }
 
 /** Price in USD of `costBasis.questions` typical questions; null when a rate is missing, not a
  * number or negative: an unknown price, never a free one. */
 export function pricePer100(usdPerToken) {
   const usable = (rate) => Number.isFinite(rate) && rate >= 0;
-  return usable(usdPerToken?.prompt) && usable(usdPerToken?.completion) ? usdPerQuestion(usdPerToken) * data.costBasis.questions : null;
+  return usable(usdPerToken?.prompt) && usable(usdPerToken?.completion) ? usdPerQuestion(usdPerToken) * PROVIDER_DATA.costBasis.questions : null;
 }
 
 /** How many typical questions pricePer100() prices. */
 export function pricedQuestions() {
-  return data.costBasis.questions;
+  return PROVIDER_DATA.costBasis.questions;
+}
+
+/** Above this price for pricedQuestions() questions, a model is listed folded. */
+export function expensivePer100() {
+  return PROVIDER_DATA.expensivePer100Usd;
 }
 
 /** The service a broker provider id + its configured `baseUrl` belong to: claude-api and chatgpt by

@@ -330,13 +330,14 @@
         // Only fixtures that declare `models` answer.
         // `current` follows the settings store when the fixture echoes
         // settings.set, so a pick in the menu moves the checkmark.
+        // `modelsDelayMs`: holds the reply, to show the "loading" state.
         setTimeout(function () {
           var reply = Object.assign({ type: "models", id: payload.id, host: null }, fixture.models);
           if (fixture.echoSettingsSet && settingsStore && settingsStore.provider) {
             reply.current = { provider: settingsStore.provider, model: settingsStore.model || null };
           }
           dispatchToListeners({ type: "coati:broker-message", message: reply });
-        }, 0);
+        }, fixture.modelsDelayMs || 0);
       } else if (payload.type === "models.list" && fixture.modelsUnsupported) {
         // Simulates an older local program, which
         // doesn't know this message type — the same generic error
@@ -380,13 +381,12 @@
           dispatchToListeners({ type: "coati:broker-message", message: Object.assign({ id: payload.id }, fixture.oauthStart) });
         }, 0);
       } else if (payload.type === "settings.test") {
-        // `testDelayMs`: holds the reply, to show the "checking" state.
+        // `testDelayMs`: holds the reply, to show the "checking" state. A provider's
+        // `testResults` may be a list: one answer per check, the last one repeated.
+        var answers = fixture.testResults && fixture.testResults[payload.provider];
+        var answer = Array.isArray(answers) ? (answers.length > 1 ? answers.shift() : answers[0]) : answers;
         setTimeout(function () {
-          var result = Object.assign(
-            {},
-            checkExtra,
-            (fixture.testResults && fixture.testResults[payload.provider]) || { ok: true, message: "OK" },
-          );
+          var result = Object.assign({}, checkExtra, answer || { ok: true, message: "OK" });
           dispatchToListeners({
             type: "coati:broker-message",
             message: Object.assign({ type: "settings.test-result", id: payload.id, provider: payload.provider }, result),

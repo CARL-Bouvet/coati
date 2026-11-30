@@ -8,8 +8,10 @@
 | `extension/` root + `options/` | ~4,100 | settings page (`options.css` ~1,500, setup tutorial ~790) |
 | `extension/content/` | ~2,600 | page reading (`extract/`, 9 files; `extract-dev.js`, dev level) + "Show" pointer |
 | `extension/lib/` | ~2,500 | shared helpers: i18n, pairing, key entry, model list, `components.css` + `icons.js` (buttons, cards, fields and line icons shared by the panel, the settings page and "My prompts"), `structured-data.js` (JSON-LD/microdata product data read from opened result pages), `provider-data.js` (what Coati knows of each model service, as plain JSON data with its sentences in every language, read only through `setup-data.js`) |
-| — `extension/lib/model-choice.js` | new | what a model chooser lists, as data (no DOM): online, newest or cheapest first and the models that cannot answer counted by reason; locally, the models too big counted and a fresh install's only model that fits picked |
-| — `extension/lib/model-chooser.js` | new | the online model chooser drawn from it (search, sort, rows with their price, the hidden lines), in the access block and the settings page |
+| — `extension/lib/model-choice.js` | new | what the access block shows, as data (no DOM): the three families and their services, a paid service's price range, each service's error or notice, and its model choice: the models that work with what each costs for 100 questions, the dearer ones folded, the rows in sight (five of a long list, the checked one kept, the search), the models that cannot answer counted by reason; locally, every installed model with its fit and a fresh install's only model that fits picked |
+| — `extension/lib/access-block.js` | new | the way to a model, on the welcome page and the settings page: three families in one row, the open family's services, an opened service's connection (Ollama's state, the key, the sign-in) then its model choice; only picking a model selects a service |
+| — `extension/lib/model-chooser.js` | new | the model choice drawn from `model-choice.js`: radio rows in shared columns (name, maker, price for 100 questions; locally size and fit), search, sort, « Show all », the dearer models folded, the hidden ones counted |
+| — `extension/lib/provider-prices.js` | generated | USD per million tokens of the models whose service publishes no price, from LiteLLM; written by `scripts/refresh-provider-prices.ts` (`bun run refresh-prices`) before each release |
 | `extension/_locales/` | ~2,700 | en/fr/zh_CN text (~890 each) |
 | `extension/prompts/` | ~1,300 | "My prompts" page |
 | `extension/background/` | ~760 | service worker (connection to the local program) |
@@ -17,7 +19,7 @@
 | `extension/vendor/` | ~3,400 | SortableJS (third-party, prompt drag-and-drop) |
 | `broker/src/` | ~11,400 | local program: handshake, protocol, model prompts, settings |
 | — `broker/src/providers/` | ~2,400 | Ollama, OpenAI-compatible, Claude API, ChatGPT (`chatgpt.ts`: Responses API with the user's plan) |
-| — `broker/src/provider-data.ts` | ~230 | the provider data of `extension/lib/provider-data.js` for the broker: the copy in use, the validator a published copy must pass |
+| — `broker/src/provider-data.ts` | ~230 | the bundled provider data (`extension/lib/provider-data.js`) and prices (`provider-prices.js`) for the broker |
 | — `broker/src/chatgpt-auth.ts` | new | "Sign in with ChatGPT": authorize URL, code exchange, ID token check, refresh, revoke, `chatgpt-auth.json` |
 | `broker/test/` | ~17,400 | unit + integration tests |
 | `broker/src/install/`, `packaging/` | ~450 | `--install` / `--uninstall` for Linux/macOS/Windows, systemd/launchd/Native Messaging templates |

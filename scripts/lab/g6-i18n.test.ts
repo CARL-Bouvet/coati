@@ -44,7 +44,6 @@ describe("provider data (lib/provider-data.js)", () => {
 
   test("is plain JSON data", () => {
     expect(JSON.parse(JSON.stringify(PROVIDER_DATA))).toEqual(PROVIDER_DATA);
-    expect([PROVIDER_DATA.schema, PROVIDER_DATA.serial]).toEqual([1, 0]);
     expect(Object.values(PROVIDER_DATA.costBasis).every((n) => Number.isInteger(n) && (n as number) > 0)).toBe(true);
   });
 
@@ -70,16 +69,6 @@ describe("provider data (lib/provider-data.js)", () => {
     expect(urls.length).toBeGreaterThan(20);
     expect(urls.filter((u) => !u.startsWith("https://") && !LOOPBACK.has(u))).toEqual([]);
     expect([...LOOPBACK].every((u) => /^http:\/\/localhost:\d+\/v1$/.test(u))).toBe(true);
-  });
-
-  test("a newer copy replaces the data in use", async () => {
-    const setup = await import(join(EXT, "lib", "setup-data.js"));
-    const next = JSON.parse(JSON.stringify(PROVIDER_DATA));
-    next.services = next.services.slice(0, 1);
-    setup.setProviderData(next);
-    expect(setup.ONLINE_PROVIDERS.map((s: { id: string }) => s.id)).toEqual([PROVIDER_DATA.services[0].id]);
-    setup.setProviderData(PROVIDER_DATA);
-    expect(setup.ONLINE_PROVIDERS).toBe(PROVIDER_DATA.services);
   });
 });
 

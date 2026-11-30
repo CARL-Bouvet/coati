@@ -44,8 +44,9 @@
     );
   }
 
+  // A step, or a list of steps (row()).
   function steps() {
-    return { steps: Array.prototype.slice.call(arguments) };
+    return { steps: Array.prototype.concat.apply([], arguments) };
   }
   function click(selector, delayMs) {
     return { type: "click", selector: selector, delayMs: delayMs };
@@ -57,18 +58,18 @@
   function paste(selector, value, delayMs) {
     return { type: "fill", selector: selector, value: value, delayMs: delayMs, paste: true };
   }
-  // Nothing set up opens both sides idle: the local guide states choose
-  // "On this computer" first.
+  // A service row of the access block opened, its family first.
+  var FAMILY = { ollama: "local", google: "free", openrouter: "free", chatgpt: "paid", claude: "paid", deepseek: "paid", mistral: "paid", openai: "paid" };
+  function row(id, delayMs) {
+    return [click('.ax-fam-link[data-family="' + FAMILY[id] + '"]', delayMs - 20), click('.ax-item[data-provider="' + id + '"] > .ax-prov', delayMs)];
+  }
+  // The local guide states open Ollama's row.
   function onLocal(extra) {
     var fixture = guide(extra);
     var rest = fixture.autoAction ? fixture.autoAction.steps : [];
-    fixture.autoAction = { steps: [click('.c-segment[data-side="local"]', 40)].concat(rest) };
+    fixture.autoAction = { steps: row("ollama", 60).concat(rest) };
     return fixture;
   }
-
-  var OLLAMA_STATUS = function (state, reason) {
-    return { provider: "ollama", state: state, reason: reason };
-  };
 
   // `models` replies (models.list).
   var OLLAMA_OK = { provider: "ollama", state: "ok" };
@@ -193,8 +194,8 @@
       ],
     };
     if (!opts.direct) {
-      settings.baseUrl = "https://openrouter.ai/api/v1";
-      settings.services = [{ baseUrl: "https://openrouter.ai/api/v1", hasKey: true, model: opts.model }];
+      settings.baseUrl = opts.baseUrl || "https://openrouter.ai/api/v1";
+      settings.services = [{ baseUrl: settings.baseUrl, hasKey: true, model: opts.model }];
       settings.account = { boughtCredit: Boolean(opts.credit), freeRequests: { used: 3, limit: 50, remaining: 47 } };
       settings.catalogHidden = { notChat: 23 };
     }
@@ -222,7 +223,7 @@
   function chatgptGuide(account, model) {
     return guide({
       settings: account ? chatgptSettings(account, model) : undefined,
-      // ChatGPT in use: the block opens it itself.
+      autoAction: steps(row("chatgpt", 60)),
     });
   }
   function picker(opts, autoAction) {
@@ -240,37 +241,28 @@
     "setup-first": guide({}),
 
     // "On this computer" chosen: the Ollama path, two tools side by side.
-    "setup-local": onLocal({}),
+    // Ollama's models on their way.
+    "setup-local": onLocal({ models: MODELS_ONE_INSTALLED, modelsDelayMs: 3600000 }),
 
     // Same, local program not answering: notice + checks disabled.
     "setup-disconnected": guide({ status: "disconnected" }),
 
-    // Step 3 failed: Ollama does not answer.
-    "setup-local-unreachable": onLocal({
-      providerStatus: OLLAMA_STATUS("ko", "ollama-unreachable"),
-      autoAction: steps(click(".access-row > .c-button", 90)),
-    }),
+    // Ollama does not answer: « Retry » and its download.
+    "setup-local-unreachable": onLocal({ models: { entries: [], sources: [{ provider: "ollama", state: "unreachable" }] } }),
 
-    // Ollama answers, no model installed yet (step 2 flagged).
-    "setup-local-no-model": onLocal({
-      providerStatus: OLLAMA_STATUS("ko", "no-model-installed"),
-      autoAction: steps(click(".access-row > .c-button", 90)),
-    }),
+    // Ollama answers, no model installed yet: the library of models.
+    "setup-local-no-model": onLocal({ models: { entries: [], sources: [OLLAMA_OK] } }),
 
-    // Ollama answers, the chosen model (gemma3:4b) is not downloaded yet;
-    // the installed list shows what IS.
+    // Ollama answers, the chosen model (gemma3:4b) is not downloaded: the installed list, none checked.
     "setup-local-model-missing": onLocal({
-      providerStatus: OLLAMA_STATUS("ko", "model-missing"),
+      settings: Object.assign({}, FRESH_SETTINGS, { model: "gemma3:4b" }),
       models: MODELS_ONE_INSTALLED,
-      autoAction: steps(click(".access-row > .c-button", 90)),
     }),
 
-    // Steps 1-3 ticked: Ollama answers, model present and in use.
+    // Ollama answers, its model in use: checked.
     "setup-local-ready": onLocal({
-      providerStatus: OLLAMA_STATUS("ok", "ready"),
       settings: Object.assign({}, FRESH_SETTINGS, { model: "gemma3:4b" }),
       models: MODELS_SUGGESTED_IN_USE,
-      autoAction: steps(click(".access-row > .c-button", 90)),
     }),
 
     // Machine lines in step 2 (`host`, read as soon as the guide opens).
@@ -307,42 +299,27 @@
     // Settings opened on the colour theme section.
     theme: guide({ labHash: "themeSection" }),
 
-    // Online side chosen, no service yet: step 1 alone.
-    "setup-online": guide({ autoAction: undefined }),
-
     // Claude picked: the key field, its own to-do (account, credit, key "Coati", copy) folded.
     "setup-online-claude": guide({
-      autoAction: steps(click('.access-service[data-service="claude"] > .access-service-head', 90)),
+      autoAction: steps(row("claude", 90)),
     }),
 
     // OpenRouter picked: retention warning under it, the sign-in button, the key by hand folded.
     "setup-online-openrouter": guide({
-      autoAction: steps(click('.access-service[data-service="openrouter"] > .access-service-head', 90)),
+      autoAction: steps(row("openrouter", 90)),
     }),
 
     // Same, "I already have a key" unfolded: the to-do and the key field.
     "setup-online-openrouter-manual": guide({
       autoAction: steps(
-        click('.access-service[data-service="openrouter"] > .access-service-head', 90),
-        click(".access-fold > summary", 130),
+        row("openrouter", 90),
+        click(".ax-panel .ax-details > summary", 130),
       ),
     }),
 
-    // Back from the sign-in: the key works, no credit bought, no model yet: the list under it,
-    // "Free only" on. OpenRouter is picked in this visit, so the services fold to it.
-    "setup-online-openrouter-signed-in": guide({
-      settings: pickerSettings({}),
-    }),
-
-    // A model chosen in the guide's list: the block ends on "Coati is set up".
+    // A return visit, a model in use: its family open, its row closed with the model in use.
     "setup-online-openrouter-ready": guide({
       settings: pickerSettings({ credit: true, model: "qwen/model-a-8" }),
-    }),
-
-    // Same, "Add a service" then closed: the list back in the service's row.
-    "setup-online-openrouter-closed": guide({
-      settings: pickerSettings({ credit: true, model: "qwen/model-a-8" }),
-      autoAction: steps(click('.access-service[data-service="openrouter"] > .access-service-head', 160)),
     }),
 
     // ChatGPT picked, not signed in: the sign-in button, nothing else.
@@ -370,12 +347,12 @@
 
     // « Autres » open, Google Gemini picked: free tier and subscription note.
     "setup-online-google": guide({
-      autoAction: steps(click('.access-service[data-service="google"] > .access-service-head', 90)),
+      autoAction: steps(row("google", 90)),
     }),
 
     // « Autres » open, DeepSeek picked (prepaid wording).
     "setup-online-deepseek": guide({
-      autoAction: steps(click('.access-service[data-service="deepseek"] > .access-service-head', 90)),
+      autoAction: steps(row("deepseek", 90)),
     }),
 
     // Claude: key pasted, the check still running (reply held).
@@ -383,7 +360,7 @@
       testDelayMs: 600000,
       testResults: { "claude-api": { ok: true, message: "Connexion à l'API Anthropic réussie." } },
       autoAction: steps(
-        click('.access-service[data-service="claude"] > .access-service-head', 90),
+        row("claude", 90),
         paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 130),
       ),
     }),
@@ -393,7 +370,7 @@
       testResults: { "claude-api": { ok: true, creditUnchecked: true, message: "Connexion à l'API Anthropic réussie." } },
       afterKey: { catalog: directCatalog(), models: directCatalog().map(function (entry) { return entry.id; }) },
       autoAction: steps(
-        click('.access-service[data-service="claude"] > .access-service-head', 90),
+        row("claude", 90),
         paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 130),
       ),
     }),
@@ -404,8 +381,8 @@
         "openai-compat": { ok: false, code: "auth-required", message: "Clé API refusée — vérifiez-la dans les réglages." },
       },
       autoAction: steps(
-        click('.access-service[data-service="openrouter"] > .access-service-head', 90),
-        click(".access-fold > summary", 110),
+        row("openrouter", 90),
+        click(".ax-panel .ax-details > summary", 110),
         paste("#accessMount .key-input-field", "sk-or-lab-not-a-real-key", 130),
       ),
     }),
@@ -416,7 +393,7 @@
         "openai-compat": { ok: false, code: "quota-exceeded", message: "Votre compte n'a plus de crédit." },
       },
       autoAction: steps(
-        click('.access-service[data-service="openai"] > .access-service-head', 90),
+        row("openai", 90),
         paste("#accessMount .key-input-field", "sk-lab-not-a-real-key", 130),
       ),
     }),
@@ -427,15 +404,14 @@
         "openai-compat": { ok: false, code: "rate-limited", message: "Trop de requêtes." },
       },
       autoAction: steps(
-        click('.access-service[data-service="openrouter"] > .access-service-head', 90),
-        click(".access-fold > summary", 110),
+        row("openrouter", 90),
+        click(".ax-panel .ax-details > summary", 110),
         paste("#accessMount .key-input-field", "sk-or-lab-not-a-real-key", 130),
       ),
     }),
     // OpenRouter key saved, checked on display: refused, expired, no credit, each with its page.
-    "setup-online-saved-refused": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "auth-required" } } }),
-    "setup-online-saved-expired": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "auth-expired" } } }),
-    "setup-online-saved-no-credit": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "quota-exceeded" } } }),
+    "setup-online-saved-refused": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "auth-required" } }, autoAction: steps(row("openrouter", 60)) }),
+    "setup-online-saved-no-credit": guide({ settings: pickerSettings({ credit: true }), testResults: { "openai-compat": { ok: false, code: "quota-exceeded" } }, autoAction: steps(row("openrouter", 60)) }),
   };
 
   // Claude in use, no key yet: opened in the access block, its key field.
@@ -459,7 +435,7 @@
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
       autoAction: steps(
-        click('.access-service[data-service="claude"] > .access-service-head', 30),
+        row("claude", 30),
         paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 60),
       ),
     },
@@ -473,7 +449,7 @@
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
       autoAction: steps(
-        click('.access-service[data-service="claude"] > .access-service-head', 30),
+        row("claude", 30),
         paste("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 60),
       ),
     },
@@ -485,7 +461,7 @@
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
       autoAction: steps(
-        click('.access-service[data-service="claude"] > .access-service-head', 30),
+        row("claude", 30),
         fill("#accessMount .key-input-field", "sk-ant-lab-not-a-real-key", 60),
         click("#accessMount .key-input-reveal", 80),
       ),
@@ -533,7 +509,7 @@
       echoSettingsSet: true,
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
-      autoAction: steps(click('.c-segment[data-side="local"]', 60)),
+      autoAction: steps(click('.ax-fam-link[data-family="local"]', 60)),
     },
 
     // Ollama answers with qwen3:4b: the page opens on the local tab, current
@@ -600,20 +576,22 @@
       permissions: [],
     },
 
-    // Online model chooser (options/model-picker.js, lib/model-chooser.js). OpenRouter, no credit
-    // bought, no model chosen yet: the free models only, the line counting the paid ones.
-    "model-picker-no-credit": picker({}),
-    // Credit bought, a paid model in use: marked in the list, newest first, every price shown.
-    "model-picker-used": picker({ credit: true, model: "mistralai/model-b-4" }),
-    // "Cheapest" chosen: free first, then by price, the routers' unknown price last.
-    "model-picker-sorted": picker({ credit: true }, steps(fill("#modelPicker .model-chooser-sort", "cheapest", 60))),
-    // Typing filters at once (id and name).
-    "model-picker-search": picker({ credit: true }, steps(fill("#modelSearch", "qwen", 60))),
-    "model-picker-no-match": picker({ credit: true }, steps(fill("#modelSearch", "zzz", 60))),
+    // The model choice in the access block's open row (lib/model-chooser.js). OpenRouter in use, no
+    // credit bought, no model chosen yet: the free models, the line counting the rest.
+    "model-picker-no-credit": picker({}, steps(row("openrouter", 60))),
+    // Credit bought, a paid model in use: checked in the list, newest first, every price shown.
+    "model-picker-used": picker({ credit: true, model: "mistralai/model-b-4" }, steps(row("openrouter", 60))),
+    // The whole list shown, then "Cheapest": free first, then by price, the routers' unknown price last.
+    "model-picker-sorted": picker({ credit: true }, steps(row("openrouter", 60), click("#accessMount .ax-more", 160), click('#accessMount .c-segment[data-sort="cheapest"]', 260))),
+    // Typing filters at once (name, maker and id).
+    "model-picker-search": picker({ credit: true }, steps(row("openrouter", 60), fill("#axb-search", "qwen", 160))),
+    "model-picker-no-match": picker({ credit: true }, steps(row("openrouter", 60), fill("#axb-search", "zzz", 160))),
     // OpenRouter's routers: no fixed price, "price unknown".
-    "model-picker-routers": picker({ credit: true }, steps(fill("#modelSearch", "router", 60))),
+    "model-picker-routers": picker({ credit: true }, steps(row("openrouter", 60), fill("#axb-search", "router", 160))),
     // A direct service: no price, no sort.
-    "model-picker-direct": picker({ direct: true, model: "claude-model-2" }),
+    "model-picker-direct": picker({ direct: true, model: "claude-model-2" }, steps(row("claude", 60))),
+    // Another address: the page's own model choice, in the service's row.
+    "model-picker-other-address": picker({ credit: true, baseUrl: "https://llm.example.com/v1" }),
 
     // Broker non connecté : encart "impossible d'afficher le modèle".
     disconnected: {

@@ -1,20 +1,22 @@
-// The way to a model, shared by the welcome page (step 2) and the settings page. Two sides
-// as pills: "On this computer" (install Ollama, get a model with it, check, then its models)
-// and "Online" (ChatGPT, then the key services, one flat list, each tagged with what it
-// costs). Opening a service shows only its block: sign-in or "Get my key", the key field and its
-// free check (a key already saved, a ChatGPT session, is checked on display), then the models;
-// only picking a model makes the service the active one in the local program. Locally, a fresh
-// install's only model that fits is picked for the user, who is told why. The pieces:
-// lib/key-input.js, lib/oauth-sign-in.js, lib/model-list.js (local rows), lib/model-chooser.js
-// (online models), lib/model-choice.js (what is listed); every provider fact from lib/setup-data.js. No innerHTML.
+// The way to a model, shared by the welcome page (step 2) and the Settings page: three families
+// in one row (on this computer, free with an account, paid), the open family's panel under it
+// with its services, and under an opened service, in a recessed well, how it is reached (Ollama's
+// state, the key or the sign-in) then its model choice. The three panels share one grid cell, the
+// closed ones inert, so switching family moves nothing below; nothing opens by default, a return
+// visit opens the family of the service in use. Opening a row records nothing: only picking a
+// model makes its service the one in use. A fresh install's only local model that fits is picked
+// for the user, who is told why. The pieces: lib/model-choice.js (what is shown, as data),
+// lib/model-chooser.js (the model choice), lib/key-input.js, lib/oauth-sign-in.js; every provider
+// fact from lib/setup-data.js. No innerHTML.
 
 import { t } from "./i18n-page.js";
-import { providerLabel } from "./labels.js";
+import { createIcon } from "./icons.js";
+import { pageLang } from "./labels.js";
 import { createKeyInput } from "./key-input.js";
 import { chatgptSignInNodes, createOauthSignIn } from "./oauth-sign-in.js";
-import { groupModels, moduleLabelsFrom, readHost, renderModelList, sameModel } from "./model-list.js";
-import { arrangeLocal } from "./model-choice.js";
-import { createModelChooser, hiddenLine } from "./model-chooser.js";
+import { groupModels, readHost, sameModel, shortModelName } from "./model-list.js";
+import { accessFamilies, formatUsdRange, localChoice, onlineChoice, serviceRange, serviceState } from "./model-choice.js";
+import { createModelChoice } from "./model-chooser.js";
 import { OLLAMA, ONLINE_PROVIDERS, keyStoredFor, serviceText } from "./setup-data.js";
 import { openWelcome } from "./welcome-tab.js";
 
@@ -48,6 +50,14 @@ function button(text, className) {
   return node;
 }
 
+/** A line of the connection zone: its state, ok or failed, then its actions. */
+function fillLine(line, ok, text, ...actions) {
+  const state = el("span", "ax-conn-state");
+  state.append(createIcon(ok ? "check" : "alert", ok ? "ax-ok" : "ax-err"), el("span", null, text));
+  line.replaceChildren(state, ...actions.filter(Boolean));
+  line.hidden = false;
+}
+
 /** The local program holds a key for this service, active or not. */
 function hasSavedKey(entry, settings) {
   if (!entry.baseUrl) return Boolean(settings?.available?.find((p) => p.id === entry.provider)?.configured);
@@ -77,72 +87,74 @@ function catalogOf(source) {
   return source?.catalog?.length ? source.catalog : (source?.models ?? []).map((id) => ({ id }));
 }
 
-function costTag(text) {
-  return el("span", "access-cost", text);
-}
-
-/** A service's cost tag: free within limits, a plan (its own tag first), or credits. */
-function costLabel(entry) {
-  if (entry.family === "free-limited") return t("access_cost_limited");
-  return entry.billing === "plan" ? (serviceText(entry, "tag") ?? t("access_cost_plan")) : t("access_cost_paid");
-}
-
 /**
  * @param {object} opts
  * @param {(payload: object) => void} opts.send   one client message to the local program
  * @param {() => string} opts.newId
- * @param {() => void} [opts.onModelSlot]  given: the page places its own model chooser in
- *   modelSlot() while the open service is the one in use (settings page); otherwise the block
- *   shows its own list there
- * @param {{ local?: Node[], online?: Node[] }} [opts.extras]  the page's own blocks, under each side
+ * @param {boolean} [opts.titled]  the block's own title (false: the page's heading already says it)
  * @returns {{ element: HTMLElement, onStatus(connected: boolean, outdated?: boolean): void, onBrokerMessage(reply: object): void,
- *   showSide(side: "local"|"online"): void, modelSlot(): HTMLElement|null, pickedForUser(model: string): boolean }}
+ *   openFamily(id: "local"|"free"|"paid"): void, pickedForUser(model: string): boolean }}
  *   `pickedForUser`: the block chose that model itself (a fresh install's only one that fits)
  */
-export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
+export function mountAccessBlock({ send, newId, titled = true }) {
   let connected = false;
   // The program answers but is older than this extension: ChatGPT's sign-in can only fail.
   let outdated = false;
   let settings = null;
   let modelsReply = null;
-  // The user (or a deep link) chose the side; until then the first replies may move it.
-  let sideHeld = false;
+  // The open family; the user (or a deep link) chose it, else a return visit may open one.
+  let family = null;
+  let familyHeld = false;
   let autoOpened = false;
-  // The open online service and its nodes: { entry, action, slot, done, keyFold, keySummary,
-  // chooser, planPending }.
+  // The open service and its nodes: { id, entry (null: Ollama), panel, conn, line, choice, … }.
   let view = null;
   let keyInput = null;
   // The open service's last settings.test-result: its key or session state, models and account.
   let lastCheck = null;
-  // { provider, model } picked for the user on a fresh install (lib/model-choice.js arrangeLocal).
+  // { provider, model } picked for the user on a fresh install (lib/model-choice.js localChoice).
   let preselected = null;
   let signIns = [];
   let oauthPending = false;
   let planSignature = null;
   // Service id -> "invalid" | "expired" | "no-credit": what the last check of its saved key or session said.
   const checkState = new Map();
-  // "Use Ollama and check" answered: an empty list now says so.
-  let ollamaChecked = false;
   const pending = new Map();
-  const toggles = new Set();
+  const join = () => (pageLang()?.startsWith("zh") ? "" : " ");
 
-  const element = el("div", "access");
-  const pills = el("div", "c-segmented");
-  pills.setAttribute("role", "group");
-  pills.setAttribute("aria-label", t("options_model_title"));
-  const pillOf = {};
-  const paneOf = {};
-  for (const [name, label] of [["local", "model_list_local"], ["online", "model_list_online"]]) {
-    const pill = button(t(label), "c-segment");
-    pill.dataset.side = name;
-    pill.setAttribute("aria-pressed", "false");
-    pill.addEventListener("click", () => chooseSide(name, true));
-    pills.append(pill);
-    pillOf[name] = pill;
-    paneOf[name] = el("div", "access-pane");
-    paneOf[name].dataset.side = name;
+  const element = el("section", "ax");
+  const head = el("header", "ax-head");
+  if (titled) {
+    const title = el("h2", "ax-title", t("access_title"));
+    title.id = "axb-title";
+    element.setAttribute("aria-labelledby", title.id);
+    head.append(title);
   }
-  element.append(pills, paneOf.local, paneOf.online);
+  head.append(el("p", "ax-intro", t("access_intro")));
+  const menu = el("nav", "ax-menu");
+  menu.setAttribute("aria-label", t("access_menu"));
+  const main = el("div", "ax-main");
+  main.append(menu);
+  element.append(head, main);
+
+  const families = accessFamilies();
+  const familyOf = (id) => families.find((f) => f.providers.includes(id)).id;
+  const links = new Map();
+  const panels = new Map();
+  const rows = new Map();
+  // access_family_{local,free,paid}_{name,short,what,needs}
+  for (const f of families) {
+    const a = el("a", "c-row ax-fam-link");
+    a.href = `#access-${f.id}`;
+    a.dataset.family = f.id;
+    a.append(createIcon(f.id, "ax-fam-icon"), el("span", "ax-fam-link-name", t(`access_family_${f.id}_name`)), el("span", "ax-fam-link-short", t(`access_family_${f.id}_short`)));
+    a.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      chooseFamily(f.id, { focus: true });
+    });
+    menu.append(a);
+    links.set(f.id, a);
+  }
 
   function request(payload, callback) {
     const id = newId();
@@ -150,167 +162,183 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
     send({ ...payload, id });
   }
 
-  // --- On this computer: Ollama -------------------------------------------------
+  // --- Families and service rows ----------------------------------------------------
 
-  const steps = el("ol", "access-steps");
-  const install = el("li");
-  install.append(link(OLLAMA.downloadUrl, t("setup_local_download_ollama"), "c-button c-button--primary"), costTag(t("access_cost_free")));
-  const getModel = el("li");
-  const hostLine = el("span", "access-host");
-  getModel.append(t("setup_local_model_title"), " ", link(OLLAMA.libraryUrl, t("setup_local_find_ollama")), hostLine);
-  steps.append(install, getModel);
-  const checkRow = el("div", "access-row");
-  const ollamaCheck = button(t("setup_local_running_check"), "c-button");
-  ollamaCheck.addEventListener("click", checkOllama);
-  toggles.add(ollamaCheck);
-  const localStatus = el("p", "c-note");
-  localStatus.setAttribute("role", "status");
-  checkRow.append(ollamaCheck, localStatus);
-  const localModels = el("div", "access-models");
-  const localNotes = el("div", "access-notes");
-  paneOf.local.append(steps, checkRow, localModels, localNotes, ...(extras.local ?? []));
-
-  // The check never writes a model: choosing is done in the list, once Ollama answers.
-  function checkOllama() {
-    if (!connected) return;
-    localStatus.textContent = t("setup_checking");
-    const probe = () => request({ type: "provider.status" }, applyOllamaStatus);
-    if (settings?.provider !== "ollama") request({ type: "settings.set", provider: "ollama" }, probe);
-    else probe();
+  function familyPanel(f) {
+    const section = el("section", "ax-fam");
+    section.id = `fam-${f.id}`;
+    section.dataset.family = f.id;
+    section.setAttribute("aria-labelledby", `fam-${f.id}-title`);
+    const name = el("h3", "ax-fam-name");
+    name.id = `fam-${f.id}-title`;
+    name.tabIndex = -1;
+    name.append(createIcon(f.id, "ax-fam-icon"), el("span", null, t(`access_family_${f.id}_name`)));
+    const top = el("div", "ax-fam-head");
+    top.append(name, el("p", "ax-fam-text", `${t(`access_family_${f.id}_what`)}${join()}${t(`access_family_${f.id}_needs`)}`));
+    const list = el("ul", "ax-list");
+    for (const id of f.providers) list.append(serviceRow(id));
+    section.append(top, list);
+    return section;
   }
 
-  function applyOllamaStatus(result) {
-    if (result?.type !== "provider.status-result" || result.provider !== "ollama" || result.state === "unknown") {
-      localStatus.textContent = t("setup_check_unknown");
-    } else if (result.reason === "ollama-unreachable") {
-      localStatus.textContent = t("welcome_access_local_unreachable");
-    } else {
-      ollamaChecked = true;
-      localStatus.textContent = t("setup_local_running_ok");
-      request({ type: "models.list" });
-    }
-  }
-
-  /** The installed models that can run here; a model too big for this computer is only counted. */
-  function renderLocal() {
-    const current = { provider: settings?.provider ?? null, model: settings?.model ?? null };
-    const installed = modelsReply ? groupModels(modelsReply).local : [];
-    const arranged = arrangeLocal(installed, { current });
-    // Nothing that runs here: the way to get a model stays.
-    steps.hidden = arranged.models.length > 0;
-    localModels.replaceChildren();
-    localNotes.replaceChildren(...arranged.hidden.map(hiddenLine));
-    if (installed.length === 0) {
-      if (ollamaChecked && modelsReply) {
-        localStatus.textContent = t("welcome_access_local_none");
-        localStatus.append(" ", link(OLLAMA.libraryUrl, t("setup_local_find_ollama")));
-      }
-      return;
-    }
-    if (arranged.models.length > 0) {
-      renderModelList(localModels, { ...modelsReply, current, entries: arranged.models }, {
-        t,
-        providerLabel,
-        moduleLabels: moduleLabelsFrom(settings),
-        baseUrl: settings?.baseUrl,
-        mode: "list",
-        localOnly: true,
-        idPrefix: "accessModels",
-        onPick: (entry) => !entry.current && request({ type: "settings.set", provider: entry.provider, model: entry.model }),
-      });
-    }
-    // A fresh install whose only model that fits: picked once, and said why while it stays in use.
-    const lone = arranged.preselect && arranged.models.find((entry) => entry.model === arranged.preselect.model);
-    if (lone && connected && preselected === null) {
-      preselected = { provider: lone.provider, model: lone.model };
-      request({ type: "settings.set", ...preselected });
-    }
-    if (preselected?.provider === current.provider && (!current.model || sameModel(current.model, preselected.model))) {
-      localNotes.prepend(el("p", "c-note", t("model_preselect_only_fit")));
-    }
-  }
-
-  function renderHost() {
-    const host = readHost(modelsReply?.host);
-    if (!host) return;
-    const num = (value) => value.toLocaleString(document.documentElement.lang || undefined);
-    hostLine.textContent = host.unifiedMemory
-      ? t("setup_local_host_unified", [num(host.ramGb)])
-      : host.vramGb === null
-        ? t("setup_local_host_ram", [num(host.ramGb)])
-        : t("setup_local_host_vram", [num(host.ramGb), num(host.vramGb)]);
-  }
-
-  // --- Online: one flat list, one service open ------------------------------------
-
-  const list = el("ul", "access-services");
-  list.setAttribute("aria-label", t("setup_online_service_title"));
-  const rows = new Map();
-  for (const entry of ONLINE_PROVIDERS) {
-    const li = el("li", "access-service");
-    li.dataset.service = entry.id;
-    const head = button(null, "c-row access-service-head");
-    head.setAttribute("aria-expanded", "false");
-    const body = el("div", "access-service-body");
-    body.id = `access-${entry.id}`;
-    body.hidden = true;
-    head.setAttribute("aria-controls", body.id);
-    const state = el("span", "access-service-state");
-    const title = el("span", "access-service-title");
-    title.append(el("span", "access-service-name", serviceText(entry, "rowLabel") ?? entry.name), costTag(costLabel(entry)));
-    head.append(title, state, el("span", "access-service-desc", serviceText(entry, "purpose")));
-    head.addEventListener("click", () => {
-      sideHeld = true;
-      if (view?.entry === entry) closeService();
-      else openService(entry);
+  function serviceRow(id) {
+    const entry = id === "ollama" ? null : ONLINE_PROVIDERS.find((s) => s.id === id);
+    const item = el("li", "ax-item");
+    item.dataset.provider = id;
+    const row = button(null, "c-row ax-prov");
+    const body = el("span", "ax-body");
+    const meta = el("span", "ax-meta");
+    const inUse = el("span", "ax-inuse");
+    body.append(el("strong", "ax-name", entry ? entry.name : t("access_ollama_name")), meta, el("span", "ax-desc", entry ? serviceText(entry, "purpose") : t("access_ollama_desc")), inUse);
+    row.append(body, createIcon("chevron-down", "ax-end"));
+    row.addEventListener("click", () => {
+      familyHeld = true;
+      if (view?.id === id) closeService();
+      else openService(id);
     });
-    li.append(head, body);
-    list.append(li);
-    rows.set(entry.id, { head, body, state });
+    item.append(row);
+    rows.set(id, { entry, item, row, meta, inUse });
+    return item;
   }
-  paneOf.online.append(list, ...(extras.online ?? []));
 
-  function openService(entry) {
+  /** The models a service listed: the open row's check, or the program's while it is in use. */
+  function listedModels(entry) {
+    const source = view?.entry === entry && lastCheck?.catalog ? lastCheck : isActive(entry, settings) ? settings : null;
+    return source?.catalog?.length ? onlineChoice(source.catalog, { plan: entry.billing === "plan" }).models : undefined;
+  }
+
+  /** The model in use on this service, by its displayed name; null when it is not in use. */
+  function inUseName(id, entry) {
+    if (!settings?.model) return null;
+    if (!entry) return settings.provider === "ollama" ? shortModelName(settings.model) : null;
+    if (activeService(settings) !== entry) return null;
+    return listedModels(entry)?.find((m) => m.id === settings.model)?.name ?? shortModelName(settings.model);
+  }
+
+  function renderRow(id) {
+    const { entry, row, meta, inUse } = rows.get(id);
+    const open = view?.id === id;
+    row.setAttribute("aria-expanded", String(open));
+    if (open) row.setAttribute("aria-controls", `axb-panel-${id}`);
+    else row.removeAttribute("aria-controls");
+    row.lastChild.replaceWith(createIcon(open ? "chevron-up" : "chevron-down", "ax-end"));
+    meta.replaceChildren(entry ? (serviceText(entry, "tag") ?? t("access_cost_credits")) : t("access_ollama_cost"));
+    const range = entry ? serviceRange(entry, listedModels(entry)) : null;
+    if (range) meta.append(" · ", el("span", "ax-range", range === "unknown" ? t("model_price_unknown") : t("access_range", [formatUsdRange(range, pageLang())]))); // i18n-allow: separator
+    const model = open ? null : inUseName(id, entry);
+    inUse.hidden = !model;
+    if (model) inUse.replaceChildren(createIcon("check", "ax-inuse-icon"), el("span", null, t("access_in_use", [model])));
+  }
+
+  /** Opens a family: the others stay in the page, inert, so the area keeps its height. */
+  function chooseFamily(id, { focus = false, held = true } = {}) {
+    if (held) familyHeld = true;
+    if (view && familyOf(view.id) !== id) closeService();
+    family = id;
+    if (panels.size === 0) for (const f of families) main.append(panels.set(f.id, familyPanel(f)).get(f.id));
+    refresh();
+    if (focus) panels.get(id).querySelector(".ax-fam-name").focus({ preventScroll: true });
+  }
+
+  function openService(id) {
     closeService();
-    const row = rows.get(entry.id);
-    row.head.setAttribute("aria-expanded", "true");
-    row.body.hidden = false;
-    view = { entry, action: el("div", "access-action"), slot: el("div", "access-models"), done: el("p", "c-note access-done", t("setup_online_ready")) };
-    view.done.setAttribute("role", "status");
-    // What the service costs comes first, before any sign-in or key.
-    const detail = serviceText(entry, "cost");
-    if (detail) row.body.append(el("p", "c-note", detail));
-    row.body.append(view.action, view.slot, view.done);
-    if (entry.billing === "plan") {
-      view.alert = el("p", "c-note access-alert");
+    chooseFamily(familyOf(id));
+    const { entry, item } = rows.get(id);
+    const panel = el("div", "ax-panel");
+    panel.id = `axb-panel-${id}`;
+    const conn = el("div", "ax-conn");
+    const line = el("div", "ax-conn-line");
+    conn.append(line);
+    view = { id, entry, panel, conn, line, choice: createModelChoice({ prefix: "axb", onPick: (model) => pick(entry, model) }) };
+    panel.append(conn, view.choice.element);
+    item.append(panel);
+    if (entry?.billing === "plan") {
+      view.alert = el("p", "ax-conn-note ax-alert");
       view.alert.setAttribute("role", "status");
-      view.action.before(view.alert);
-    } else renderKeyService();
+      view.action = el("div", "ax-conn-action");
+      conn.append(view.alert, view.action);
+    } else if (entry) mountKeyParts();
     checkSavedKey();
     refresh();
   }
 
   function closeService() {
     if (!view) return;
-    const row = rows.get(view.entry.id);
-    row.head.setAttribute("aria-expanded", "false");
-    row.body.hidden = true;
+    const { id, panel } = view;
     view = null;
     keyInput = null;
     lastCheck = null;
     signIns = [];
     planSignature = null;
-    // The page takes its model chooser back before the body is emptied.
-    onModelSlot?.();
-    row.body.replaceChildren();
+    panel.remove();
+    renderRow(id);
   }
 
-  /** One main action first: "Get my key" (OpenRouter: its sign-in, the key by hand folded), then
-   * the key field, the service's warning among its notes. A saved key that fails: the remedy. */
-  function renderKeyService() {
-    const { entry, action } = view;
-    const saved = hasSavedKey(entry, settings);
-    const keyPart = el("div", "access-key");
+  /** Only a pick makes its service the one in use. */
+  function pick(entry, model) {
+    if (!entry) return request({ type: "settings.set", provider: "ollama", model });
+    request({ type: "settings.set", provider: entry.provider, ...(entry.baseUrl ? { baseUrl: entry.baseUrl } : {}), model });
+  }
+
+  /** The model list is the next action: its first control takes the focus. */
+  function focusChoice() {
+    [...(view?.choice.element.querySelectorAll("input") ?? [])].find((node) => node.offsetParent)?.focus();
+  }
+
+  // --- Ollama: its state on this computer, then its installed models -----------------
+
+  function hostLine(host) {
+    const num = (value) => value.toLocaleString(pageLang());
+    const text = host.unifiedMemory
+      ? t("access_host_unified", [num(host.ramGb)])
+      : host.vramGb === null
+        ? t("access_host_ram", [num(host.ramGb)])
+        : t("access_host_vram", [num(host.vramGb), num(host.ramGb)]);
+    // A figure never ends a line apart from its unit.
+    return text.replace(/(\d) /g, "$1\u00a0");
+  }
+
+  function renderOllama() {
+    const grouped = modelsReply ? groupModels(modelsReply) : null;
+    for (const node of view.conn.querySelectorAll(".ax-conn-note")) node.remove();
+    view.line.hidden = !grouped;
+    if (grouped?.ollamaUnreachable) {
+      const retry = button(t("access_retry"), "c-button ax-action");
+      retry.disabled = !connected;
+      retry.addEventListener("click", () => {
+        modelsReply = null;
+        request({ type: "models.list" });
+        refresh();
+      });
+      fillLine(view.line, false, t("access_ollama_unreachable"), retry, link(OLLAMA.downloadUrl, t("setup_local_download_ollama"), "c-text-link ax-link"));
+      view.choice.element.hidden = true;
+      return;
+    }
+    if (grouped) {
+      fillLine(view.line, true, t("access_ollama_ok"));
+      const host = readHost(modelsReply.host);
+      if (host) view.conn.append(el("p", "ax-conn-note", hostLine(host)));
+    }
+    const current = { provider: settings?.provider ?? null, model: settings?.model ?? null };
+    const choice = localChoice(grouped ? grouped.local.filter((entry) => entry.provider === "ollama") : [], { current });
+    // A fresh install's only model that fits: picked once, and said why while it stays in use.
+    if (choice.preselect && connected && preselected === null) {
+      preselected = { provider: "ollama", model: choice.preselect.id };
+      request({ type: "settings.set", ...preselected });
+    }
+    const said = preselected && current.provider === "ollama" && (!current.model || sameModel(current.model, preselected.model));
+    view.choice.element.hidden = false;
+    view.choice.update({ choice, loading: !grouped, local: true, selected: said && !current.model ? preselected.model : choice.checked, reason: said ? "model_preselect_only_fit" : null });
+  }
+
+  // --- A key service: its key or sign-in, then its models -----------------------------
+
+  /** The way to a key (« Get my key », or OpenRouter's sign-in with the key by hand folded), the
+   * key field with the service's warnings, and its details. Built once per opening: the field
+   * keeps what is typed while the program's replies come and go. */
+  function mountKeyParts() {
+    const { entry } = view;
+    const keyPart = el("div", "ax-key");
     const paid = entry.family === "paid" && entry.billing === "credits";
     keyInput = createKeyInput({
       provider: entry.provider,
@@ -325,45 +353,106 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
         const { ok, code } = result;
         lastCheck = result;
         if (view) setCheck(view.entry, ok || code === "model-missing" ? null : CHECK_STATE[code]);
-        if (!ok && code !== "model-missing" && view?.keyFold) view.keyFold.open = true;
         refresh();
         // The key works and no model is chosen in this service yet: the models come next.
-        if (keyWorks(lastCheck) && !(view && isActive(view.entry, settings) && settings.model)) {
-          [...(view?.slot.querySelectorAll("input, select") ?? [])].find((node) => node.offsetParent)?.focus();
-        }
+        if (keyWorks(lastCheck) && view && !(isActive(view.entry, settings) && settings.model)) focusChoice();
       },
     });
     keyInput.setConnected(connected);
-    keyInput.update({ configured: saved });
+    keyInput.update({ configured: hasSavedKey(entry, settings) });
     keyPart.append(keyInput.element);
+    view.keyBox = el("div", "ax-key-box");
     if (!entry.signIn) {
       // A saved key needs no new one: its check names the remedy instead.
       view.getKey = link(entry.keysUrl, t("access_get_key"), "c-button c-button--primary");
-      view.getKey.hidden = saved;
-      return action.append(view.getKey, keyPart);
+      view.keyBox.append(view.getKey, keyPart);
+    } else {
+      keyPart.append(link(entry.keysUrl, t("access_get_key")));
+      const signIn = signInFor(entry, { onFailed: () => view?.keyFold && (view.keyFold.open = true) });
+      view.keyFold = el("details", "ax-details");
+      view.keySummary = el("summary");
+      view.keyFold.append(view.keySummary, keyPart);
+      view.keyBox.append(signIn.element, view.keyFold);
     }
-    keyPart.append(link(entry.keysUrl, t("access_get_key")));
-    const signIn = signInFor(entry, { onFailed: () => view?.keyFold && (view.keyFold.open = true) });
-    // Folded while the key works; a refused key or a failed sign-in opens it.
-    view.keyFold = el("details", "access-fold");
-    view.keySummary = el("summary");
-    view.keyFold.append(view.keySummary, keyPart);
-    action.append(signIn.element, view.keyFold);
+    view.conn.append(view.keyBox);
+    const detail = serviceText(entry, "cost");
+    if (detail) {
+      const details = el("details", "ax-details");
+      details.append(el("summary", null, t("access_details")), el("p", null, detail));
+      view.conn.append(details);
+    }
+  }
+
+  /** « Change key »: the key field (and OpenRouter's sign-in) come back. */
+  function changeKeyButton(className) {
+    const change = button(t("access_change_key"), className);
+    change.addEventListener("click", () => {
+      view.changing = true;
+      if (view.keyFold) view.keyFold.open = true;
+      refresh();
+      view.keyBox.querySelector("input")?.focus();
+    });
+    return change;
+  }
+
+  function renderKeyService() {
+    const { entry } = view;
+    const saved = hasSavedKey(entry, settings);
+    const active = isActive(entry, settings);
+    const ready = serviceReady();
+    // An expired key is a refused one: only ChatGPT's session expires.
+    const problem = checkState.get(entry.id) === "expired" ? "invalid" : checkState.get(entry.id);
+    const state = serviceState(entry, { problem, loading: saved && !lastCheck && !active });
+    if (state.error) fillLine(view.line, false, t(state.error.key), view.changing ? null : changeKeyButton("c-button ax-action"));
+    else if (saved && ready) fillLine(view.line, true, t("access_key_ok"), view.changing ? null : changeKeyButton("c-link ax-link"));
+    else view.line.hidden = true;
+    view.keyBox.hidden = saved && !view.changing;
+    if (view.getKey) view.getKey.hidden = saved;
+    if (view.keySummary) view.keySummary.textContent = t(saved ? "access_change_key" : "setup_online_have_key");
+    view.choice.element.hidden = !ready && state.status !== "loading";
+    if (view.choice.element.hidden) return;
+    const source = lastCheck?.catalog ? lastCheck : active ? settings : null;
+    const choice = onlineChoice(catalogOf(source), {
+      account: lastCheck?.account ?? (active ? settings.account : undefined),
+      catalogHidden: source?.catalogHidden,
+      current: active ? settings.model : null,
+    });
+    view.choice.update({ choice, loading: !ready, notice: state.notice && { ...state.notice, href: entry.billingUrl }, selected: choice.checked });
   }
 
   function signInFor(entry, opts = {}) {
-    const signIn = createOauthSignIn({ service: entry, send, newId, t, isConnected: () => connected, onStarted: () => (oauthPending = true), ...opts });
+    const signIn = createOauthSignIn({
+      service: entry,
+      send,
+      newId,
+      t,
+      isConnected: () => connected,
+      onStarted: () => {
+        oauthPending = true;
+        if (view) view.signedInHere = true;
+      },
+      ...opts,
+    });
     signIns.push(signIn);
     return signIn;
   }
 
   /** A key already saved: its real state now (refused, expired, no credit), with the page to fix it. */
   function checkSavedKey() {
-    if (view?.entry.billing === "plan") return checkPlan();
-    if (!view || !keyInput) return;
+    if (view?.entry?.billing === "plan") return checkPlan();
+    if (!view?.entry || !keyInput) return;
     keyInput.update({ configured: hasSavedKey(view.entry, settings) });
     if (hasSavedKey(view.entry, settings)) keyInput.verify();
   }
+
+  /** `state` from a check: null = it works, undefined = says nothing about the key or session. */
+  function setCheck(entry, state) {
+    if (state === undefined) return;
+    if (state) checkState.set(entry.id, state);
+    else checkState.delete(entry.id);
+  }
+
+  // --- ChatGPT: its sign-in and plan, then its models ---------------------------------
 
   /** ChatGPT's free check, in use or not: its sign-in state and models (`lastCheck` while its row
    * is open), and whether the session expired or the plan's limit is reached. */
@@ -377,41 +466,25 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
       if (result?.type !== "settings.test-result") return open && refresh();
       // Not signed in or plan not allowed: the sign-in block already says so.
       setCheck(entry, result.ok ? null : result.code === "auth-required" ? undefined : CHECK_STATE[result.code]);
-      if (!open) return renderHeads();
+      if (!open) return refresh();
       lastCheck = result;
       // The check « Use ChatGPT » asked for: its models when the session works, else the sign-in
-      // and why. A later check that finds it working again offers « Use ChatGPT » again.
+      // and why. Back from a sign-in started in this row: its models at once. A later check that
+      // finds it working again offers « Use ChatGPT » again.
       const works = Boolean(result.account?.signedIn) && !["auth-expired", "auth-required"].includes(result.code);
       const asked = view.planUse === "checking";
-      if (asked) view.planUse = works;
+      if (asked || (view.signedInHere && works)) view.planUse = works;
       else if (view.planUse === false && works) view.planUse = undefined;
       const account = planAccount();
-      const state = checkState.get(entry.id);
-      view.alert.textContent =
-        asked && !works
-          ? (result.message ?? "")
-          : state === "expired"
-            ? t("access_chatgpt_expired")
-            : state === "no-credit"
-              ? t("access_chatgpt_limit")
-              : !result.ok && account?.signedIn && account.planUsage
-                ? (result.message ?? "")
-                : "";
+      view.alert.textContent = (asked && !works) || (!result.ok && account?.signedIn && account.planUsage && !CHECK_STATE[result.code]) ? (result.message ?? "") : "";
       refresh();
-      if (asked && works) view?.slot.querySelector("input")?.focus();
+      if (view?.planUse === true && works) focusChoice();
     });
-  }
-
-  /** `state` from a check: null = it works, undefined = says nothing about the key or session. */
-  function setCheck(entry, state) {
-    if (state === undefined) return;
-    if (state) checkState.set(entry.id, state);
-    else checkState.delete(entry.id);
   }
 
   /** A program too old to sign in to ChatGPT: the way to update it, the welcome tab's first step. */
   function programUpdateLine() {
-    const line = el("p", "c-note", t("program_outdated"));
+    const line = el("p", "ax-conn-note", t("program_outdated"));
     const update = el("a", "c-text-link", t("program_update"));
     update.href = "#";
     update.addEventListener("click", (event) => {
@@ -432,7 +505,7 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
   /** Signed in, another service in use: its models without a new sign-in, once a check says the
    * session still works (only a model pick selects ChatGPT). */
   function usePlanButton() {
-    const use = button(t("access_use_service", [view.entry.name]), "c-button c-button--primary access-use");
+    const use = button(t("access_use_service", [view.entry.name]), "c-button c-button--primary ax-use");
     use.disabled = !connected;
     use.addEventListener("click", () => {
       view.planUse = "checking";
@@ -443,21 +516,23 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
     return use;
   }
 
-  /** ChatGPT: sign in, allow the plan, or « Use ChatGPT » (signed in, another service in use);
-   * then the one-time line, the usage link. */
+  /** ChatGPT: sign in, allow the plan, or « Use ChatGPT » (signed in, another service in use); signed
+   * in and usable: the account line and its sign-out, the one-time line, the usage link. */
   function renderPlan() {
     const active = isActive(view.entry, settings);
+    const expired = checkState.get(view.entry.id) === "expired";
     // Not the service in use: its state comes with the check, still on its way (the first one, or
     // the one « Use ChatGPT » asked for).
     if (!active && view.planPending && (!lastCheck || view.planUse === "checking")) {
       planSignature = null;
-      return view.action.replaceChildren(el("p", "c-note", t("setup_checking")));
+      view.line.hidden = true;
+      return view.action.replaceChildren(el("p", "ax-conn-note", t("setup_checking")));
     }
     // view.planUse: undefined, "checking", true (the session works: the models), false (it does
     // not: signing in again).
-    const account = view.planUse === false ? { ...planAccount(), signedIn: false } : planAccount();
+    const account = view.planUse === false || expired ? { ...planAccount(), signedIn: false } : planAccount();
     const offer = !active && account?.signedIn && account.planUsage && view.planUse !== true;
-    const signature = [account?.signedIn, account?.planUsage, account?.welcomed, account?.revokeUnconfirmed, outdated, offer].map(Boolean).join("|");
+    const signature = [account?.signedIn, account?.planUsage, account?.welcomed, account?.revokeUnconfirmed, outdated, offer, expired, connected].map(Boolean).join("|");
     if (signature === planSignature) return;
     // Signed in again (or out) while in use: the last check no longer holds. Elsewhere the check
     // brought the change.
@@ -478,9 +553,18 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
         : offer
           ? [usePlanButton()]
           : chatgptSignInNodes(account, (opts) => signInFor(view.entry, { ...opts, onOutdated }), t);
+    if (expired) fillLine(view.line, false, t(serviceState(view.entry, { problem: "expired" }).error.key));
+    else view.line.hidden = true;
     if (nodes.length === 0) {
+      const signOut = button(t("access_sign_out"), "c-link ax-link");
+      signOut.disabled = !connected;
+      signOut.addEventListener("click", () => {
+        signOut.disabled = true;
+        request({ type: "settings.set", clearKey: "chatgpt" }, () => checkPlan());
+      });
+      fillLine(view.line, true, t("access_chatgpt_signed_in"), signOut);
       if (!account.welcomed) {
-        const line = el("p", "c-note", t("setup_chatgpt_welcome"));
+        const line = el("p", "ax-conn-note", t("setup_chatgpt_welcome"));
         const gotIt = button(t("setup_chatgpt_got_it"), "c-button c-button--small");
         gotIt.disabled = !connected;
         gotIt.addEventListener("click", () => {
@@ -490,128 +574,70 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
         line.append(" ", gotIt);
         nodes.push(line);
       }
-      const usage = el("p", "c-note");
+      const usage = el("p", "ax-conn-note");
       usage.append(link(view.entry.billingUrl, serviceText(view.entry, "billingLink")));
       nodes.push(usage);
     }
     view.action.replaceChildren(...nodes);
   }
 
+  function renderPlanChoice() {
+    const active = isActive(view.entry, settings);
+    view.choice.element.hidden = !serviceReady();
+    if (view.choice.element.hidden) return;
+    const source = lastCheck?.catalog ? lastCheck : active ? settings : null;
+    const choice = onlineChoice(catalogOf(source), { plan: true, current: active ? settings.model : null });
+    view.choice.update({ choice, notice: serviceState(view.entry, { problem: checkState.get(view.entry.id) }).notice, selected: choice.checked });
+  }
+
   /** The open service works: its key is saved and its check passed (the service in use stays
    * ready while its check runs), or ChatGPT is signed in with its plan allowed, in use or once
    * « Use ChatGPT » found the session working. */
   function serviceReady() {
-    if (!view || !settings) return false;
+    if (!view?.entry || !settings) return false;
     const account = planAccount();
     if (view.entry.billing === "plan") return Boolean(account?.signedIn && account.planUsage) && (isActive(view.entry, settings) || view.planUse === true);
     if (!hasSavedKey(view.entry, settings)) return false;
     return lastCheck ? keyWorks(lastCheck) : isActive(view.entry, settings);
   }
 
-  /** The open service's own chooser: the models and account its check found, or the local
-   * program's while it is the service in use; picking a model makes it the service in use. */
-  function renderOnlineModels(ready) {
-    const active = isActive(view.entry, settings);
-    const source = lastCheck?.catalog ? lastCheck : active ? settings : null;
-    const catalog = catalogOf(source);
-    if (!ready || catalog.length === 0) return view.slot.replaceChildren();
-    view.chooser ??= createModelChooser({
-      onPick(model) {
-        const { provider, baseUrl } = view.entry;
-        request({ type: "settings.set", provider, ...(baseUrl ? { baseUrl } : {}), model });
-      },
-    });
-    view.chooser.update({
-      catalog,
-      catalogHidden: source.catalogHidden,
-      account: lastCheck?.account ?? (active ? settings.account : undefined),
-      current: active ? settings.model : null,
-    });
-    if (view.chooser.element.parentElement !== view.slot) view.slot.replaceChildren(view.chooser.element);
-  }
-
-  /** Where the page's model chooser goes (onModelSlot given): the open service once it works and
-   * is the service in use, else null. */
-  function pageSlot() {
-    return onModelSlot && view && serviceReady() && isActive(view.entry, settings) ? view.slot : null;
-  }
-
-  function renderHeads() {
-    for (const entry of ONLINE_PROVIDERS) {
-      const plan = entry.billing === "plan";
-      const set = plan ? planAccount()?.signedIn : hasSavedKey(entry, settings);
-      // access_state_invalid, _expired, _no_credit; ChatGPT's plan: _limit
-      const bad = checkState.get(entry.id);
-      const node = rows.get(entry.id).state;
-      node.textContent = bad
-        ? t(plan && bad === "no-credit" ? "access_state_limit" : `access_state_${bad.replace("-", "_")}`)
-        : set
-          ? t(plan ? "options_state_ready" : "options_state_key_saved")
-          : "";
-      node.dataset.tone = bad ? "error" : "ok";
-    }
-  }
-
   function refresh() {
-    renderHeads();
-    renderLocal();
-    if (!view) return onModelSlot?.();
-    if (view.entry.billing === "plan") renderPlan();
-    const ready = serviceReady();
-    // A saved key: signing in again only helps when it was refused or expired.
-    const renew = ["invalid", "expired"].includes(checkState.get(view.entry.id));
-    if (view.entry.billing !== "plan") for (const signIn of signIns) signIn.element.hidden = hasSavedKey(view.entry, settings) && !renew;
-    if (view.getKey) view.getKey.hidden = hasSavedKey(view.entry, settings);
-    if (view.keySummary) view.keySummary.textContent = t(hasSavedKey(view.entry, settings) ? "access_change_key" : "setup_online_have_key");
-    // A working service: the model is the next action, above the key's details.
-    if (ready !== (view.slot.nextElementSibling === view.action)) {
-      if (ready) view.action.before(view.slot);
-      else view.action.after(view.slot);
-    }
-    view.done.hidden = !(ready && isActive(view.entry, settings) && settings.model) || checkState.has(view.entry.id);
-    // The page's picker lists the service in use: elsewhere the block shows its own.
-    if (pageSlot()) view.chooser?.element.remove();
-    onModelSlot?.();
-    if (!pageSlot()) renderOnlineModels(ready);
+    if (family) element.dataset.open = family;
+    else delete element.dataset.open;
+    for (const [id, a] of links) a.setAttribute("aria-current", String(id === family));
+    for (const [id, panel] of panels) panel.inert = id !== family;
+    for (const id of rows.keys()) renderRow(id);
+    if (!view) return;
+    if (!view.entry) return renderOllama();
+    if (view.entry.billing !== "plan") return renderKeyService();
+    renderPlan();
+    renderPlanChoice();
   }
-
-  // --- Sides ----------------------------------------------------------------------
-
-  function chooseSide(name, held = false) {
-    if (held) sideHeld = true;
-    for (const key of Object.keys(paneOf)) {
-      pillOf[key].setAttribute("aria-pressed", String(key === name));
-      paneOf[key].hidden = key !== name;
-    }
-  }
-
-  /** Once both replies are known: online, unless Ollama lists a model that can run here and no
-   * online service is in use. */
-  function autoSide() {
-    if (sideHeld || !settings || !modelsReply) return;
-    sideHeld = true;
-    if (!activeService(settings) && arrangeLocal(groupModels(modelsReply).local, { current: settings }).models.length > 0) chooseSide("local");
-  }
-
-  chooseSide("online");
 
   function applySettings(next) {
     settings = next;
     // Back from OpenRouter's sign-in: the program stored the key, check it. ChatGPT's session is
     // not in `settings` while another service is in use: any change may be its sign-in, check it.
-    if (view?.entry.billing === "plan") {
+    if (view?.entry?.billing === "plan") {
       oauthPending = false;
       if (!isActive(view.entry, next)) checkPlan();
     } else if (oauthPending && keyInput && hasSavedKey(view.entry, next)) {
       oauthPending = false;
       keyInput.verify();
     }
-    keyInput?.update({ configured: view ? hasSavedKey(view.entry, next) : false });
+    keyInput?.update({ configured: view?.entry ? hasSavedKey(view.entry, next) : false });
     if (autoOpened) return;
     autoOpened = true;
-    const current = activeService(next);
-    if (current && !view) openService(current);
+    // A return visit: the family of the service set up opens, its row closed.
+    if (familyHeld || !next.model) return;
+    const entry = next.provider === "ollama" ? null : activeService(next);
+    if (next.provider === "ollama" || entry) chooseFamily(entry ? familyOf(entry.id) : "local", { held: false });
   }
+
+  // A deep link to a family (the menu's addresses).
+  const asked = /^#access-(local|free|paid)$/.exec(globalThis.location?.hash ?? "");
+  if (asked) chooseFamily(asked[1]);
+  refresh();
 
   return {
     element,
@@ -620,44 +646,34 @@ export function mountAccessBlock({ send, newId, onModelSlot, extras = {} }) {
       const wasOutdated = outdated;
       connected = next;
       outdated = next && old;
-      for (const node of toggles) node.disabled = !connected;
       for (const signIn of signIns) signIn.button.disabled = !connected;
-      for (const use of view?.action.querySelectorAll(".access-use") ?? []) use.disabled = !connected;
       keyInput?.setConnected(connected);
       if (connected && !was) request({ type: "models.list" });
-      if (outdated !== wasOutdated && view?.entry.billing === "plan") refresh();
+      if (connected !== was || outdated !== wasOutdated) refresh();
     },
     onBrokerMessage(reply) {
       if (!reply) return;
       keyInput?.handleBrokerMessage(reply);
       for (const signIn of signIns) signIn.handleBrokerMessage(reply);
       if (reply.type === "settings") applySettings(reply);
-      if (reply.type === "models") {
-        modelsReply = reply;
-        renderHost();
-      }
+      if (reply.type === "models") modelsReply = reply;
       // Any page's status probe of an online service in use: its key or session state. A service
       // probed without a key refuses the call: that says nothing about a key the user never gave.
       if (reply.type === "provider.status-result" && reply.provider !== "ollama") {
         const baseUrl = reply.baseUrl ?? settings?.baseUrl;
         const entry = ONLINE_PROVIDERS.find((s) => s.provider === reply.provider && (!s.baseUrl || s.baseUrl === baseUrl));
         if (entry && (entry.billing === "plan" || hasSavedKey(entry, settings))) setCheck(entry, reply.state === "ok" ? null : CHECK_STATE[reply.reason]);
-        renderHeads();
       }
       const callback = reply.id && pending.get(reply.id);
       if (callback) {
         pending.delete(reply.id);
         callback(reply);
       }
-      if (reply.type === "settings" || reply.type === "models") {
-        autoSide();
-        refresh();
-      }
+      if (["settings", "models", "provider.status-result"].includes(reply.type)) refresh();
     },
-    showSide(name) {
-      chooseSide(name, true);
+    openFamily(id) {
+      chooseFamily(id);
     },
-    modelSlot: pageSlot,
     pickedForUser: (model) => sameModel(model, preselected?.model),
   };
 }

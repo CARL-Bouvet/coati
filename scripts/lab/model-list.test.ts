@@ -19,8 +19,19 @@ import {
   sizeInGb,
 } from "../../extension/lib/model-list.js";
 import { computeFit, FIT_CONSTANTS as BROKER_FIT_CONSTANTS } from "../../broker/src/host.ts";
-import { arrangeLocal, arrangeOnline } from "../../extension/lib/model-choice.js";
-import { pricePer100 } from "../../extension/lib/setup-data.js";
+import {
+  accessFamilies,
+  formatUsd,
+  formatUsdRange,
+  localChoice,
+  onlineChoice,
+  priceLabel,
+  serviceRange,
+  serviceState,
+  visibleModels,
+} from "../../extension/lib/model-choice.js";
+import { PROVIDER_PRICES } from "../../extension/lib/provider-prices.js";
+import { expensivePer100, ONLINE_PROVIDERS, pricePer100 } from "../../extension/lib/setup-data.js";
 
 const ROMAIN = { ramGb: 16, vramGb: 6.4, unifiedMemory: false };
 const MAC_16 = { ramGb: 16, vramGb: null, unifiedMemory: true };
@@ -259,89 +270,160 @@ describe("slow model advice (plan-ollama-rapide-07-10.md, points 4 and 6)", () =
   });
 });
 
-describe("model choice (lib/model-choice.js) — what does not work is hidden, nothing is ranked", () => {
+describe("access view data (lib/model-choice.js) — what does not work is hidden, nothing is ranked", () => {
   const DAY = 86400;
-  const rates = (prompt: unknown, completion: unknown) => ({ prompt, completion });
-  const catalog = [
-    { id: "a/paid-old", name: "Paid Old", created: 100 * DAY, price: "paid", usdPerToken: rates(1e-6, 2e-6) },
-    { id: "a/free-new:free", name: "Free New", created: 300 * DAY, price: "free", usdPerToken: rates(0, 0) },
-    { id: "router/auto", name: "Router" },
-    { id: "b/cheap", name: "Cheap", created: 200 * DAY, price: "paid", usdPerToken: rates(1e-7, 2e-7) },
-    { id: "b/broken", created: 250 * DAY, price: "paid", usdPerToken: rates(-1, -1) },
-    { id: "c/undated:free", price: "free" },
-    { name: "no id" },
-  ];
-  const ids = (out: { models: { id: string }[] }) => out.models.map((m) => m.id);
+  // USD per token for a price of `per100` USD for 100 typical questions (3000 tokens read, 500 written).
+  const costing = (per100: number) => ({ prompt: per100 / 100 / 3500, completion: per100 / 100 / 3500 });
+  const entry = (id: string, created: number | undefined, per100: number | null, extra = {}) => ({
+    id,
+    name: id.toUpperCase(),
+    ...(created === undefined ? {} : { created: created * DAY }),
+    ...(per100 === null ? {} : { price: per100 === 0 ? "free" : "paid", usdPerToken: costing(per100) }),
+    ...extra,
+  });
+  const ids = (models: { id: string }[]) => models.map((m) => m.id);
+  const service = (id: string) => ONLINE_PROVIDERS.find((s: { id: string }) => s.id === id);
+  const spaces = (text: string) => text.replace(/\s/g, " ");
 
-  test("newest first, undated after in the service's order; the label is the name, else the id", () => {
-    const out = arrangeOnline(catalog);
-    expect(ids(out)).toEqual(["a/free-new:free", "b/broken", "b/cheap", "a/paid-old", "router/auto", "c/undated:free"]);
-    expect(out.models.find((m) => m.id === "b/broken")?.label).toBe("b/broken");
-    expect(out.hidden).toEqual([]);
-    expect(out.sorts).toEqual(["newest", "cheapest"]);
+  test("families: local, free, paid; services by displayed name", () => {
+    const families = accessFamilies();
+    expect(families.map((f) => f.id)).toEqual(["local", "free", "paid"]);
+    expect(families[0].providers).toEqual(["ollama"]);
+    const names = (f: { providers: string[] }) => f.providers.map((id) => service(id).name);
+    for (const f of families.slice(1)) expect(names(f)).toEqual([...names(f)].sort((a, b) => a.localeCompare(b)));
+    expect(families.slice(1).flatMap((f) => f.providers).sort()).toEqual(ONLINE_PROVIDERS.map((s: { id: string }) => s.id).sort());
   });
 
-  test("cheapest: free at 0 first, then by price, an unknown price last (never free, never negative)", () => {
-    const out = arrangeOnline(catalog, { sort: "cheapest" });
-    expect(ids(out)).toEqual(["a/free-new:free", "c/undated:free", "b/cheap", "a/paid-old", "b/broken", "router/auto"]);
-    const price = (id: string) => out.models.find((m) => m.id === id)?.pricePer100;
-    expect(price("c/undated:free")).toBe(0);
-    expect(price("b/cheap")).toBeCloseTo(0.04, 9);
-    expect(price("b/broken")).toBeNull();
-    expect(price("router/auto")).toBeNull();
-    for (const bad of [undefined, rates(1e-6, undefined), rates("0.000001", "0.000002"), rates(Number.NaN, 0), rates(0, -1e-6)]) {
-      expect(pricePer100(bad)).toBeNull();
-    }
+  test("online: each model's cost, newest first, the maker apart from OpenRouter's name", () => {
+    const choice = onlineChoice([
+      entry("a/old", 100, 0.3),
+      entry("a/new:free", 300, 0, { name: "Maker A: New (free)", maker: "a" }),
+      entry("router/auto", undefined, null, { usdPerToken: { prompt: -1, completion: -1 } }),
+      entry("b/cheap", 200, 0.004),
+      { name: "no id" },
+    ]);
+    expect(ids(choice.models)).toEqual(["a/new:free", "b/cheap", "a/old", "router/auto"]);
+    expect(choice.models[0]).toMatchObject({ name: "New", maker: "Maker A", cost: "free", per100: 0, expensive: false });
+    expect(choice.models.map((m) => m.cost)).toEqual(["free", "paid", "paid", "unknown"]);
+    expect(choice.models[3]).toMatchObject({ name: "ROUTER/AUTO", maker: "", per100: null });
+    expect(choice).toMatchObject({ sorts: ["newest", "cheapest"], labels: true, caption: true, search: false, preselect: null, hidden: [], checked: null });
+    // A plan includes every model; a list without any known price shows none (Google Gemini).
+    expect(onlineChoice([entry("p", 1, 2)], { plan: true }).models[0]).toMatchObject({ cost: "plan", per100: null, expensive: false });
+    expect(onlineChoice([entry("x", 1, null), entry("y", 2, null)])).toMatchObject({ sorts: ["newest"], labels: false, caption: false });
+    expect(onlineChoice([entry("f", 1, 0), entry("g", 2, 0)]).sorts).toEqual(["newest"]);
+    expect(onlineChoice(Array.from({ length: 9 }, (_, i) => entry(`m${i}`, i, null))).search).toBe(true);
   });
 
-  test("no price known: only the newest sort, a cheapest request ignored", () => {
-    const plain = [{ id: "x", created: 1 }, { id: "y", created: 2 }];
-    const out = arrangeOnline(plain, { sort: "cheapest" });
-    expect(out.sorts).toEqual(["newest"]);
-    expect(ids(out)).toEqual(["y", "x"]);
-    expect(out.models[0]).toEqual({ id: "y", label: "y", price: null, pricePer100: null, created: 2 });
+  test("online: an account without credit lists the free models, counts the rest; the model in use stays", () => {
+    const catalog = [entry("free1", 3, 0), entry("paid1", 2, 0.3), entry("unknown1", 1, null)];
+    const out = onlineChoice(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 7 } });
+    expect(ids(out.models)).toEqual(["free1"]);
+    expect(out.hidden).toEqual([{ reason: "needs-credit", count: 2 }, { reason: "not-chat", count: 7 }]);
+    const inUse = onlineChoice(catalog, { account: { boughtCredit: false }, current: "paid1" });
+    expect(ids(inUse.models)).toEqual(["free1", "paid1"]);
+    expect(inUse).toMatchObject({ hidden: [{ reason: "needs-credit", count: 1 }], checked: "paid1" });
+    expect(onlineChoice(catalog, { account: { boughtCredit: true }, catalogHidden: { notChat: 0 }, current: "gone" })).toMatchObject({ hidden: [], checked: null });
+    expect(onlineChoice(undefined)).toMatchObject({ models: [], hidden: [], sorts: ["newest"], labels: false });
   });
 
-  test("search by id or name, case-insensitive; the hidden counts do not move", () => {
-    expect(ids(arrangeOnline(catalog, { query: " CHEAP " }))).toEqual(["b/cheap"]);
-    expect(ids(arrangeOnline(catalog, { query: "paid old" }))).toEqual(["a/paid-old"]);
-    expect(ids(arrangeOnline(catalog, { query: "zzz" }))).toEqual([]);
-    const searched = arrangeOnline(catalog, { query: "zzz", account: { boughtCredit: false } });
-    expect(searched.hidden).toEqual([{ reason: "needs-credit", count: 4 }]);
+  test("six models or fewer all show; past that five, then « Show all N »; the checked one stays in sight", () => {
+    const list = (n: number) => onlineChoice(Array.from({ length: n }, (_, i) => entry(`m${i}`, 100 - i, 0.1 * (i + 1))));
+    expect(visibleModels(list(6))).toMatchObject({ more: null, fold: null, matches: null, sort: true });
+    expect(visibleModels(list(6)).rows).toHaveLength(6);
+    const long = list(9);
+    expect(ids(visibleModels(long).rows)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
+    expect(visibleModels(long)).toMatchObject({ more: { count: 9, open: false }, sort: false });
+    expect(ids(visibleModels(long, { selected: "m8" }).rows)).toEqual(["m0", "m1", "m2", "m3", "m4", "m8"]);
+    expect(visibleModels(long, { showAll: true }).rows).toHaveLength(9);
+    expect(visibleModels(long, { showAll: true, revealed: true })).toMatchObject({ more: { count: 9, open: true }, sort: true });
   });
 
-  test("an account without credit: only free models, the rest counted (unknown price included); the model in use stays", () => {
-    const out = arrangeOnline(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 7 } });
-    expect(ids(out)).toEqual(["a/free-new:free", "c/undated:free"]);
-    expect(out.hidden).toEqual([{ reason: "not-chat", count: 7 }, { reason: "needs-credit", count: 4 }]);
-    const inUse = arrangeOnline(catalog, { account: { boughtCredit: false }, current: "a/paid-old" });
-    expect(ids(inUse)).toContain("a/paid-old");
-    expect(inUse.hidden).toEqual([{ reason: "needs-credit", count: 3 }]);
-    expect(arrangeOnline(catalog, { account: { boughtCredit: true }, catalogHidden: { notChat: 0 } }).hidden).toEqual([]);
-    expect(arrangeOnline(undefined)).toEqual({ models: [], hidden: [], sorts: ["newest"] });
+  test("dearer models fold under one line; a search lists them too; cheapest puts free first, unknown last", () => {
+    const limit = expensivePer100();
+    const choice = onlineChoice([
+      entry("dear1", 9, limit * 4),
+      entry("cheap1", 8, limit / 2),
+      entry("at-limit", 7, limit),
+      entry("dear2", 6, limit * 2),
+      entry("free1", 5, 0),
+      entry("unknown1", 4, null),
+    ]);
+    expect(choice.models.filter((m) => m.expensive).map((m) => m.id)).toEqual(["dear1", "dear2"]);
+    const closed = visibleModels(choice);
+    expect(ids(closed.rows)).toEqual(["cheap1", "at-limit", "free1", "unknown1"]);
+    expect(closed).toMatchObject({ fold: { count: 2, rows: [] }, more: null, sort: false });
+    expect(ids(visibleModels(choice, { foldOpen: true, sort: "cheapest" }).fold!.rows)).toEqual(["dear2", "dear1"]);
+    expect(ids(visibleModels(choice, { sort: "cheapest" }).rows)).toEqual(["free1", "cheap1", "at-limit", "unknown1"]);
+    expect(ids(visibleModels(choice, { selected: "dear2" }).rows)).toEqual(["cheap1", "at-limit", "free1", "unknown1", "dear2"]);
+    expect(ids(visibleModels(choice, { selected: "dear2", foldOpen: true }).rows)).toEqual(["cheap1", "at-limit", "free1", "unknown1"]);
+    const searched = visibleModels(choice, { query: " DEAR " });
+    expect(ids(searched.rows)).toEqual(["dear1", "dear2"]);
+    expect(searched).toMatchObject({ fold: null, matches: 2 });
+    expect(visibleModels(choice, { query: "zzz" })).toMatchObject({ rows: [], matches: 0 });
+    // The search also reads the maker and the id, accents ignored.
+    const named = onlineChoice([entry("x/1", 1, null, { name: "Mistral: Ménestrel", maker: "x" })]);
+    for (const query of ["MENEST", "mistral", "x/1"]) expect(visibleModels(named, { query }).matches).toBe(1);
   });
 
-  const local = (model: string, fit?: string, extra = {}) => ({ provider: "ollama", model, local: true, fit, ...extra });
+  test("prices: ≈ one significant digit, under a cent « < 0,01 », the threshold with two digits, a range", () => {
+    const label = (per100: number | null, cost = "paid") => priceLabel({ cost, per100 });
+    expect(label(0, "free")).toEqual({ key: "model_price_free" });
+    expect(label(null, "plan")).toEqual({ key: "model_price_plan" });
+    expect(label(null, "unknown")).toEqual({ key: "model_price_unknown" });
+    expect(label(0.004)).toEqual({ key: "model_price_below", amount: 0.01 });
+    expect(label(0.34)).toEqual({ key: "model_price_approx", amount: 0.34 });
+    expect(spaces(formatUsd(0.34, "fr"))).toBe("0,3 $US");
+    expect(formatUsd(0.01, "en")).toBe("$0.01");
+    expect(spaces(formatUsd(expensivePer100(), "fr", 2))).toBe("1,5 $US");
+    expect(spaces(formatUsdRange({ lo: 0.055, hi: 5.5 }, "fr"))).toBe("0,06–6 $US");
+    expect(formatUsdRange({ lo: 0.041, hi: 0.044 }, "en")).toBe("$0.04");
+  });
+
+  test("a paid service's range: its listed models once checked, before that the bundled prices", () => {
+    const claude = service("claude");
+    const bundled = Object.values(PROVIDER_PRICES.services.claude.prices as Record<string, [number, number]>)
+      .map(([i, o]) => pricePer100({ prompt: i / 1e6, completion: o / 1e6 }) as number)
+      .filter((v) => v > 0);
+    expect(serviceRange(claude)).toEqual({ lo: Math.min(...bundled), hi: Math.max(...bundled) });
+    const listed = onlineChoice([entry("a", 1, 0.2), entry("b", 2, 3), entry("c", 3, 0), entry("d", 4, null)]).models;
+    expect(serviceRange(claude, listed)).toEqual({ lo: 0.2, hi: 3 });
+    expect(serviceRange(claude, onlineChoice([entry("d", 4, null)]).models)).toBe("unknown");
+    expect(serviceRange(service("deepseek"))).not.toBeNull();
+    for (const id of ["chatgpt", "google", "openrouter"]) expect(serviceRange(service(id))).toBeNull();
+  });
+
+  test("a service's state: an error replaces the choice, a notice stands above it", () => {
+    expect(serviceState(null, { problem: "unreachable" })).toEqual({ status: "error", error: { key: "access_ollama_unreachable", action: "access_retry" }, notice: null });
+    expect(serviceState(service("claude"), { problem: "invalid" }).error).toEqual({ key: "access_key_refused", action: "access_change_key" });
+    expect(serviceState(service("chatgpt"), { problem: "expired" }).error).toEqual({ key: "access_chatgpt_expired", action: null });
+    expect(serviceState(service("claude"), { problem: "no-credit" })).toEqual({ status: "ready", error: null, notice: { key: "access_no_credit", action: "access_add_credit" } });
+    expect(serviceState(service("chatgpt"), { problem: "no-credit" }).notice).toEqual({ key: "access_chatgpt_limit", action: null });
+    expect(serviceState(service("google"), { loading: true })).toEqual({ status: "loading", error: null, notice: null });
+    expect(serviceState(null).status).toBe("ready");
+  });
+
+  const local = (model: string, fit?: string, extra = {}) => ({ provider: "ollama", model, local: true, fit, thinks: false, ...extra });
   const fresh = { provider: "ollama", model: null };
 
-  test("local: a model too big for this computer is counted, unless loaded or in use", () => {
-    const entries = [local("qwen3:4b", "gpu"), local("big:70b", "too-big"), local("big2:70b", "too-big", { gpuPercent: 40 })];
-    const out = arrangeLocal(entries, { current: fresh });
-    expect(out.models.map((e) => e.model)).toEqual(["qwen3:4b", "big2:70b"]);
-    expect(out.hidden).toEqual([{ reason: "too-big", count: 1 }]);
-    const inUse = arrangeLocal(entries, { current: { provider: "ollama", model: "big:70b" } });
-    expect(inUse.models.map((e) => e.model)).toContain("big:70b");
-    expect(inUse.hidden).toEqual([]);
+  test("local: every installed model in the program's order, with its verdict, the too big ones too", () => {
+    const entries = [local("qwen3:4b", "gpu", { sizeBytes: 2_500_000_000, thinks: true }), local("big:70b", "too-big"), local("llama3.2:latest", "shared")];
+    const out = localChoice(entries, { current: { provider: "ollama", model: "llama3.2" } });
+    expect(ids(out.models)).toEqual(["qwen3:4b", "big:70b", "llama3.2:latest"]);
+    expect(out.models[0]).toEqual({ id: "qwen3:4b", name: "qwen3:4b", maker: "", cost: "local", per100: null, expensive: false, sizeGb: 2.5, fit: "gpu", thinks: true });
+    expect(out.models[2]).toMatchObject({ name: "llama3.2", sizeGb: null });
+    expect(out).toMatchObject({ checked: "llama3.2:latest", preselect: null, sorts: ["newest"], hidden: [], caption: false });
+    expect(localChoice([local("a")]).models[0].fit).toBeNull();
+    expect(localChoice(undefined).models).toEqual([]);
   });
 
   test("local preselect: a fresh install's only model known to fit, nothing otherwise", () => {
     const one = [local("qwen3:4b", "shared"), local("big:70b", "too-big")];
-    expect(arrangeLocal(one, { current: fresh }).preselect).toEqual({ model: "qwen3:4b", reason: "only-fit" });
-    expect(arrangeLocal([local("a", "gpu"), local("b", "shared")], { current: fresh }).preselect).toBeNull();
-    expect(arrangeLocal(one, { current: { provider: "ollama", model: "qwen3:4b" } }).preselect).toBeNull();
-    expect(arrangeLocal(one, { current: { provider: "openai-compat", model: null } }).preselect).toBeNull();
-    expect(arrangeLocal([local("a", "gpu"), local("b")], { current: fresh }).preselect).toBeNull();
-    expect(arrangeLocal([local("a")], { current: fresh }).preselect).toBeNull();
-    expect(arrangeLocal([local("big:70b", "too-big")], { current: fresh })).toEqual({ models: [], hidden: [{ reason: "too-big", count: 1 }], preselect: null });
+    expect(localChoice(one, { current: fresh })).toMatchObject({ preselect: { id: "qwen3:4b", reason: "model_preselect_only_fit" }, checked: "qwen3:4b" });
+    expect(localChoice([local("a", "gpu"), local("b", "shared")], { current: fresh }).preselect).toBeNull();
+    expect(localChoice(one, { current: { provider: "ollama", model: "qwen3:4b" } }).preselect).toBeNull();
+    expect(localChoice(one, { current: { provider: "openai-compat", model: null } })).toMatchObject({ preselect: null, checked: null });
+    expect(localChoice([local("a", "gpu"), local("b")], { current: fresh }).preselect).toBeNull();
+    expect(localChoice([local("a")], { current: fresh }).preselect).toBeNull();
+    expect(localChoice([local("big:70b", "too-big")], { current: fresh })).toMatchObject({ preselect: null, checked: null });
   });
 });

@@ -34,7 +34,7 @@ import {
 import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import { openRouterApiBase } from "../oauth.ts";
-import { serviceFor, type CatalogRule, type CatalogSpec } from "../provider-data.ts";
+import { bundledNotChat, bundledPrice, serviceFor, type CatalogRule, type CatalogSpec } from "../provider-data.ts";
 import type { CatalogModel, OpenRouterAccount } from "../protocol.ts";
 
 // Testing seam: production code always drives the real global `fetch`. Tests
@@ -225,15 +225,17 @@ async function* catalogEntries(baseUrl: string, apiKey: string | undefined, spec
 
 /** The model list of `baseUrl`'s service with the facts each entry gives (`name`, `created` in Unix
  * seconds, and where the service's `catalog` says so `maker`, `usdPerToken` and `price`). Entries the
- * service declares unable to chat are dropped and counted in `notChat`. */
+ * service declares unable to chat (or the bundled data lists as not chat) are dropped and counted in `notChat`;
+ * a service that publishes no price takes the bundled one (lib/provider-prices.js). */
 async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promise<Catalog> {
-  const spec = serviceFor("openai-compat", baseUrl)?.catalog ?? DEFAULT_CATALOG;
+  const service = serviceFor("openai-compat", baseUrl);
+  const spec = service?.catalog ?? DEFAULT_CATALOG;
   const models: CatalogModel[] = [];
   let notChat = 0;
   for await (const raw of catalogEntries(baseUrl, apiKey, spec)) {
     const id = entryId(spec, raw);
     if (!id) continue;
-    if (spec.chat && ruleAnswer(spec.chat, raw) === false) {
+    if ((spec.chat && ruleAnswer(spec.chat, raw) === false) || bundledNotChat(service?.id, id)) {
       notChat++;
       continue;
     }
@@ -244,10 +246,8 @@ async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promis
     const slash = id.indexOf("/");
     if (spec.maker === "id-prefix" && slash > 0) entry.maker = id.slice(0, slash);
     const rates = spec.price && ratesOf(valueAt(raw, spec.price.prompt), valueAt(raw, spec.price.completion));
-    if (rates) {
-      entry.usdPerToken = rates;
-      entry.price = rates.prompt === 0 && rates.completion === 0 ? "free" : "paid";
-    }
+    const known = rates ? { usdPerToken: rates, price: rates.prompt === 0 && rates.completion === 0 ? "free" : "paid" } : spec.price ? undefined : bundledPrice(service?.id, id);
+    if (known) Object.assign(entry, known);
     models.push(entry);
   }
   return notChat ? { models, notChat } : { models };

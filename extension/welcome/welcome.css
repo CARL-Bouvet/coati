@@ -353,8 +353,8 @@ body {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
-/* Inside the card, the access lists keep a line instead of a second relief. */
-[data-state="current"] :is(.access-services, .access-pane[data-side="local"] > .access-models) {
+/* Inside the card, the service lists keep a line instead of a second relief. */
+[data-state="current"] .ax-list {
   border: 1px solid var(--divider);
   box-shadow: none;
 }
