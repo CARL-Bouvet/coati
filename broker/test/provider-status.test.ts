@@ -167,7 +167,9 @@ describe("claude-api checkStatus", () => {
       setClaudeFetch(reply(200));
       expect(await claudeApiProvider.checkStatus({ apiKey: "sk-ant-fake", model: "claude-haiku-4-5" })).toEqual({ state: "ok", reason: "ready" });
       setClaudeFetch(reply(401));
-      expect(await claudeApiProvider.checkStatus({ apiKey: "sk-ant-fake" })).toEqual({ state: "ko", reason: "key-rejected" });
+      expect(await claudeApiProvider.checkStatus({ apiKey: "sk-ant-fake", model: "claude-haiku-4-5" })).toEqual({ state: "ko", reason: "key-rejected" });
+      // Coati never picks a model online: a key without a chosen model is not ready.
+      expect(await claudeApiProvider.checkStatus({ apiKey: "sk-ant-fake" })).toEqual({ state: "ko", reason: "no-model-chosen" });
     } finally {
       resetClaudeFetch();
     }
@@ -189,6 +191,16 @@ describe("ollama checkStatus", () => {
     expect(await ollamaProvider.checkStatus({ ollamaUrl: "http://127.0.0.1:11434" })).toEqual({
       state: "ko",
       reason: "ollama-unreachable",
+    });
+  });
+
+  test("probe timed out (busy daemon) -> unknown / probe-failed", async () => {
+    __setFetchImplForTests((async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    }) as unknown as typeof fetch);
+    expect(await ollamaProvider.checkStatus({ ollamaUrl: "http://127.0.0.1:11434" })).toEqual({
+      state: "unknown",
+      reason: "probe-failed",
     });
   });
 

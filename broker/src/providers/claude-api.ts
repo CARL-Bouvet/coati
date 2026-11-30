@@ -25,9 +25,10 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
+import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import type { CatalogModel } from "../protocol.ts";
+import { serviceFor } from "../provider-data.ts";
 
 // Testing seam: production code always drives the real global `fetch`. Tests
 // substitute a fake here so the SSE-parsing and error-classification paths
@@ -42,21 +43,18 @@ export function __resetFetchImplForTests(): void {
   fetchImpl = fetch;
 }
 
-const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
+/** `path` at the Anthropic API address of the provider data (`apiBase`). */
+function anthropicUrl(path: string): string {
+  const base = serviceFor("claude-api")?.apiBase;
+  if (!base) throw new ModelUnavailableError("the provider data names no Anthropic API address");
+  return `${base}${path}`;
+}
 const ANTHROPIC_VERSION = "2023-06-01";
 
-// docs/PROTOCOL.md: a FREE
-// key check — confirmed by a cited source at implementation time
-// that this route is never billed, unlike POST /v1/messages above. Used only
-// by testConnection() below, never by streamAnswer().
-const ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models";
+// docs/PROTOCOL.md: GET /v1/models is a FREE key check — confirmed by a cited source at
+// implementation time that this route is never billed, unlike POST /v1/messages. Used by
+// testConnection() and listCatalog(), never by streamAnswer().
 const TEST_CONNECTION_DEFAULT_TIMEOUT_MS = 20_000;
-
-// Per the claude-api skill's "Current Models" table (checked at implementation
-// time): always claude-opus-5 unless the user names a different
-// model — which they can, via the `model` field of `settings.set` (same slot
-// ollama uses for its own model name), overriding this default.
-export const CLAUDE_API_DEFAULT_MODEL = "claude-opus-5";
 
 // A comfortable ceiling for a side-panel chat/summary reply. Streaming means
 // no HTTP-timeout risk from a larger cap (see the skill's max_tokens
@@ -119,6 +117,7 @@ async function isAvailable(opts: ProviderRuntimeOptions): Promise<Availability> 
  * `GET /v1/models` probe as testConnection below. */
 async function checkStatus(opts: ProviderRuntimeOptions): Promise<StatusCheck> {
   if (!opts.apiKey?.trim()) return { state: "ko", reason: "no-key" };
+  if (!opts.model?.trim()) return { state: "ko", reason: "no-model-chosen" };
   const result = await testConnection(opts);
   if (result.ok) return { state: "ok", reason: "ready" };
   if (result.code === "auth-required") return { state: "ko", reason: "key-rejected" };
@@ -144,7 +143,7 @@ async function testConnection(
   if (!key) return { ok: false, code: "auth-required" };
   if (quotaFailureRemembered("claude-api", opts)) return { ok: false, code: "quota-exceeded" };
   try {
-    const response = await fetchImpl(ANTHROPIC_MODELS_URL, {
+    const response = await fetchImpl(anthropicUrl("/v1/models"), {
       headers: {
         "x-api-key": key,
         "anthropic-version": ANTHROPIC_VERSION,
@@ -193,14 +192,14 @@ async function testConnection(
  * yields no model list at all.
  */
 async function listModels(opts: ProviderRuntimeOptions): Promise<string[]> {
-  return (await listCatalog(opts)).map((m) => m.id);
+  return (await listCatalog(opts)).models.map((m) => m.id);
 }
 
 /** listModels() with each model's `display_name` and `created_at` (as Unix seconds). */
-async function listCatalog(opts: ProviderRuntimeOptions): Promise<CatalogModel[]> {
+async function listCatalog(opts: ProviderRuntimeOptions): Promise<Catalog> {
   const key = opts.apiKey?.trim();
   if (!key) throw new Error("no key");
-  const response = await fetchImpl(`${ANTHROPIC_MODELS_URL}?limit=1000`, {
+  const response = await fetchImpl(anthropicUrl("/v1/models?limit=1000"), {
     headers: { "x-api-key": key, "anthropic-version": ANTHROPIC_VERSION },
     redirect: "error",
     signal: AbortSignal.timeout(TEST_CONNECTION_DEFAULT_TIMEOUT_MS),
@@ -217,7 +216,7 @@ async function listCatalog(opts: ProviderRuntimeOptions): Promise<CatalogModel[]
     if (created > 0) entry.created = created;
     catalog.push(entry);
   }
-  return catalog;
+  return { models: catalog };
 }
 
 /**
@@ -338,7 +337,10 @@ async function* streamChat(
   if (!key) {
     throw new ModelUnavailableError("no Anthropic API key configured — add one in Coati settings");
   }
-  const model = opts.model?.trim() || CLAUDE_API_DEFAULT_MODEL;
+  // Coati never picks a model online: without one chosen, the chat names the problem.
+  const model = opts.model?.trim();
+  if (!model) throw new ModelUnavailableError(t("testConnection.noModel", built.lang ?? opts.lang ?? DEFAULT_LANG));
+  const messagesUrl = anthropicUrl("/v1/messages");
 
   const abortController = new AbortController();
   if (opts.signal) {
@@ -381,7 +383,7 @@ async function* streamChat(
   try {
     let response: Response;
     try {
-      response = await fetchImpl(ANTHROPIC_API_URL, {
+      response = await fetchImpl(messagesUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -538,7 +540,6 @@ export const claudeApiProvider: ModelProvider = {
   listModels,
   listCatalog,
   streamAnswer,
-  defaultModel: CLAUDE_API_DEFAULT_MODEL,
   // docs/PROTOCOL.md: every claude-api
   // model understands an attached image — static, not per-model.
   vision: true,

@@ -329,7 +329,7 @@ function fakeClaudeModelsFetch(status: number, ids: string[] = []): typeof fetch
 }
 
 describe("models.list — claude-api offers only what the API returns", () => {
-  test("lists the API's models; a remembered model absent from them is forgotten", async () => {
+  test("lists the API's models; none is picked in place of a remembered model they lack", async () => {
     __setOllamaFetch(makeFakeOllamaFetch({ tags: [] }));
     __setClaudeApiFetch(fakeClaudeModelsFetch(200, ["claude-sonnet-x", "claude-haiku-x"]));
 
@@ -345,7 +345,7 @@ describe("models.list — claude-api offers only what the API returns", () => {
       "claude-sonnet-x",
       "claude-haiku-x",
     ]);
-    expect(msg.current.model).toBe("claude-sonnet-x");
+    expect(msg.current.model).toBe("claude-opus-5");
     ws.close();
   });
 

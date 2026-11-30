@@ -19,6 +19,8 @@ import {
   sizeInGb,
 } from "../../extension/lib/model-list.js";
 import { computeFit, FIT_CONSTANTS as BROKER_FIT_CONSTANTS } from "../../broker/src/host.ts";
+import { arrangeLocal, arrangeOnline } from "../../extension/lib/model-choice.js";
+import { pricePer100 } from "../../extension/lib/setup-data.js";
 
 const ROMAIN = { ramGb: 16, vramGb: 6.4, unifiedMemory: false };
 const MAC_16 = { ramGb: 16, vramGb: null, unifiedMemory: true };
@@ -139,14 +141,6 @@ describe("model-list helpers", () => {
     expect(shortModelName(undefined)).toBe("");
   });
 
-  test("shortModelName shows Claude ids as family and version", () => {
-    expect(shortModelName("claude-sonnet-5-5")).toBe("Sonnet 5.5");
-    expect(shortModelName("claude-haiku-4-5-20251001")).toBe("Haiku 4.5");
-    expect(shortModelName("claude-fable-5")).toBe("Fable 5");
-    expect(shortModelName("anthropic/claude-opus-4-1")).toBe("Opus 4.1");
-    expect(shortModelName("claude-3-5-sonnet-20241022")).toBe("claude-3-5-sonnet-20241022");
-  });
-
   test("sizeInGb rounds to one decimal, null when unknown", () => {
     expect(sizeInGb(2_600_000_000)).toBe(2.6);
     expect(sizeInGb(2_049_999_999)).toBe(2);
@@ -248,33 +242,106 @@ describe("slow model advice (plan-ollama-rapide-07-10.md, points 4 and 6)", () =
     expect(groupModels(reply).local[1].contextTokens).toBeUndefined();
   });
 
-  test("groupByProvider: Claude by family, newest first; others alphabetical", () => {
-    const e = (provider: string, model: string) => ({ provider, model });
+  test("groupByProvider: each service flat, newest first by date, else in its own order", () => {
+    const e = (provider: string, model: string, created?: number) => ({ provider, model, created });
     const groups = groupByProvider(
       [
-        e("claude-cli", "claude-haiku-4-5"),
-        e("claude-cli", "claude-sonnet-4-5"),
-        e("claude-cli", "claude-3-5-sonnet-20241022"),
-        e("claude-cli", "claude-opus-4-1-20250805"),
-        e("claude-cli", "claude-sonnet-5-5"),
-        e("claude-cli", "claude-fable-5"),
-        e("claude-cli", "claude-opus-5"),
+        e("claude-api", "b", 100),
+        e("claude-api", "undated"),
+        e("claude-api", "a", 300),
         e("ollama", "qwen3:8b"),
         e("ollama", "gemma3:12b"),
-        e("ollama", "llama3.2:latest"),
       ],
       (entry) => (entry.provider === "ollama" ? "Ollama" : "Claude"),
     );
     expect(groups.map((g) => g.label)).toEqual(["Claude", "Ollama"]);
-    const claude = groups[0];
-    expect(claude.families?.map((f) => f.family)).toEqual(["fable", "opus", "sonnet", "haiku"]);
-    expect(claude.families?.map((f) => f.entries.map((x) => x.model))).toEqual([
-      ["claude-fable-5"],
-      ["claude-opus-5", "claude-opus-4-1-20250805"],
-      ["claude-sonnet-5-5", "claude-sonnet-4-5", "claude-3-5-sonnet-20241022"],
-      ["claude-haiku-4-5"],
-    ]);
-    expect(groups[1].families).toBeNull();
-    expect(groups[1].entries.map((x) => x.model)).toEqual(["gemma3:12b", "llama3.2:latest", "qwen3:8b"]);
+    expect(groups.map((g) => g.entries.map((x) => x.model))).toEqual([["a", "b", "undated"], ["qwen3:8b", "gemma3:12b"]]);
+  });
+});
+
+describe("model choice (lib/model-choice.js) — what does not work is hidden, nothing is ranked", () => {
+  const DAY = 86400;
+  const rates = (prompt: unknown, completion: unknown) => ({ prompt, completion });
+  const catalog = [
+    { id: "a/paid-old", name: "Paid Old", created: 100 * DAY, price: "paid", usdPerToken: rates(1e-6, 2e-6) },
+    { id: "a/free-new:free", name: "Free New", created: 300 * DAY, price: "free", usdPerToken: rates(0, 0) },
+    { id: "router/auto", name: "Router" },
+    { id: "b/cheap", name: "Cheap", created: 200 * DAY, price: "paid", usdPerToken: rates(1e-7, 2e-7) },
+    { id: "b/broken", created: 250 * DAY, price: "paid", usdPerToken: rates(-1, -1) },
+    { id: "c/undated:free", price: "free" },
+    { name: "no id" },
+  ];
+  const ids = (out: { models: { id: string }[] }) => out.models.map((m) => m.id);
+
+  test("newest first, undated after in the service's order; the label is the name, else the id", () => {
+    const out = arrangeOnline(catalog);
+    expect(ids(out)).toEqual(["a/free-new:free", "b/broken", "b/cheap", "a/paid-old", "router/auto", "c/undated:free"]);
+    expect(out.models.find((m) => m.id === "b/broken")?.label).toBe("b/broken");
+    expect(out.hidden).toEqual([]);
+    expect(out.sorts).toEqual(["newest", "cheapest"]);
+  });
+
+  test("cheapest: free at 0 first, then by price, an unknown price last (never free, never negative)", () => {
+    const out = arrangeOnline(catalog, { sort: "cheapest" });
+    expect(ids(out)).toEqual(["a/free-new:free", "c/undated:free", "b/cheap", "a/paid-old", "b/broken", "router/auto"]);
+    const price = (id: string) => out.models.find((m) => m.id === id)?.pricePer100;
+    expect(price("c/undated:free")).toBe(0);
+    expect(price("b/cheap")).toBeCloseTo(0.04, 9);
+    expect(price("b/broken")).toBeNull();
+    expect(price("router/auto")).toBeNull();
+    for (const bad of [undefined, rates(1e-6, undefined), rates("0.000001", "0.000002"), rates(Number.NaN, 0), rates(0, -1e-6)]) {
+      expect(pricePer100(bad)).toBeNull();
+    }
+  });
+
+  test("no price known: only the newest sort, a cheapest request ignored", () => {
+    const plain = [{ id: "x", created: 1 }, { id: "y", created: 2 }];
+    const out = arrangeOnline(plain, { sort: "cheapest" });
+    expect(out.sorts).toEqual(["newest"]);
+    expect(ids(out)).toEqual(["y", "x"]);
+    expect(out.models[0]).toEqual({ id: "y", label: "y", price: null, pricePer100: null, created: 2 });
+  });
+
+  test("search by id or name, case-insensitive; the hidden counts do not move", () => {
+    expect(ids(arrangeOnline(catalog, { query: " CHEAP " }))).toEqual(["b/cheap"]);
+    expect(ids(arrangeOnline(catalog, { query: "paid old" }))).toEqual(["a/paid-old"]);
+    expect(ids(arrangeOnline(catalog, { query: "zzz" }))).toEqual([]);
+    const searched = arrangeOnline(catalog, { query: "zzz", account: { boughtCredit: false } });
+    expect(searched.hidden).toEqual([{ reason: "needs-credit", count: 4 }]);
+  });
+
+  test("an account without credit: only free models, the rest counted (unknown price included); the model in use stays", () => {
+    const out = arrangeOnline(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 7 } });
+    expect(ids(out)).toEqual(["a/free-new:free", "c/undated:free"]);
+    expect(out.hidden).toEqual([{ reason: "not-chat", count: 7 }, { reason: "needs-credit", count: 4 }]);
+    const inUse = arrangeOnline(catalog, { account: { boughtCredit: false }, current: "a/paid-old" });
+    expect(ids(inUse)).toContain("a/paid-old");
+    expect(inUse.hidden).toEqual([{ reason: "needs-credit", count: 3 }]);
+    expect(arrangeOnline(catalog, { account: { boughtCredit: true }, catalogHidden: { notChat: 0 } }).hidden).toEqual([]);
+    expect(arrangeOnline(undefined)).toEqual({ models: [], hidden: [], sorts: ["newest"] });
+  });
+
+  const local = (model: string, fit?: string, extra = {}) => ({ provider: "ollama", model, local: true, fit, ...extra });
+  const fresh = { provider: "ollama", model: null };
+
+  test("local: a model too big for this computer is counted, unless loaded or in use", () => {
+    const entries = [local("qwen3:4b", "gpu"), local("big:70b", "too-big"), local("big2:70b", "too-big", { gpuPercent: 40 })];
+    const out = arrangeLocal(entries, { current: fresh });
+    expect(out.models.map((e) => e.model)).toEqual(["qwen3:4b", "big2:70b"]);
+    expect(out.hidden).toEqual([{ reason: "too-big", count: 1 }]);
+    const inUse = arrangeLocal(entries, { current: { provider: "ollama", model: "big:70b" } });
+    expect(inUse.models.map((e) => e.model)).toContain("big:70b");
+    expect(inUse.hidden).toEqual([]);
+  });
+
+  test("local preselect: a fresh install's only model known to fit, nothing otherwise", () => {
+    const one = [local("qwen3:4b", "shared"), local("big:70b", "too-big")];
+    expect(arrangeLocal(one, { current: fresh }).preselect).toEqual({ model: "qwen3:4b", reason: "only-fit" });
+    expect(arrangeLocal([local("a", "gpu"), local("b", "shared")], { current: fresh }).preselect).toBeNull();
+    expect(arrangeLocal(one, { current: { provider: "ollama", model: "qwen3:4b" } }).preselect).toBeNull();
+    expect(arrangeLocal(one, { current: { provider: "openai-compat", model: null } }).preselect).toBeNull();
+    expect(arrangeLocal([local("a", "gpu"), local("b")], { current: fresh }).preselect).toBeNull();
+    expect(arrangeLocal([local("a")], { current: fresh }).preselect).toBeNull();
+    expect(arrangeLocal([local("big:70b", "too-big")], { current: fresh })).toEqual({ models: [], hidden: [{ reason: "too-big", count: 1 }], preselect: null });
   });
 });

@@ -11,7 +11,6 @@ import {
   streamAnswer,
   claudeApiProvider,
   CLAUDE_API_AUTH_MESSAGE,
-  CLAUDE_API_DEFAULT_MODEL,
   __setFetchImplForTests,
   __resetFetchImplForTests,
 } from "../src/providers/claude-api.ts";
@@ -177,7 +176,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
 
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const events = [];
-    for await (const event of streamAnswer(built, { apiKey: "sk-ant-secret-value" })) {
+    for await (const event of streamAnswer(built, { apiKey: "sk-ant-secret-value", model: "claude-opus-5" })) {
       events.push(event);
     }
     expect(events).toEqual([
@@ -188,7 +187,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     expect(capturedUrl).toBe("https://api.anthropic.com/v1/messages");
     expect(capturedHeaders["x-api-key"]).toBe("sk-ant-secret-value");
     expect(capturedHeaders["anthropic-version"]).toBe("2023-06-01");
-    expect(capturedBody.model).toBe(CLAUDE_API_DEFAULT_MODEL);
+    expect(capturedBody.model).toBe("claude-opus-5");
     expect(capturedBody.stream).toBe(true);
     expect(capturedBody.messages).toEqual([{ role: "user", content: built.prompt }]);
   });
@@ -201,7 +200,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
           `data: ${JSON.stringify({ type: "error", error: { type, message: "boom" } })}`,
         ])) as unknown as typeof fetch);
       const drain = async () => {
-        for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "x" }), { apiKey: "k" })) {
+        for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "x" }), { apiKey: "k", model: "m" })) {
           // draining
         }
       };
@@ -223,7 +222,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
       text: "what's on screen?",
       image: { mediaType: "image/jpeg", data: "Zm9v", width: 800, height: 600 },
     });
-    for await (const _e of streamAnswer(built, { apiKey: "k" })) {
+    for await (const _e of streamAnswer(built, { apiKey: "k", model: "m" })) {
       // draining
     }
 
@@ -267,6 +266,23 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     expect(fetchCalled).toBe(false);
   });
 
+  test("no model chosen fails as model-unavailable naming it, without any network call: none is picked", async () => {
+    let fetchCalled = false;
+    __setFetchImplForTests((async () => {
+      fetchCalled = true;
+      throw new Error("should not be called");
+    }) as unknown as typeof fetch);
+    const built = buildPrompt({ kind: "chat", text: "salut" });
+    const iterate = async () => {
+      for await (const _event of streamAnswer(built, { apiKey: "sk-ant-k" })) {
+        // draining
+      }
+    };
+    await expect(iterate()).rejects.toThrow(/No model configured/);
+    await expect(iterate()).rejects.toBeInstanceOf(ModelUnavailableError);
+    expect(fetchCalled).toBe(false);
+  });
+
   // I3: a fetch()-level failure must never echo its
   // own message text (which could, in principle, repeat request details) into
   // the error the panel displays — a fixed, generic message only.
@@ -278,7 +294,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -296,7 +312,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "sk-ant-should-never-leak" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "sk-ant-should-never-leak", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -316,7 +332,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -333,7 +349,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -358,7 +374,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -377,7 +393,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -393,7 +409,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -413,7 +429,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -428,7 +444,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -450,7 +466,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -465,7 +481,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -481,7 +497,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
       const built = buildPrompt({ kind: "chat", text: "salut" });
       const err = await (async () => {
         try {
-          for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+          for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
             // draining
           }
         } catch (e) {
@@ -497,7 +513,7 @@ describe("claude-api streamAnswer — end to end against a fake fetch", () => {
     const built = buildPrompt({ kind: "chat", text: "salut" });
     const err = await (async () => {
       try {
-        for await (const _event of streamAnswer(built, { apiKey: "k" })) {
+        for await (const _event of streamAnswer(built, { apiKey: "k", model: "m" })) {
           // draining
         }
       } catch (e) {
@@ -554,7 +570,7 @@ describe("claude-api testConnection (goal U2)", () => {
     for (const res of [() => new Response("{}", { status: 402 }), () => Response.json({ error: { type: "billing_error" } }, { status: 400 })]) {
       __setFetchImplForTests((async () => res()) as unknown as typeof fetch);
       expect(await claudeApiProvider.testConnection!({ apiKey: "sk-ant-x" })).toEqual({ ok: false, code: "quota-exceeded" });
-      expect(await claudeApiProvider.checkStatus({ apiKey: "sk-ant-x" })).toEqual({ state: "ko", reason: "quota-exceeded" });
+      expect(await claudeApiProvider.checkStatus({ apiKey: "sk-ant-x", model: "m" })).toEqual({ state: "ko", reason: "quota-exceeded" });
     }
   });
 

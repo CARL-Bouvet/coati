@@ -108,7 +108,7 @@ describe("firstRunChecks (T51)", () => {
     expect(firstRunChecks({ ...facts, providerState: "ok" }).model).toBe("ok");
     expect(firstRunChecks({ ...facts, providerState: "ko", modelAnswered: true }).model).toBe("ok");
     expect(firstRunChecks({ ...facts, providerState: "ko" }).model).toBe("missing");
-    expect(firstRunChecks({ ...facts, providerState: "unknown" }).model).toBe("missing");
+    expect(firstRunChecks({ ...facts, providerState: "unknown" }).model).toBe("pending");
     expect(firstRunChecks(facts).model).toBe("pending");
   });
 
@@ -154,7 +154,7 @@ describe("voie B — static invariants", () => {
       "welcome/welcome.html",
       "welcome/welcome.css",
       "welcome/welcome.js",
-      "lib/model-provider-presets.js",
+      "lib/provider-data.js",
     ]) {
       expect(fp).toContain(`"${f}"`);
     }

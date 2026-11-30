@@ -4,7 +4,7 @@
 
 import { t } from "./lib/i18n-page.js";
 import { commandLine } from "./lib/command-line.js";
-import { OLLAMA_SPEEDUP } from "./lib/setup-data.js";
+import { OLLAMA, OLLAMA_SPEEDUP } from "./lib/setup-data.js";
 
 const OS_NAMES = { windows: "Windows", mac: "macOS", linux: "Linux" };
 
@@ -16,22 +16,6 @@ export function detectOs(nav = globalThis.navigator) {
   if (raw.startsWith("mac")) return "mac";
   if (raw.includes("linux") && !raw.includes("android")) return "linux";
   return null;
-}
-
-function uiLocale() {
-  return (document.documentElement.lang || "fr").replace("_", "-");
-}
-
-export function formatUsd(amount) {
-  try {
-    return new Intl.NumberFormat(uiLocale(), {
-      style: "currency",
-      currency: "USD",
-      maximumSignificantDigits: 1,
-    }).format(amount);
-  } catch {
-    return `$${amount}`;
-  }
 }
 
 // --- Tiny DOM helper (this file only) -----------------------------------------
@@ -84,7 +68,7 @@ export function mountOllamaSpeedup() {
   speedupBody.append(el("p", "setup-text", t("setup_speedup_check")));
   const speedupLinks = el("p", "setup-links");
   speedupLinks.append(
-    externalLink(OLLAMA_SPEEDUP.faqUrl, t("setup_speedup_faq")),
+    externalLink(OLLAMA.faqUrl, t("setup_speedup_faq")),
     externalLink(OLLAMA_SPEEDUP.issueUrl, t("setup_speedup_report")),
   );
   speedupBody.append(speedupLinks);

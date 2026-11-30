@@ -7,7 +7,9 @@
 | `extension/panel/` | ~7,500 | side panel: chat, page reading, "Show" (with its level slider), screenshot, history, guided tour (`tour.js`, the header's "?") (40 files) |
 | `extension/` root + `options/` | ~4,100 | settings page (`options.css` ~1,500, setup tutorial ~790) |
 | `extension/content/` | ~2,600 | page reading (`extract/`, 9 files; `extract-dev.js`, dev level) + "Show" pointer |
-| `extension/lib/` | ~2,500 | shared helpers: i18n, pairing, key entry, model list, `components.css` + `icons.js` (buttons, cards, fields and line icons shared by the panel, the settings page and "My prompts"), `structured-data.js` (JSON-LD/microdata product data read from opened result pages) |
+| `extension/lib/` | ~2,500 | shared helpers: i18n, pairing, key entry, model list, `components.css` + `icons.js` (buttons, cards, fields and line icons shared by the panel, the settings page and "My prompts"), `structured-data.js` (JSON-LD/microdata product data read from opened result pages), `provider-data.js` (what Coati knows of each model service, as plain JSON data with its sentences in every language, read only through `setup-data.js`) |
+| — `extension/lib/model-choice.js` | new | what a model chooser lists, as data (no DOM): online, newest or cheapest first and the models that cannot answer counted by reason; locally, the models too big counted and a fresh install's only model that fits picked |
+| — `extension/lib/model-chooser.js` | new | the online model chooser drawn from it (search, sort, rows with their price, the hidden lines), in the access block and the settings page |
 | `extension/_locales/` | ~2,700 | en/fr/zh_CN text (~890 each) |
 | `extension/prompts/` | ~1,300 | "My prompts" page |
 | `extension/background/` | ~760 | service worker (connection to the local program) |
@@ -15,6 +17,7 @@
 | `extension/vendor/` | ~3,400 | SortableJS (third-party, prompt drag-and-drop) |
 | `broker/src/` | ~11,400 | local program: handshake, protocol, model prompts, settings |
 | — `broker/src/providers/` | ~2,400 | Ollama, OpenAI-compatible, Claude API, ChatGPT (`chatgpt.ts`: Responses API with the user's plan) |
+| — `broker/src/provider-data.ts` | ~230 | the provider data of `extension/lib/provider-data.js` for the broker: the copy in use, the validator a published copy must pass |
 | — `broker/src/chatgpt-auth.ts` | new | "Sign in with ChatGPT": authorize URL, code exchange, ID token check, refresh, revoke, `chatgpt-auth.json` |
 | `broker/test/` | ~17,400 | unit + integration tests |
 | `broker/src/install/`, `packaging/` | ~450 | `--install` / `--uninstall` for Linux/macOS/Windows, systemd/launchd/Native Messaging templates |
@@ -55,7 +58,7 @@ A module is a `.ts`/`.js` file named by an absolute path in `config.json`'s `mod
 dynamically at broker startup — never from a relative path, never from a URL. It exports a
 default `createProvider(host, options)` returning a `ModelProvider`: `id`, `label`,
 `isAvailable()`, `checkStatus()`, `streamAnswer()`, and optionally `listModels()`,
-`defaultModel`, `testConnection()`, `vision`. `host` gives it `buildSystemPrompt`,
+`testConnection()`, `vision`. `host` gives it `buildSystemPrompt`,
 `MODEL_TIMEOUT_MS`, the error classes to throw, and a prefixed logger — never a path into the
 broker's own source. A module that fails to load is logged and skipped, never fatal. Full
 interface and example: `docs/PROTOCOL.md`, "Model providers".

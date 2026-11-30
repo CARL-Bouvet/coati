@@ -141,6 +141,7 @@ export {
   type SettingsMessage,
   type CompatServiceInfo,
   type CatalogModel,
+  type CatalogHidden,
   type OpenRouterAccount,
   type ChatGptAccount,
   type SettingsTestResultMessage,

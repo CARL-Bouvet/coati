@@ -11,6 +11,7 @@ import {
   streamAnswer as ollamaStreamAnswer,
   computeContextTokens,
   ollamaContentChars,
+  ollamaPromptChars,
   ollamaProvider,
   warmupModel,
   __setFetchImplForTests,
@@ -411,6 +412,32 @@ describe("streamAnswer — page content sized with ollamaContentChars keeps the 
   test("a few characters more fall back to a larger per-request window", async () => {
     const { numCtx, contextTokens } = await numCtxFor(10);
     expect(numCtx).toBeGreaterThan(contextTokens);
+  });
+});
+
+describe("streamAnswer — history grows num_ctx by steps", () => {
+  test("two entries that overflow the fixed 8192 window but fit 16384 are sent whole at num_ctx 16384", async () => {
+    __overrideCapacityForTests({ ramGb: 32, vramGb: 8 });
+    let body: { options: { num_ctx: number }; messages: { role: string }[] } | undefined;
+    __setFetchImplForTests(
+      fakeOllamaFetch(async (init) => {
+        body = JSON.parse(String(init.body));
+        return ndjsonResponse([{ message: { content: "ok" } }, { done: true, prompt_eval_count: 1, eval_count: 1 }]);
+      }),
+    );
+    const history = [
+      { role: "user" as const, text: "a".repeat(11_000) },
+      { role: "assistant" as const, text: "b".repeat(11_000) },
+    ];
+    const built = buildPrompt({ kind: "chat", text: "next", history });
+    expect(Math.ceil((ollamaPromptChars(built) + 22_000) / 3) + 1024).toBeGreaterThan(8192);
+    let historyKept: number | undefined;
+    for await (const e of ollamaStreamAnswer(built, { ...OLLAMA_OPTS, timeoutMs: 5000 })) {
+      if (e.kind === "usage") historyKept = e.historyKept;
+    }
+    expect(body?.options.num_ctx).toBe(16384);
+    expect(body?.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(historyKept).toBe(2);
   });
 });
 

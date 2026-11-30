@@ -231,7 +231,7 @@ describe("settings.set — apiKey is write-only", () => {
     expect(raw).not.toContain("apiKey");
     const msg = JSON.parse(raw) as SettingsMessage;
     expect(msg.type).toBe("settings");
-    expect(msg.provider).toBe("claude-api");
+    expect(msg.provider).toBe("ollama");
     ws.close();
   });
 
@@ -273,7 +273,7 @@ describe("settings.set — apiKey is write-only", () => {
     let onDisk = JSON.parse(readFileSync(join(configDir, "config.json"), "utf8"));
     expect(onDisk.apiKeys["claude-api"]).toBe("sk-ant-to-forget");
 
-    ws.send(JSON.stringify({ type: "settings.set", id: "k6", apiKey: "" }));
+    ws.send(JSON.stringify({ type: "settings.set", id: "k6", provider: "claude-api", apiKey: "" }));
     await nextMessage(ws);
     onDisk = JSON.parse(readFileSync(join(configDir, "config.json"), "utf8"));
     expect(onDisk.apiKeys).toBeUndefined();
@@ -376,7 +376,7 @@ describe("settings.test", () => {
     let calledUrl = "";
     let calledMethod = "";
     __setClaudeApiFetch((async (url: string, init?: RequestInit) => {
-      calledUrl = String(url);
+      calledUrl ||= String(url);
       calledMethod = init?.method ?? "GET";
       return new Response(JSON.stringify({ data: [] }), { status: 200 });
     }) as unknown as typeof fetch);
@@ -466,18 +466,36 @@ describe("settings.test", () => {
     ws.close();
   });
 
-  test("a service key is checked before any model is chosen; a provider switch never carries the old model", async () => {
-    __setOpenAiFetch((async () => Response.json({ data: [{ id: "m1" }] })) as unknown as typeof fetch);
+  test("a key or a check never selects a service; picking a model in it does", async () => {
+    const B = "http://127.0.0.1:1234/v1";
+    __setOpenAiFetch((async () => Response.json({ data: [{ id: "m1" }, { id: "m2" }] })) as unknown as typeof fetch);
     const server = boot();
     const ws = await connectAndAuth(server);
+    ws.send(JSON.stringify({ type: "settings.set", id: "nm0", provider: "openai-compat", baseUrl: "http://127.0.0.1:5678/v1", model: "old-m" }));
+    await nextMessage(ws);
     ws.send(JSON.stringify({ type: "settings.set", id: "nm1", provider: "ollama", model: "llama3.2" }));
     await nextMessage(ws);
-    ws.send(JSON.stringify({ type: "settings.set", id: "nm2", provider: "claude-api" }));
+    ws.send(JSON.stringify({ type: "settings.set", id: "nm2", provider: "openai-compat", baseUrl: B, apiKey: "sk-oc-no-model" }));
+    const keyed = (await nextMessage(ws)) as SettingsMessage;
+    expect(keyed).toMatchObject({ provider: "ollama", model: "llama3.2" });
+    expect(keyed.baseUrl).toBeUndefined();
+    expect(keyed.services).toContainEqual({ baseUrl: B, hasKey: true });
+    ws.send(JSON.stringify({ type: "settings.test", id: "nm3", provider: "openai-compat", baseUrl: B }));
+    const tested = (await nextMessage(ws)) as SettingsTestResultMessage;
+    expect(tested.ok).toBe(true);
+    expect(tested.catalog?.map((m) => m.id)).toEqual(["m1", "m2"]);
+    ws.send(JSON.stringify({ type: "settings.set", id: "nm4", provider: "openai-compat", baseUrl: B, model: "m2" }));
+    const picked = (await nextMessage(ws)) as SettingsMessage;
+    expect(picked).toMatchObject({ provider: "openai-compat", baseUrl: B, model: "m2" });
+    expect(picked.services).toContainEqual({ baseUrl: "http://127.0.0.1:5678/v1", model: "old-m", hasKey: false });
+    // Moving from the active service to another with a model leaves the one left with its own model.
+    ws.send(JSON.stringify({ type: "settings.set", id: "nm4b", provider: "openai-compat", baseUrl: "http://127.0.0.1:5678/v1", model: "new-m" }));
+    const moved = (await nextMessage(ws)) as SettingsMessage;
+    expect(moved.services).toContainEqual({ baseUrl: B, model: "m2", hasKey: true });
+    expect(moved.services).toContainEqual({ baseUrl: "http://127.0.0.1:5678/v1", model: "new-m", hasKey: false });
+    // A provider switch never carries the old model.
+    ws.send(JSON.stringify({ type: "settings.set", id: "nm5", provider: "claude-api" }));
     expect(((await nextMessage(ws)) as SettingsMessage).model).toBeUndefined();
-    ws.send(JSON.stringify({ type: "settings.set", id: "nm3", provider: "openai-compat", baseUrl: "http://127.0.0.1:1234/v1", apiKey: "sk-oc-no-model" }));
-    expect(((await nextMessage(ws)) as SettingsMessage).model).toBeUndefined();
-    ws.send(JSON.stringify({ type: "settings.test", id: "nm4", provider: "openai-compat" }));
-    expect(((await nextMessage(ws)) as SettingsTestResultMessage).ok).toBe(true);
     ws.close();
   });
 
@@ -490,27 +508,37 @@ describe("settings.test", () => {
               { id: "maker-a/model-1:free", name: "Maker A: Model 1 (free)", created: 1760000000, pricing: { prompt: "0", completion: "0" } },
               { id: "maker-b/model-2", created: 1750000000, pricing: { prompt: "0.000001", completion: "0" } },
               { id: "maker-c/router", pricing: { prompt: "-1", completion: "-1" } },
+              { id: "maker-d/painter", architecture: { output_modalities: ["image"] } },
+              { id: "maker-e/odd", pricing: { prompt: "0", completion: "n/a" } },
             ],
           })) as unknown as typeof fetch);
     __setClaudeApiFetch((async () =>
       Response.json({ data: [{ id: "claude-x-1", display_name: "Claude X 1", created_at: "2026-01-02T00:00:00Z" }] })) as unknown as typeof fetch);
     const server = boot();
     const ws = await connectAndAuth(server);
-    ws.send(JSON.stringify({ type: "settings.set", id: "cat1", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1", apiKey: "sk-or-v1-catalog-test" }));
+    ws.send(JSON.stringify({ type: "settings.set", id: "cat0", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1", apiKey: "sk-or-v1-catalog-test" }));
+    await nextMessage(ws);
+    ws.send(JSON.stringify({ type: "settings.set", id: "cat1", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1", model: "maker-a/model-1:free" }));
     const openRouter = (await nextMessage(ws)) as SettingsMessage;
-    expect(openRouter.models).toEqual(["maker-a/model-1:free", "maker-b/model-2", "maker-c/router"]);
+    expect(openRouter.models).toEqual(["maker-a/model-1:free", "maker-b/model-2", "maker-c/router", "maker-e/odd"]);
     expect(openRouter.catalog).toEqual([
       { id: "maker-a/model-1:free", name: "Maker A: Model 1 (free)", maker: "maker-a", created: 1760000000, price: "free", usdPerToken: { prompt: 0, completion: 0 } },
       { id: "maker-b/model-2", maker: "maker-b", created: 1750000000, price: "paid", usdPerToken: { prompt: 0.000001, completion: 0 } },
+      // A negative (variable) or non-numeric rate: price unknown, never free.
       { id: "maker-c/router", maker: "maker-c" },
+      { id: "maker-e/odd", maker: "maker-e" },
     ]);
+    expect(openRouter.catalogHidden).toEqual({ notChat: 1 });
+    ws.send(JSON.stringify({ type: "settings.test", id: "cat1t", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1" }));
+    expect(((await nextMessage(ws)) as SettingsTestResultMessage).catalogHidden).toEqual({ notChat: 1 });
     // The settings page turns the rates into the price of the guide's typical question (3,000 tokens in).
     expect(usdPerQuestion(openRouter.catalog![1].usdPerToken!)).toBeCloseTo(0.003, 9);
     expect(openRouter.account).toEqual({ boughtCredit: false, freeRequests: { used: 12, limit: 50, remaining: 38 } });
-    ws.send(JSON.stringify({ type: "settings.set", id: "cat2", provider: "claude-api", apiKey: "sk-ant-catalog-test" }));
+    ws.send(JSON.stringify({ type: "settings.set", id: "cat2", provider: "claude-api", apiKey: "sk-ant-catalog-test", model: "claude-x-1" }));
     const claude = (await nextMessage(ws)) as SettingsMessage;
     expect(claude.catalog).toEqual([{ id: "claude-x-1", name: "Claude X 1", created: 1767312000 }]);
     expect(claude.account).toBeUndefined();
+    expect(claude.catalogHidden).toBeUndefined();
     ws.close();
   });
 
@@ -817,7 +845,7 @@ describe("oauth.start + /oauth/callback", () => {
     else process.env.COATI_OPENROUTER_API_BASE = savedBase;
   });
 
-  test("builds the authorization URL, then a valid callback stores the key, activates the provider and pushes settings", async () => {
+  test("builds the authorization URL, then a valid callback stores the key without selecting the service and pushes settings", async () => {
     const { server, configDir } = bootOAuth();
     const ws = await connectAndAuth(server);
     const url = await start(ws);
@@ -843,9 +871,8 @@ describe("oauth.start + /oauth/callback", () => {
 
     const settings = (await pushed) as SettingsMessage;
     expect(settings.type).toBe("settings");
-    expect(settings.provider).toBe("openai-compat");
-    expect(settings.baseUrl).toBe("https://openrouter.ai/api/v1");
-    expect(settings.services?.[0]?.hasKey).toBe(true);
+    expect(settings.provider).toBe("ollama");
+    expect(settings.services).toEqual([{ baseUrl: "https://openrouter.ai/api/v1", hasKey: true }]);
     expect(JSON.stringify(settings)).not.toContain(OR_KEY);
     expect(readFileSync(join(configDir, "config.json"), "utf8")).toContain(OR_KEY);
 
@@ -988,6 +1015,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
             earliest_refresh_at: fake.earliestRefreshAt,
           });
         }
+        if (path === "/models") return Response.json({ models: [{ slug: "gpt-x", display_name: "GPT X", visibility: "list" }] });
         return new Response("nope", { status: 404 });
       },
     });
@@ -1035,7 +1063,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     delete process.env.COATI_CHATGPT_API_BASE;
   });
 
-  test("first sign-in: authorize URL, exchange on the real port, 0600 file, provider pushed, no secret leaks", async () => {
+  test("first sign-in: authorize URL, exchange on the real port, 0600 file, settings pushed, ChatGPT not selected, no secret leaks", async () => {
     const { server, configDir, ws, url, res, pushed } = await firstSignIn();
     expect(url.origin + url.pathname).toBe("https://auth.openai.com/api/accounts/authorize");
     const q = url.searchParams;
@@ -1069,8 +1097,17 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     expect(stored).toMatchObject({ hostId: q.get("ext_agent_host_id"), clientId: CLIENT, subject: "sub-123", email: "me@example.com", accessToken: "AT-0", refreshToken: "RT-0", welcomed: false });
 
     const settings = (await pushed) as SettingsMessage;
-    expect(settings.provider).toBe("chatgpt");
+    // Only picking one of its models makes ChatGPT the active service.
+    expect(settings.provider).not.toBe("chatgpt");
     expect(JSON.stringify(settings)).not.toMatch(/eyJ|AT-0|RT-0/);
+    const tested = nextMessage(ws);
+    ws.send(JSON.stringify({ type: "settings.test", id: "t1", provider: "chatgpt" }));
+    expect(await tested).toMatchObject({
+      type: "settings.test-result",
+      ok: true,
+      account: { signedIn: true, email: "me@example.com", planUsage: true, welcomed: false },
+      catalog: [{ id: "gpt-x", name: "GPT X" }],
+    });
     expect(account()).toEqual({ signedIn: true, email: "me@example.com", planUsage: true, welcomed: false });
     expect(hasPlanUsage()).toBe(true);
     setWelcomed();
@@ -1172,7 +1209,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     ws.close();
   });
 
-  test("missing plan scope: tokens kept, planUsage false, provider switched, own page", async () => {
+  test("missing plan scope: tokens kept, planUsage false, provider unchanged, own page", async () => {
     const { server } = await bootChatGpt();
     const ws = await connectAndAuth(server);
     const url = await start(ws);
@@ -1181,7 +1218,12 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     const res = await callback(server, ok(url));
     expect(await res.text()).toContain(t("oauth.chatgpt-no-plan", "en"));
     expect(account()).toMatchObject({ signedIn: true, email: "me@example.com", planUsage: false });
-    expect(((await pushed) as SettingsMessage).provider).toBe("chatgpt");
+    expect(((await pushed) as SettingsMessage).provider).not.toBe("chatgpt");
+    const tested = nextMessage(ws);
+    ws.send(JSON.stringify({ type: "settings.test", id: "t1", provider: "chatgpt" }));
+    const result = (await tested) as Record<string, unknown>;
+    expect(result).toMatchObject({ ok: false, code: "auth-required", account: { signedIn: true, planUsage: false } });
+    expect(result.catalog).toBeUndefined();
     ws.close();
   });
 

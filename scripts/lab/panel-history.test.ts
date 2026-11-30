@@ -102,11 +102,11 @@ describe("historyAlertState", () => {
     expect(historyAlertState({ totalExchanges: HISTORY_MAX_EXCHANGES + 1, sentExchanges: HISTORY_MAX_EXCHANGES })).toBe("dropped");
   });
 
-  test("'dropped' when the broker reports keeping fewer entries than were sent", () => {
-    expect(historyAlertState({ totalExchanges: 3, sentExchanges: 3, historyKept: 4 })).toBe("dropped");
+  test("'dropped' when the last answer lost part of the history it was sent", () => {
+    expect(historyAlertState({ totalExchanges: 3, sentExchanges: 3, historyCut: true })).toBe("dropped");
   });
 
-  test("historyKept equal to what was sent is not 'dropped'", () => {
-    expect(historyAlertState({ totalExchanges: 3, sentExchanges: 3, historyKept: 6 })).toBeNull();
+  test("an answer that kept all it was sent is not 'dropped', even after the conversation grew", () => {
+    expect(historyAlertState({ totalExchanges: 2, sentExchanges: 2, historyCut: false })).toBeNull();
   });
 });

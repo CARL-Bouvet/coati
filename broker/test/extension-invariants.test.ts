@@ -85,32 +85,58 @@ describe("extension/ static invariants (docs/PROTOCOL.md)", () => {
 });
 
 describe("key input format check", () => {
-  test("a pasted command is refused; each service's prefix is required", async () => {
-    const { isValidKeyFormat } = await import("../../extension/lib/key-input.js");
-    expect(isValidKeyFormat("claude-api", undefined, "claude /login")).toBe(false);
-    expect(isValidKeyFormat("claude-api", undefined, "sk-ant-abc")).toBe(true);
-    expect(isValidKeyFormat("claude-api", undefined, "sk-abc")).toBe(false);
-    expect(isValidKeyFormat("claude-api", undefined, "sk-ant-oat01-abc")).toBe(false);
+  test("a pasted command is refused; each service's prefix is required, the same on both sides", async () => {
+    const extension = await import("../../extension/lib/key-input.js");
     const broker = await import("../src/key-format.ts");
-    expect(broker.isValidKeyFormat("claude-api", undefined, "sk-ant-oat01-abc")).toBe(false);
-    expect(broker.isValidKeyFormat("claude-api", undefined, "sk-ant-api03-abc")).toBe(true);
-    expect(isValidKeyFormat("openai-compat", "https://openrouter.ai/api/v1", "sk-abc")).toBe(false);
-    expect(isValidKeyFormat("openai-compat", "https://openrouter.ai/api/v1", "sk-or-abc")).toBe(true);
-    expect(isValidKeyFormat("openai-compat", "https://api.openai.com/v1", "sk-abc")).toBe(true);
-    expect(isValidKeyFormat("openai-compat", "http://localhost:1234/v1", "anything")).toBe(true);
-    expect(isValidKeyFormat("openai-compat", "http://localhost:1234/v1", "a b")).toBe(false);
+    const cases: Array<[string, string | undefined, string, boolean]> = [
+      ["claude-api", undefined, "claude /login", false],
+      ["claude-api", undefined, "sk-ant-abc", true],
+      ["claude-api", undefined, "sk-abc", false],
+      ["claude-api", undefined, "sk-ant-oat01-abc", false],
+      ["openai-compat", "https://openrouter.ai/api/v1", "sk-abc", false],
+      ["openai-compat", "https://openrouter.ai/api/v1", "sk-or-abc", true],
+      ["openai-compat", "https://api.openai.com/v1", "sk-abc", true],
+      ["openai-compat", "https://api.openai.com/v1", "key-abc", false],
+      ["openai-compat", "http://localhost:1234/v1", "anything", true],
+      ["openai-compat", "http://localhost:1234/v1", "a b", false],
+    ];
+    for (const [provider, baseUrl, key, valid] of cases) {
+      expect(extension.isValidKeyFormat(provider, baseUrl, key), `extension ${key}`).toBe(valid);
+      expect(broker.isValidKeyFormat(provider, baseUrl, key), `broker ${key}`).toBe(valid);
+    }
+  });
+});
+
+describe("provider data copies (broker/src/provider-data.ts)", () => {
+  test("the bundled copy passes; a copy naming a new site, plain http, a loose template or a missing language is refused", async () => {
+    const { validateProviderData, providerData } = await import("../src/provider-data.ts");
+    expect(validateProviderData(providerData()).ok).toBe(true);
+    const refused = (change: (copy: any) => void): string[] => {
+      const copy = structuredClone(providerData());
+      change(copy);
+      const result = validateProviderData(copy);
+      return result.ok ? [] : result.errors;
+    };
+    const openrouter = (copy: any) => copy.services.find((s: { id: string }) => s.id === "openrouter");
+    expect(refused((c) => (openrouter(c).baseUrl = "http://openrouter.ai/api/v1"))).toContain("services[1].baseUrl is not https");
+    expect(refused((c) => (openrouter(c).keysUrl = "https://evil.example/keys")).join()).toContain("unknown site");
+    expect(refused((c) => (c.local.ollama.downloadUrl = "https://evil.example/")).join()).toContain("unknown site");
+    expect(refused((c) => (openrouter(c).catalog.url = "https://openrouter.ai/api/v1/models")).join()).toContain("{baseUrl} or {origin}");
+    expect(refused((c) => (openrouter(c).catalog.url = "{origin}.evil.example/models")).join()).toContain("{baseUrl} or {origin}");
+    expect(refused((c) => delete openrouter(c).text.cost.zh_CN)).toContain("services[1].text.cost.zh_CN is missing");
+    expect(refused((c) => (c.serial = -1))).toContain("serial is not a non-negative integer");
+    // A published copy may change paths and texts on a known site.
+    expect(refused((c) => (openrouter(c).keysUrl = "https://openrouter.ai/keys"))).toEqual([]);
   });
 });
 
 describe("ChatGPT sign-in (extension side)", () => {
   const KEYS = [
     "common_provider_chatgpt",
-    "setup_online_purpose_chatgpt",
     "setup_chatgpt_welcome",
     "setup_chatgpt_got_it",
     "setup_chatgpt_allow_plan",
     "setup_chatgpt_allow_button",
-    "setup_chatgpt_manage_usage",
     "setup_chatgpt_revoke_unconfirmed",
     "model_pill_chatgpt_plan",
   ];
@@ -122,11 +148,10 @@ describe("ChatGPT sign-in (extension side)", () => {
     }
   });
 
-  test("the OAuth prefix map and the service entry carry chatgpt", () => {
-    const setup = readFileSync(join(EXTENSION_ROOT, "lib", "oauth-sign-in.js"), "utf8");
-    expect(setup).toContain('chatgpt: "https://auth.openai.com/api/accounts/authorize?"');
-    const data = readFileSync(join(EXTENSION_ROOT, "lib", "setup-data.js"), "utf8");
-    expect(data).toMatch(/id: "chatgpt",[^}]*oauth: "chatgpt"/s);
+  test("the chatgpt service signs in at OpenAI's authorize address", async () => {
+    const { PROVIDER_DATA } = await import("../../extension/lib/provider-data.js");
+    const chatgpt = PROVIDER_DATA.services.find((s: { id: string }) => s.id === "chatgpt");
+    expect(chatgpt?.signIn).toEqual({ kind: "chatgpt", urlPrefix: "https://auth.openai.com/api/accounts/authorize?" });
   });
 });
 

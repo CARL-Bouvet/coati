@@ -81,26 +81,35 @@
   // answer with a fresh `settings` carrying the request id, as the real
   // broker does — every older fixture keeps its silent settings.set.
   var settingsStore = fixture.settings ? JSON.parse(JSON.stringify(fixture.settings)) : null;
+  // `afterKey`: what the service's check finds once it has a key (catalog, account).
+  var checkExtra = {};
   function applySettingsSet(payload) {
     if (!settingsStore) settingsStore = { available: [] };
-    if (payload.provider !== undefined) settingsStore.provider = payload.provider;
-    if (payload.model !== undefined) settingsStore.model = payload.model || null;
-    if (payload.baseUrl !== undefined) settingsStore.baseUrl = payload.baseUrl || undefined;
+    // As the real broker: a key alone is stored for its service and selects nothing.
+    var keyOnly = payload.apiKey !== undefined && payload.model === undefined;
+    var target = payload.provider || (payload.baseUrl ? "openai-compat" : settingsStore.provider);
+    var baseUrl = keyOnly ? payload.baseUrl || settingsStore.baseUrl : payload.baseUrl;
+    if (!keyOnly) {
+      if (payload.provider !== undefined) settingsStore.provider = payload.provider;
+      if (payload.model !== undefined) settingsStore.model = payload.model || null;
+      if (payload.baseUrl !== undefined) settingsStore.baseUrl = payload.baseUrl || undefined;
+      baseUrl = settingsStore.baseUrl;
+    }
     // openai-compat keeps one `services[]` entry per address, its key flag included.
     var services = (settingsStore.services = settingsStore.services || []);
     var service = services.find(function (svc) {
-      return svc.baseUrl === settingsStore.baseUrl;
+      return svc.baseUrl === baseUrl;
     });
-    if (settingsStore.baseUrl && !service) services.push((service = { baseUrl: settingsStore.baseUrl, hasKey: false }));
+    if (baseUrl && !service) services.push((service = { baseUrl: baseUrl, hasKey: false }));
     if (payload.apiKey !== undefined) {
-      var target = payload.provider || settingsStore.provider;
       (settingsStore.available || []).forEach(function (entry) {
         if (entry.id === target) entry.configured = payload.apiKey !== "";
       });
       if (target === "openai-compat" && service) service.hasKey = payload.apiKey !== "";
-      // `afterKey`: what the service lists once it has a key (catalog, account).
-      if (payload.apiKey && fixture.afterKey) Object.assign(settingsStore, JSON.parse(JSON.stringify(fixture.afterKey)));
+      if (payload.apiKey && fixture.afterKey) checkExtra = JSON.parse(JSON.stringify(fixture.afterKey));
     }
+    // A model picked in the service the key was checked on: the local program now lists its models.
+    if (!keyOnly && payload.model) Object.assign(settingsStore, checkExtra);
     return Object.assign({ type: "settings", id: payload.id }, settingsStore);
   }
 
@@ -373,10 +382,11 @@
       } else if (payload.type === "settings.test") {
         // `testDelayMs`: holds the reply, to show the "checking" state.
         setTimeout(function () {
-          var result = (fixture.testResults && fixture.testResults[payload.provider]) || {
-            ok: true,
-            message: "OK",
-          };
+          var result = Object.assign(
+            {},
+            checkExtra,
+            (fixture.testResults && fixture.testResults[payload.provider]) || { ok: true, message: "OK" },
+          );
           dispatchToListeners({
             type: "coati:broker-message",
             message: Object.assign({ type: "settings.test-result", id: payload.id, provider: payload.provider }, result),

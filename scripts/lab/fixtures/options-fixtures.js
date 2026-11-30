@@ -196,8 +196,8 @@
       settings.baseUrl = "https://openrouter.ai/api/v1";
       settings.services = [{ baseUrl: "https://openrouter.ai/api/v1", hasKey: true, model: opts.model }];
       settings.account = { boughtCredit: Boolean(opts.credit), freeRequests: { used: 3, limit: 50, remaining: 47 } };
+      settings.catalogHidden = { notChat: 23 };
     }
-    if (opts.recent) settings.recentModels = opts.recent;
     return settings;
   }
   // ChatGPT plan active: `account` is what the broker sends (docs/PROTOCOL.md `settings`).
@@ -600,24 +600,19 @@
       permissions: [],
     },
 
-    // Online model picker (options/model-picker.js). OpenRouter, no credit
-    // bought, no model chosen yet: "Free only" on, the no-credit line.
+    // Online model chooser (options/model-picker.js, lib/model-chooser.js). OpenRouter, no credit
+    // bought, no model chosen yet: the free models only, the line counting the paid ones.
     "model-picker-no-credit": picker({}),
-    // Credit bought, a paid model in use: "Already used" on top (the models picked lately, one
-    // the service no longer lists left out), every price shown.
-    "model-picker-used": picker({
-      credit: true,
-      model: "mistralai/model-b-4",
-      recent: ["qwen/model-a-8", "retired/model-x", "mistralai/model-b-4", "ai21/model-a-4"],
-    }),
-    // A group unfolded ("Other versions (N)").
-    "model-picker-more": picker({ credit: true }, steps(click(".model-picker-more", 60))),
+    // Credit bought, a paid model in use: marked in the list, newest first, every price shown.
+    "model-picker-used": picker({ credit: true, model: "mistralai/model-b-4" }),
+    // "Cheapest" chosen: free first, then by price, the routers' unknown price last.
+    "model-picker-sorted": picker({ credit: true }, steps(fill("#modelPicker .model-chooser-sort", "cheapest", 60))),
     // Typing filters at once (id and name).
     "model-picker-search": picker({ credit: true }, steps(fill("#modelSearch", "qwen", 60))),
     "model-picker-no-match": picker({ credit: true }, steps(fill("#modelSearch", "zzz", 60))),
     // OpenRouter's routers: no fixed price, "price unknown".
     "model-picker-routers": picker({ credit: true }, steps(fill("#modelSearch", "router", 60))),
-    // A direct service: one group, no price, no switch.
+    // A direct service: no price, no sort.
     "model-picker-direct": picker({ direct: true, model: "claude-model-2" }),
 
     // Broker non connecté : encart "impossible d'afficher le modèle".

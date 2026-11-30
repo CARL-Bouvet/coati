@@ -116,26 +116,22 @@ export function buildHistoryForWire(conversation) {
 
 /**
  * Decides which discreet notice (if any) belongs above the composer right
- * now (docs/PROTOCOL.md). `historyKept` is the broker's own last-known
- * `done.historyKept` (undefined if no chat with history has completed yet,
- * or the feature isn't negotiated).
+ * now (docs/PROTOCOL.md). `historyCut` is true when the last answer's
+ * `done.historyKept` was below the entries that same request sent.
  *
  * - "dropped": either the panel's own 10-exchange cap already left some
- *   out (`totalExchanges > sentExchanges`), or the broker's last answer
- *   reports it kept fewer entries than were sent.
+ *   out (`totalExchanges > sentExchanges`), or the last answer was given
+ *   without part of the history it was sent.
  * - "long": `totalExchanges` has reached LONG_CONVERSATION_FROM_EXCHANGES,
  *   and nothing above already applies (dropped implies long too, but gets
  *   the more specific wording).
  * - null: neither — notice stays hidden.
  *
- * @param {{totalExchanges: number, sentExchanges: number, historyKept?: number}} state
+ * @param {{totalExchanges: number, sentExchanges: number, historyCut?: boolean}} state
  * @returns {"dropped" | "long" | null}
  */
-export function historyAlertState({ totalExchanges, sentExchanges, historyKept }) {
-  const sentEntries = sentExchanges * 2;
-  const droppedByPanelCap = totalExchanges > sentExchanges;
-  const droppedByProvider = typeof historyKept === "number" && historyKept < sentEntries;
-  if (droppedByPanelCap || droppedByProvider) return "dropped";
+export function historyAlertState({ totalExchanges, sentExchanges, historyCut }) {
+  if (totalExchanges > sentExchanges || historyCut === true) return "dropped";
   if (totalExchanges >= LONG_CONVERSATION_FROM_EXCHANGES) return "long";
   return null;
 }

@@ -10,8 +10,8 @@ import {
   type CoatiConfig,
 } from "../config.ts";
 import { getProviders, getProvider } from "../providers/registry.ts";
-import type { ModelProvider, ProviderRuntimeOptions, TestConnectionCode } from "../providers/types.ts";
-import type { CatalogModel, CompatServiceInfo, ErrorMessage, OpenRouterAccount, ChatGptAccount, ProviderStatus, SettingsMessage, SettingsSetMessage } from "../protocol.ts";
+import type { Catalog, ModelProvider, ProviderRuntimeOptions, TestConnectionCode } from "../providers/types.ts";
+import type { CatalogHidden, CatalogModel, CompatServiceInfo, ErrorMessage, OpenRouterAccount, ChatGptAccount, ProviderStatus, SettingsMessage, SettingsSetMessage } from "../protocol.ts";
 import { fetchOpenRouterAccount } from "../providers/openai-compat.ts";
 import { account as chatGptAccount, setWelcomed, signOut } from "../chatgpt-auth.ts";
 import { isValidKeyFormat } from "../key-format.ts";
@@ -73,6 +73,7 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
   available: ProviderStatus[];
   models?: string[];
   catalog?: CatalogModel[];
+  catalogHidden?: CatalogHidden;
   account?: OpenRouterAccount | ChatGptAccount;
   recentModels?: string[];
   baseUrl?: string;
@@ -126,10 +127,11 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
     }),
   );
   const active = getProvider(provider);
-  const [catalog, account] = await Promise.all([
+  const [listed, account] = await Promise.all([
     active?.listCatalog ? active.listCatalog(opts).catch(() => undefined) : undefined,
     provider === "openai-compat" ? fetchOpenRouterAccount(opts) : provider === "chatgpt" ? chatGptAccount() : undefined,
   ]);
+  const catalog = listed?.models;
   const models = catalog
     ? catalog.map((m) => m.id)
     : active?.listModels
@@ -154,11 +156,17 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
     available,
     models,
     ...(catalog ? { catalog } : {}),
+    ...hiddenOf(listed),
     ...(account ? { account } : {}),
     ...(recentModels?.length ? { recentModels } : {}),
     baseUrl,
     ...(services?.length ? { services } : {}),
   };
+}
+
+/** `catalogHidden` when the service declared some of its entries unable to chat. */
+function hiddenOf(listed: Catalog | undefined): { catalogHidden?: CatalogHidden } {
+  return listed?.notChat ? { catalogHidden: { notChat: listed.notChat } } : {};
 }
 
 /** `settings.set`: the ChatGPT-specific parts (welcome flag, sign-out, no API key) then the generic
@@ -301,25 +309,40 @@ export async function testProviderConnection(
   providerId: ProviderId,
   config: CoatiConfig,
   lang: Lang = DEFAULT_LANG,
-): Promise<{ ok: boolean; message: string; code?: TestConnectionCode; creditUnchecked?: boolean }> {
+  baseUrl?: string,
+): Promise<{
+  ok: boolean;
+  message: string;
+  code?: TestConnectionCode;
+  creditUnchecked?: boolean;
+  catalog?: CatalogModel[];
+  catalogHidden?: CatalogHidden;
+  account?: OpenRouterAccount | ChatGptAccount;
+}> {
   const provider = getProvider(providerId);
   if (!provider) return { ok: false, message: t("testConnection.unknownProvider", lang) };
+  // openai-compat tests the named service, active or not, with that service's own key.
+  const tested = providerId === "openai-compat" && baseUrl !== undefined ? { ...config, baseUrl } : config;
+  const isActive =
+    providerId === (config.provider ?? DEFAULT_CONFIG.provider) && tested.baseUrl === config.baseUrl;
 
-  if (providerId === "claude-api" && !resolveApiKey(config, providerId)) {
+  if (providerId === "claude-api" && !resolveApiKey(tested, providerId)) {
     return { ok: false, message: t("testConnection.noApiKey", lang), code: "auth-required" };
   }
   if (providerId === "ollama" && !config.model) {
     return { ok: false, message: t("testConnection.noOllamaModel", lang), code: "model-unavailable" };
   }
-  if (providerId === "openai-compat" && !config.baseUrl) {
+  if (providerId === "openai-compat" && !tested.baseUrl) {
     return { ok: false, message: t("testConnection.noBaseUrl", lang), code: "model-unavailable" };
   }
 
   const opts: ProviderRuntimeOptions = {
-    model: config.model,
+    // A service that is not the active one is tested without a model: the active model belongs to
+    // another service. Ollama cannot be tested without one and keeps the configured model.
+    model: isActive || providerId === "ollama" ? config.model : undefined,
     ollamaUrl: config.ollamaUrl,
-    apiKey: resolveApiKey(config, providerId),
-    baseUrl: config.baseUrl,
+    apiKey: resolveApiKey(tested, providerId),
+    baseUrl: tested.baseUrl,
     lang,
   };
 
@@ -330,17 +353,29 @@ export async function testProviderConnection(
   // been updated to offer a free check of its own.
   if (provider.testConnection) {
     const result = await provider.testConnection({ ...opts, timeoutMs: SETTINGS_TEST_TIMEOUT_MS });
+    // A working key brings the service's models (and OpenRouter's account), active or not; ChatGPT
+    // always says how its sign-in stands.
+    const keyWorks = result.ok || result.code === "model-missing" || result.code === "quota-exceeded";
+    const [listed, account] = keyWorks
+      ? await Promise.all([
+          provider.listCatalog?.(opts).catch(() => undefined),
+          providerId === "openai-compat" ? fetchOpenRouterAccount(opts) : providerId === "chatgpt" ? chatGptAccount() : undefined,
+        ])
+      : [undefined, providerId === "chatgpt" ? chatGptAccount() : undefined];
+    const extra = { ...(listed ? { catalog: listed.models } : {}), ...hiddenOf(listed), ...(account ? { account } : {}) };
     if (result.ok) {
       return {
         ok: true,
         message: settingsTestSuccessMessage(providerId, lang),
         ...(result.creditUnchecked ? { creditUnchecked: true } : {}),
+        ...extra,
       };
     }
     return {
       ok: false,
       code: result.code,
       message: result.message ?? settingsTestFailureMessageForCode(providerId, result.code, lang),
+      ...extra,
     };
   }
 

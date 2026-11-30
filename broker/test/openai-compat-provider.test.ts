@@ -636,6 +636,56 @@ describe("openai-compat listModels / GET /models", () => {
     }
   });
 
+  test("keeps only the models the service declares able to chat (OpenRouter, Mistral)", async () => {
+    const serve = (data: unknown[]) => (async () => Response.json({ data })) as unknown as typeof fetch;
+    __setFetchImplForTests(
+      serve([
+        { id: "a/chat", architecture: { output_modalities: ["text"] } },
+        { id: "a/image", architecture: { output_modalities: ["image"] } },
+        { id: "a/undeclared" },
+      ]),
+    );
+    expect(await openaiCompatProvider.listModels!({ baseUrl: "https://openrouter.ai/api/v1" })).toEqual(["a/chat", "a/undeclared"]);
+    __setFetchImplForTests(
+      serve([
+        { id: "mistral-large", capabilities: { completion_chat: true } },
+        { id: "mistral-embed", capabilities: { completion_chat: false } },
+      ]),
+    );
+    expect(await openaiCompatProvider.listCatalog!({ baseUrl: "https://api.mistral.ai/v1" })).toEqual({
+      models: [{ id: "mistral-large" }],
+      notChat: 1,
+    });
+  });
+
+  test("Gemini: reads the native list (key in a header, pages followed) and keeps generateContent models", async () => {
+    const calls: Array<{ url: string; key: string | null }> = [];
+    __setFetchImplForTests((async (input: string, init: RequestInit) => {
+      calls.push({ url: String(input), key: new Headers(init.headers).get("x-goog-api-key") });
+      return Response.json(
+        calls.length === 1
+          ? {
+              models: [
+                { name: "models/gemini-pro", displayName: "Gemini Pro", supportedGenerationMethods: ["generateContent"] },
+                { name: "models/embed-1", displayName: "Embed", supportedGenerationMethods: ["embedContent"] },
+              ],
+              nextPageToken: "p2",
+            }
+          : { models: [{ name: "models/gemma", displayName: "gemma", supportedGenerationMethods: ["generateContent"] }] },
+      );
+    }) as unknown as typeof fetch);
+    const baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+    expect(await openaiCompatProvider.listCatalog!({ baseUrl, apiKey: "AIza-secret" })).toEqual({
+      models: [{ id: "gemini-pro", name: "Gemini Pro" }, { id: "gemma" }],
+      notChat: 1,
+    });
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=p2",
+    ]);
+    expect(calls.every((c) => c.key === "AIza-secret" && !c.url.includes("AIza"))).toBe(true);
+  });
+
   test("a readable error when /models itself fails", async () => {
     const server = fakeServer({
       "GET /v1/models": () => new Response("nope", { status: 500 }),
@@ -1119,7 +1169,7 @@ describe("chatgpt provider (Responses API)", () => {
     test("catalog: visibility list only, server order, { id: slug, name: display_name }", async () => {
       const api = boot({ "GET /v1/models": () => Response.json(models) });
       const catalog = await chatgptProvider.listCatalog!({ accessToken: getter() });
-      expect(catalog).toEqual([{ id: "b-model", name: "B Model" }, { id: "a-model", name: "A Model" }]);
+      expect(catalog).toEqual({ models: [{ id: "b-model", name: "B Model" }, { id: "a-model", name: "A Model" }] });
       expect(await chatgptProvider.listModels!({ accessToken: getter() })).toEqual(["b-model", "a-model"]);
       expect(api.requests[0]?.headers.get("authorization")).toBe(bearer("T1"));
     });

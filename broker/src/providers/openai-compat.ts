@@ -31,9 +31,10 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
+import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import { openRouterApiBase } from "../oauth.ts";
+import { serviceFor, type CatalogRule, type CatalogSpec } from "../provider-data.ts";
 import type { CatalogModel, OpenRouterAccount } from "../protocol.ts";
 
 // Testing seam: production code always drives the real global `fetch`. Tests
@@ -165,58 +166,99 @@ function authHeaders(apiKey: string | undefined): Record<string, string> {
  * than the one configured. Throws on any non-2xx or network failure; callers
  * classify. */
 async function fetchModelIds(baseUrl: string, apiKey: string | undefined): Promise<string[]> {
-  return (await fetchCatalog(baseUrl, apiKey)).map((m) => m.id);
+  return (await fetchCatalog(baseUrl, apiKey)).models.map((m) => m.id);
 }
 
-/** `GET {baseUrl}/models` with the facts each entry gives: `name`, `created` (Unix seconds), and at
- * OpenRouter `maker` (the id's `author/` prefix), `usdPerToken` and `price` (both rates 0: free). */
-async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promise<CatalogModel[]> {
-  const response = await fetchImpl(`${baseUrl}/models`, {
-    headers: authHeaders(apiKey),
-    redirect: "error",
-    signal: AbortSignal.timeout(MODELS_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    const err = new Error(`${baseUrl}/models returned HTTP ${response.status}`);
-    const bodyText = await response.text().catch(() => "");
-    const rejectedKey = response.status === 400 && isInvalidKeyBody(bodyText);
-    const failure = err as Error & { status?: number; quota?: true };
-    failure.status = rejectedKey ? 401 : response.status;
-    if (isInsufficientQuotaBody(bodyText)) failure.quota = true;
-    throw err;
-  }
-  const body = (await response.json()) as { data?: unknown };
-  if (!Array.isArray(body.data)) return [];
-  const openRouter = new URL(baseUrl).origin === OPENROUTER_ORIGIN;
-  const catalog: CatalogModel[] = [];
-  for (const raw of body.data as Array<Record<string, unknown> | null>) {
-    if (typeof raw?.id !== "string" || !raw.id) continue;
-    // Gemini lists "models/<id>" but takes the bare id in chat requests.
-    const entry: CatalogModel = { id: raw.id.replace(/^models\//, "") };
-    if (typeof raw.name === "string" && raw.name && raw.name !== entry.id) entry.name = raw.name;
-    if (typeof raw.created === "number" && raw.created > 0) entry.created = raw.created;
-    if (openRouter) {
-      const slash = entry.id.indexOf("/");
-      if (slash > 0) entry.maker = entry.id.slice(0, slash);
-      const rates = ratesOf(raw.pricing);
-      if (rates) {
-        entry.usdPerToken = rates;
-        entry.price = rates.prompt === 0 && rates.completion === 0 ? "free" : "paid";
-      }
+type RawModel = Record<string, unknown>;
+
+const MAX_CATALOG_PAGES = 5;
+
+/** A service without a `catalog` in the provider data (Gemini-style "models/<id>" ids lose the prefix:
+ * chat requests take the bare id). */
+const DEFAULT_CATALOG: CatalogSpec = { url: "{baseUrl}/models", auth: "bearer", list: "data", id: "id", stripPrefix: "models/", name: "name" };
+
+const valueAt = (raw: unknown, path: string): unknown =>
+  path.split(".").reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as RawModel)[k] : undefined), raw);
+
+/** What a rule says of an entry; undefined when the service declares nothing about it. */
+function ruleAnswer(rule: CatalogRule, raw: RawModel): boolean | undefined {
+  const value = valueAt(raw, rule.path);
+  if ("has" in rule) return Array.isArray(value) ? value.includes(rule.has) : undefined;
+  return value === undefined ? undefined : value !== rule.not;
+}
+
+function entryId(spec: CatalogSpec, raw: RawModel): string | undefined {
+  const id = raw[spec.id];
+  if (typeof id !== "string" || !id) return undefined;
+  return spec.stripPrefix && id.startsWith(spec.stripPrefix) ? id.slice(spec.stripPrefix.length) : id;
+}
+
+/** The raw entries of `baseUrl`'s model list, every page, read the way its service's `catalog` says.
+ * `redirect: "error"`: never follow a redirect that could carry the key to another origin. Throws on a
+ * non-2xx (with `status`, and `quota` on an insufficient_quota body) or a network failure. */
+async function* catalogEntries(baseUrl: string, apiKey: string | undefined, spec: CatalogSpec): AsyncGenerator<RawModel> {
+  const key = apiKey?.trim();
+  const headers: Record<string, string> = !key ? {} : spec.auth === "bearer" ? { authorization: `Bearer ${key}` } : { "x-goog-api-key": key };
+  let pageToken: string | undefined;
+  for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
+    const url = new URL(spec.url.replace("{baseUrl}", () => baseUrl).replace("{origin}", () => new URL(baseUrl).origin));
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const response = await fetchImpl(url.href, { headers, redirect: "error", signal: AbortSignal.timeout(MODELS_TIMEOUT_MS) });
+    if (!response.ok) {
+      const err = new Error(`${url.href} returned HTTP ${response.status}`);
+      const bodyText = await response.text().catch(() => "");
+      const rejectedKey = response.status === 400 && isInvalidKeyBody(bodyText);
+      const failure = err as Error & { status?: number; quota?: true };
+      failure.status = rejectedKey ? 401 : response.status;
+      if (isInsufficientQuotaBody(bodyText)) failure.quota = true;
+      throw err;
     }
-    catalog.push(entry);
+    const body = (await response.json()) as RawModel;
+    const entries = body[spec.list];
+    if (!Array.isArray(entries)) return;
+    for (const raw of entries) if (raw && typeof raw === "object") yield raw as RawModel;
+    const next = spec.next && body[spec.next];
+    if (typeof next !== "string" || !next) return;
+    pageToken = next;
   }
-  return catalog;
 }
 
-/** OpenRouter's `pricing.prompt` / `pricing.completion` (USD per token, as strings); undefined when
- * either is missing or negative (variable price). */
-function ratesOf(pricing: unknown): CatalogModel["usdPerToken"] {
-  if (!pricing || typeof pricing !== "object") return undefined;
-  const [prompt, completion] = ["prompt", "completion"].map((k) => {
-    const v = (pricing as Record<string, unknown>)[k];
-    return (typeof v === "string" && v.trim() !== "") || typeof v === "number" ? Number(v) : NaN;
-  });
+/** The model list of `baseUrl`'s service with the facts each entry gives (`name`, `created` in Unix
+ * seconds, and where the service's `catalog` says so `maker`, `usdPerToken` and `price`). Entries the
+ * service declares unable to chat are dropped and counted in `notChat`. */
+async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promise<Catalog> {
+  const spec = serviceFor("openai-compat", baseUrl)?.catalog ?? DEFAULT_CATALOG;
+  const models: CatalogModel[] = [];
+  let notChat = 0;
+  for await (const raw of catalogEntries(baseUrl, apiKey, spec)) {
+    const id = entryId(spec, raw);
+    if (!id) continue;
+    if (spec.chat && ruleAnswer(spec.chat, raw) === false) {
+      notChat++;
+      continue;
+    }
+    const entry: CatalogModel = { id };
+    const name = spec.name && raw[spec.name];
+    if (typeof name === "string" && name && name !== id) entry.name = name;
+    if (typeof raw.created === "number" && raw.created > 0) entry.created = raw.created;
+    const slash = id.indexOf("/");
+    if (spec.maker === "id-prefix" && slash > 0) entry.maker = id.slice(0, slash);
+    const rates = spec.price && ratesOf(valueAt(raw, spec.price.prompt), valueAt(raw, spec.price.completion));
+    if (rates) {
+      entry.usdPerToken = rates;
+      entry.price = rates.prompt === 0 && rates.completion === 0 ? "free" : "paid";
+    }
+    models.push(entry);
+  }
+  return notChat ? { models, notChat } : { models };
+}
+
+/** USD-per-token rates (numbers or numeric strings); undefined when either is missing, not a number or
+ * negative (a variable price): the price is then unknown, never free. */
+function ratesOf(...values: unknown[]): CatalogModel["usdPerToken"] {
+  const [prompt, completion] = values.map((v) =>
+    (typeof v === "string" && v.trim() !== "") || typeof v === "number" ? Number(v) : NaN,
+  );
   if (![prompt, completion].every((r) => Number.isFinite(r) && r >= 0)) return undefined;
   return { prompt, completion };
 }
@@ -238,12 +280,11 @@ export function isLoopbackHost(baseUrl: string): boolean {
 /**
  * (docs/PROTOCOL.md): per-model vision
  * support, model id → supports-image. Two sources only:
- *  - OpenRouter: `GET {baseUrl}/models` (the same public catalogue
- *    fetchModelIds() uses) carries `architecture.input_modalities`.
+ *  - a service whose `catalog` has a `vision` rule: its model list, read
+ *    with that rule (models the service declares nothing about are left out).
  *  - LM Studio: a loopback server's OWN `GET {origin}/api/v0/models`
  *    (outside the OpenAI-compatible `/v1` prefix) carries `type: "vlm"`.
- * Any other origin (OpenAI, Mistral, DeepSeek, a hand-typed "Autre
- * adresse") has no reliable signal here — returns `undefined`, meaning
+ * Any other address has no reliable signal here — returns `undefined`, meaning
  * "ask the model, not this map". Never throws; a failed/malformed fetch
  * returns `undefined` rather than an empty map, so callers can tell
  * "we don't know" apart from "this map says no model here supports vision".
@@ -256,23 +297,14 @@ async function fetchVisionMap(baseUrl: string, apiKey: string | undefined): Prom
     return undefined;
   }
 
-  if (origin === OPENROUTER_ORIGIN) {
+  const spec = serviceFor("openai-compat", baseUrl)?.catalog;
+  if (spec?.vision) {
     try {
-      const response = await fetchImpl(`${baseUrl}/models`, {
-        headers: authHeaders(apiKey),
-        redirect: "error",
-        signal: AbortSignal.timeout(MODELS_TIMEOUT_MS),
-      });
-      if (!response.ok) return undefined;
-      const body = (await response.json()) as {
-        data?: Array<{ id?: unknown; architecture?: { input_modalities?: unknown } }>;
-      };
-      if (!Array.isArray(body.data)) return undefined;
       const map = new Map<string, boolean>();
-      for (const m of body.data) {
-        if (typeof m.id !== "string") continue;
-        const modalities = m.architecture?.input_modalities;
-        if (Array.isArray(modalities)) map.set(m.id, modalities.includes("image"));
+      for await (const raw of catalogEntries(baseUrl, apiKey, spec)) {
+        const id = entryId(spec, raw);
+        const vision = ruleAnswer(spec.vision, raw);
+        if (id && vision !== undefined) map.set(id, vision);
       }
       return map;
     } catch {
@@ -345,12 +377,12 @@ async function isAvailable(opts: ProviderRuntimeOptions): Promise<Availability> 
 }
 
 async function listModels(opts: ProviderRuntimeOptions): Promise<string[]> {
-  return (await listCatalog(opts)).map((m) => m.id);
+  return (await listCatalog(opts)).models.map((m) => m.id);
 }
 
-async function listCatalog(opts: ProviderRuntimeOptions): Promise<CatalogModel[]> {
+async function listCatalog(opts: ProviderRuntimeOptions): Promise<Catalog> {
   const baseUrl = resolveBaseUrl(opts.baseUrl);
-  if (!baseUrl || !isAllowedBaseUrl(baseUrl)) return [];
+  if (!baseUrl || !isAllowedBaseUrl(baseUrl)) return { models: [] };
   return fetchCatalog(baseUrl, opts.apiKey);
 }
 

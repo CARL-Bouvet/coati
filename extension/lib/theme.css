@@ -167,7 +167,8 @@
   :root {
     --bg: #16191d;
     --fg: #e6e9ee;
-    --muted: #9aa3ae;
+    /* >= 4.5:1 on --accent-tint too (the band of an active row). */
+    --muted: #a0a9b4;
     /* >= 3:1 against --field-bg and --card. */
     --border: #6a7380;
     --surface: #262c33;

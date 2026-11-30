@@ -187,15 +187,13 @@ export function handleMessage(
       return;
     }
     case "settings.test": {
-      void testProviderConnection(message.provider, settingsCtx.getConfig(), lang).then(
-        ({ ok, message: resultMessage, code, creditUnchecked }) => {
+      void testProviderConnection(message.provider, settingsCtx.getConfig(), lang, message.baseUrl).then(
+        ({ creditUnchecked, ...result }) => {
           send(ws, {
             type: "settings.test-result",
             id: message.id,
             provider: message.provider,
-            ok,
-            message: resultMessage,
-            code,
+            ...result,
             ...(creditUnchecked ? { creditUnchecked: true } : {}),
           });
         },
@@ -227,7 +225,7 @@ export function handleMessage(
       // source, regardless of the active provider (root-cause fix for Ollama
       // models disappearing when active provider is claude-cli).
       void buildModelsPayload(settingsCtx.getConfig()).then((payload) => {
-        // A remembered model the provider no longer lists is forgotten.
+        // A model chosen by its alias is stored by its full id.
         if (payload.current.model && payload.current.model !== settingsCtx.getConfig().model) {
           settingsCtx.applySettings({ model: payload.current.model });
         }

@@ -39,7 +39,7 @@ mountLanguageSelector(document.getElementById("languageSelectorMount"), { compac
 watchSections(document.getElementById("sectionNav"));
 
 // U1 — live language switch: this page also has module-level t() tables
-// (labels.js, model-provider-presets.js, shortcut.js) in its import graph;
+// (labels.js, shortcut.js) in its import graph;
 // a reload re-runs them all with the new catalog already loaded (see
 // lib/i18n.js's top-level await), simpler than repainting each in place.
 reloadOnLanguageChange();

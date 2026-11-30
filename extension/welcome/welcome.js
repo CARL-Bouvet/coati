@@ -242,7 +242,8 @@ async function start() {
     if (!reply.model || reply.model === baselineModel) return;
     baselineModel = reply.model;
     passed.add(1);
-    if (open === 1) go(2);
+    // A model the block picked for the user stays in view, with the reason under it.
+    if (open === 1 && !access.pickedForUser(reply.model)) go(2);
     else update();
   }
 

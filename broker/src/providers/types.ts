@@ -7,6 +7,13 @@
 
 import { isQuotaExceededError, type AnswerEvent, type BuiltPrompt, type StreamAnswerOptions } from "../model.ts";
 import type { CatalogModel, ProviderStatusState } from "../protocol.ts";
+
+/** A service's model list; `notChat` counts the entries dropped because the service declares them
+ * unable to chat (absent when none). */
+export interface Catalog {
+  models: CatalogModel[];
+  notChat?: number;
+}
 import type { Lang } from "../messages.ts";
 
 export interface Availability {
@@ -103,14 +110,7 @@ export interface ModelProvider {
   listModels?(opts: ProviderRuntimeOptions): Promise<string[]>;
   /** The same list with the facts the service gives per model (online services), in its order. When
    * present, the settings reply reads it instead of `listModels()`. */
-  listCatalog?(opts: ProviderRuntimeOptions): Promise<CatalogModel[]>;
-  /** The model this provider uses when none was ever set (docs/PROTOCOL.md). Lets `models.list`
-   * still name a sensible model for a configured provider that has neither a
-   * `listModels()` nor a remembered model yet — e.g. claude-api right after
-   * its key is entered, before any explicit `settings.set` with a model.
-   * Optional: a provider that cannot name one sensible default (most
-   * modules) simply omits it, and stays `not-configured` in that case. */
-  defaultModel?: string;
+  listCatalog?(opts: ProviderRuntimeOptions): Promise<Catalog>;
   /** Backs `provider.status` (see StatusCheck above). Every provider
    * implements this — unlike isAvailable(), it never makes a billed call. */
   checkStatus(opts: ProviderRuntimeOptions): Promise<StatusCheck>;

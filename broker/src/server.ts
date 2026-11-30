@@ -210,33 +210,10 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
       getConfig: () => currentConfig,
       startOAuth: (service, consent) => oauth.start(service, server.port, lang, consent),
       applySettings(patch) {
-        // Capture the OLD provider's current
-        // model into lastModels BEFORE switching away from it. Without this,
-        // a model only ever set through the initial config (never through
-        // its own settings.set while that provider was active) had no entry
-        // yet, and switching away lost it for good — switching back could
-        // not restore it (bug report: "Ollama (local): configured model
-        // missing from Ollama" shown even though the model was installed, after
-        // an earlier provider switch had dropped it).
-        const switching = patch.provider !== undefined && patch.provider !== (currentConfig.provider ?? DEFAULT_CONFIG.provider!);
-        if (switching && currentConfig.model) {
-          const oldProvider = currentConfig.provider ?? DEFAULT_CONFIG.provider!;
-          currentConfig = {
-            ...currentConfig,
-            lastModels: { ...currentConfig.lastModels, [oldProvider]: currentConfig.model },
-          };
-        }
-        if (patch.provider !== undefined) currentConfig = { ...currentConfig, provider: patch.provider };
-        if (patch.model !== undefined) {
-          currentConfig = { ...currentConfig, model: patch.model };
-        } else if (switching) {
-          // Switching provider without specifying a model: the last model used with that
-          // provider, or none — never the previous provider's model.
-          currentConfig = { ...currentConfig, model: currentConfig.lastModels?.[patch.provider!] };
-        }
+        const activeProvider = () => currentConfig.provider ?? DEFAULT_CONFIG.provider!;
         // Remembers the active model per provider, and per service for openai-compat.
         const trackModels = () => {
-          const active = currentConfig.provider ?? DEFAULT_CONFIG.provider!;
+          const active = activeProvider();
           if (!currentConfig.model) return;
           currentConfig = {
             ...currentConfig,
@@ -252,37 +229,49 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
             };
           }
         };
-        trackModels();
-        // A new address becomes the active openai-compat service (added when unknown); every other
-        // service and key stays. Applied BEFORE the apiKey patch below so a settings.set carrying
-        // both a new baseUrl and a new apiKey binds the key to the NEW origin. The service's own
-        // model replaces the previous one unless this patch names a model.
-        if (patch.baseUrl !== undefined) {
-          const baseUrl = patch.baseUrl;
-          currentConfig = { ...currentConfig, baseUrl, compatServices: addCompatService(currentConfig, baseUrl) };
-          if (patch.model === undefined) {
-            const remembered = currentConfig.compatServices?.find((svc) => svc.baseUrl === baseUrl)?.model;
-            const lastModels = { ...currentConfig.lastModels };
-            if (remembered) lastModels["openai-compat"] = remembered;
-            else delete lastModels["openai-compat"];
-            currentConfig = { ...currentConfig, lastModels };
-            if ((currentConfig.provider ?? DEFAULT_CONFIG.provider) === "openai-compat") {
-              currentConfig = { ...currentConfig, model: remembered };
+        if (patch.apiKey !== undefined && patch.model === undefined) {
+          // A key alone is stored for the service it names (a new openai-compat address joins the
+          // services) and selects nothing: only picking a model makes a service active.
+          const target = patch.provider ?? (patch.baseUrl !== undefined ? "openai-compat" : activeProvider());
+          const baseUrl = target === "openai-compat" ? (patch.baseUrl ?? currentConfig.baseUrl) : undefined;
+          if (target === "openai-compat" && patch.baseUrl !== undefined) {
+            currentConfig = { ...currentConfig, compatServices: addCompatService(currentConfig, patch.baseUrl) };
+          }
+          currentConfig = { ...currentConfig, apiKeys: setApiKey(currentConfig, target, patch.apiKey, baseUrl) };
+        } else {
+          // The model in use is remembered for the provider and service being left, before any change.
+          trackModels();
+          const switching = patch.provider !== undefined && patch.provider !== activeProvider();
+          if (patch.provider !== undefined) currentConfig = { ...currentConfig, provider: patch.provider };
+          if (patch.model !== undefined) {
+            currentConfig = { ...currentConfig, model: patch.model };
+          } else if (switching) {
+            // Switching provider without specifying a model: the last model used with that
+            // provider, or none — never the previous provider's model.
+            currentConfig = { ...currentConfig, model: currentConfig.lastModels?.[patch.provider!] };
+          }
+          // A new address becomes the active openai-compat service (added when unknown); every other
+          // service and key stays. The service's own model replaces the previous one unless this
+          // patch names a model.
+          if (patch.baseUrl !== undefined) {
+            const baseUrl = patch.baseUrl;
+            currentConfig = { ...currentConfig, baseUrl, compatServices: addCompatService(currentConfig, baseUrl) };
+            if (patch.model === undefined) {
+              const remembered = currentConfig.compatServices?.find((svc) => svc.baseUrl === baseUrl)?.model;
+              const lastModels = { ...currentConfig.lastModels };
+              if (remembered) lastModels["openai-compat"] = remembered;
+              else delete lastModels["openai-compat"];
+              currentConfig = { ...currentConfig, lastModels };
+              if (activeProvider() === "openai-compat") currentConfig = { ...currentConfig, model: remembered };
             }
           }
           trackModels();
-        }
-        // After the address: a chosen model joins the recent list of the service it is used on.
-        if (patch.model) currentConfig = rememberRecentModel(currentConfig, patch.model);
-        // Empty string means "forget the stored key" (task 2) — setApiKey
-        // drops it entirely (see config.ts), so a forgotten key leaves no
-        // trace on disk either. Bound to whichever provider this same patch
-        // selects (patch.provider), or the currently active one otherwise —
-        // see config.ts's CoatiConfig.apiKeys doc: a key only ever reaches
-        // the service it was entered for.
-        if (patch.apiKey !== undefined) {
-          const targetProvider = patch.provider ?? currentConfig.provider ?? DEFAULT_CONFIG.provider!;
-          currentConfig = { ...currentConfig, apiKeys: setApiKey(currentConfig, targetProvider, patch.apiKey) };
+          // After the address: a chosen model joins the recent list of the service it is used on.
+          if (patch.model) currentConfig = rememberRecentModel(currentConfig, patch.model);
+          // A key sent with a model goes to the service this same patch selects; `""` forgets it.
+          if (patch.apiKey !== undefined) {
+            currentConfig = { ...currentConfig, apiKeys: setApiKey(currentConfig, activeProvider(), patch.apiKey) };
+          }
         }
         // Forgets a stored key WITHOUT touching provider/model, independent of
         // every other field in this same patch.
@@ -358,10 +347,8 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
       const url = new URL(req.url);
 
       if (isChatGptCallback) {
-        return oauth.completeChatGpt(url.searchParams, server.port, () => {
-          settingsCtx(DEFAULT_LANG).applySettings({ provider: "chatgpt" });
-          broadcastSettings();
-        }, (reason) => broadcastOAuthFailed("chatgpt", reason));
+        // The session is stored; ChatGPT becomes active only when the user picks one of its models.
+        return oauth.completeChatGpt(url.searchParams, server.port, broadcastSettings, (reason) => broadcastOAuthFailed("chatgpt", reason));
       }
 
       if (isOAuthCallback) {

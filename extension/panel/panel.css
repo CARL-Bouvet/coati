@@ -314,7 +314,14 @@ body:has(#firstRun:not([hidden]) [data-check="program"][data-status="missing"]) 
   min-width: 0;
 }
 
-/* The update line is short: its one button stays beside it, down to 320 px. */
+/* An older program still answers: a neutral band, not an alarm. The update
+ * line is short: its one button stays beside it, down to 320 px. */
+.connection-banner:has(#updateProgram:not([hidden])) {
+  background: var(--surface);
+  border-bottom-color: var(--divider);
+  color: var(--fg);
+}
+
 .connection-banner:has(#updateProgram:not([hidden])) .connection-banner-text {
   flex-basis: 8em;
 }

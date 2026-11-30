@@ -1,6 +1,6 @@
 // First-launch card (docs/DECISIONS.md T51, P20). Pure state logic, no DOM,
 // no chrome.* — panel.js feeds it the facts it already tracks and renders the
-// result; broker/test/ui-first-run.test.ts covers it.
+// result; scripts/lab/g5-panel-state.test.ts covers it.
 //
 // Two checks, each "ok" | "missing" | "pending":
 //   program — the local program answered through Native Messaging. Read off
@@ -10,7 +10,9 @@
 //             "broker-untrusted" all mean a key came back. "disconnected"/
 //             "connecting"/"unknown" can't tell yet → pending (the
 //             connection banner already names the fix for a stopped broker).
-//   model   — provider.status state "ok", or a first complete answer.
+//   model   — provider.status state "ok", or a first complete answer. Only
+//             "ko" is "missing": a probe that could not tell ("unknown") stays
+//             pending.
 
 import { t } from "../lib/i18n-page.js";
 
@@ -65,7 +67,7 @@ export function firstRunChecks(facts) {
 
   let model;
   if (facts.modelAnswered || facts.providerState === "ok") model = "ok";
-  else if (facts.providerState === "ko" || facts.providerState === "unknown") model = "missing";
+  else if (facts.providerState === "ko") model = "missing";
   else if (program !== "ok" || facts.connState !== "connected") model = "waiting";
   else model = "pending";
 

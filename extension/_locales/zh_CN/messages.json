@@ -1140,38 +1140,52 @@
   "options_model_search_placeholder": {
     "message": "搜索模型（名称或 ID）"
   },
-  "options_model_used": {
-    "message": "已使用"
-  },
-  "options_model_matches": {
-    "message": "匹配的模型"
-  },
   "options_model_no_match": {
     "message": "没有与“$QUERY$”匹配的模型。",
     "placeholders": { "query": { "content": "$1", "example": "gemma" } }
   },
-  "options_model_other_versions": {
-    "message": "其他版本（$COUNT$）",
-    "placeholders": { "count": { "content": "$1", "example": "12" } }
-  },
-  "options_model_fewer_versions": {
-    "message": "隐藏其他版本"
-  },
   "options_model_free": {
     "message": "免费"
-  },
-  "options_model_cost_question": {
-    "message": "每个问题约 $COST$",
-    "placeholders": { "cost": { "content": "$1", "example": "US$0.003" } }
   },
   "options_model_price_unknown": {
     "message": "价格未知"
   },
-  "options_model_free_only": {
-    "message": "仅免费模型"
+  "model_price_questions": {
+    "message": "每 $COUNT$ 个问题约 $COST$",
+    "placeholders": { "cost": { "content": "$1", "example": "US$0.30" }, "count": { "content": "$2", "example": "100" } }
   },
-  "options_model_no_credit": {
-    "message": "您的 OpenRouter 账户没有余额：只有免费模型会回答。"
+  "model_sort_label": {
+    "message": "模型排序"
+  },
+  "model_sort_newest": {
+    "message": "最新"
+  },
+  "model_sort_cheapest": {
+    "message": "最便宜"
+  },
+  "model_hidden_not_chat_one": {
+    "message": "已隐藏 1 个模型：它不能用于对话"
+  },
+  "model_hidden_not_chat_many": {
+    "message": "已隐藏 $COUNT$ 个模型：它们不能用于对话",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
+  "model_hidden_needs_credit_one": {
+    "message": "已隐藏 1 个付费模型：需要额度"
+  },
+  "model_hidden_needs_credit_many": {
+    "message": "已隐藏 $COUNT$ 个付费模型：需要额度",
+    "placeholders": { "count": { "content": "$1", "example": "348" } }
+  },
+  "model_hidden_too_big_one": {
+    "message": "已隐藏 1 个模型：对这台电脑的内存来说太大"
+  },
+  "model_hidden_too_big_many": {
+    "message": "已隐藏 $COUNT$ 个模型：对这台电脑的内存来说太大",
+    "placeholders": { "count": { "content": "$1", "example": "3" } }
+  },
+  "model_preselect_only_fit": {
+    "message": "已安装的模型中，只有它能装进这台电脑的内存。"
   },
   "options_model_placeholder_claude": {
     "message": "例如：claude-sonnet-4-5（可选）"
@@ -1371,30 +1385,6 @@
   "setup_online_service_title": {
     "message": "选择服务"
   },
-  "setup_online_purpose_openrouter": {
-    "message": "一个密钥即可使用多家公司的众多模型，部分免费。免费模型可能会保留您的文本。"
-  },
-  "setup_online_purpose_chatgpt": {
-    "message": "使用您的 ChatGPT Plus 或 Pro 账户登录，无需密钥。"
-  },
-  "setup_online_purpose_claude": {
-    "message": "Anthropic 自家的模型 Claude。"
-  },
-  "setup_online_purpose_openai": {
-    "message": "开发者密钥，按用量付费，与 ChatGPT 订阅无关。"
-  },
-  "setup_online_purpose_mistral": {
-    "message": "法国公司 Mistral AI 的模型。"
-  },
-  "setup_online_purpose_deepseek": {
-    "message": "中国公司 DeepSeek 的模型。"
-  },
-  "setup_online_purpose_google": {
-    "message": "Google 的模型，Gemini。"
-  },
-  "setup_online_which_claude_plan": {
-    "message": "Claude Pro 或 Max 订阅无法在 Coati 中使用。Anthropic 仅允许在自家应用中使用它；Coati 需要 API 密钥，它与订阅相互独立。"
-  },
   "setup_oauth_signin": {
     "message": "使用 $NAME$ 登录",
     "placeholders": {
@@ -1440,9 +1430,6 @@
   "setup_chatgpt_got_it": {
     "message": "知道了"
   },
-  "setup_chatgpt_manage_usage": {
-    "message": "管理用量"
-  },
   "setup_chatgpt_revoke_unconfirmed": {
     "message": "已在此处退出登录，但 ChatGPT 未确认。您也可以在 ChatGPT 账户设置中移除 Coati。"
   },
@@ -1451,15 +1438,6 @@
   },
   "setup_online_ready": {
     "message": "Coati 已设置完成。"
-  },
-  "setup_online_plan_claude_link": {
-    "message": "领取订阅的 API 额度"
-  },
-  "setup_online_plan_openai": {
-    "message": "ChatGPT 订阅（Plus、Pro）不包含 API：API 单独计费，不含任何额度。"
-  },
-  "setup_online_plan_google_link": {
-    "message": "Google Developer Program"
   },
   "welcome_title": {
     "message": "欢迎使用 Coati"
@@ -1472,6 +1450,10 @@
   },
   "access_change_key": {
     "message": "更换密钥"
+  },
+  "access_use_service": {
+    "message": "使用 $NAME$",
+    "placeholders": { "name": { "content": "$1", "example": "ChatGPT" } }
   },
   "access_state_invalid": {
     "message": "密钥被拒绝"
@@ -1501,31 +1483,7 @@
     "message": "付费：需购买额度"
   },
   "access_cost_plan": {
-    "message": "付费：订阅"
-  },
-  "access_row_chatgpt": {
-    "message": "ChatGPT 账户"
-  },
-  "access_row_openai": {
-    "message": "OpenAI API 密钥"
-  },
-  "access_cost_detail_openrouter": {
-    "message": "标为免费的模型可免费使用（无额度时每天 50 次提问）；其他模型需要额度。"
-  },
-  "access_cost_detail_chatgpt": {
-    "message": "免费的 ChatGPT 账户不够用。"
-  },
-  "access_cost_detail_mistral": {
-    "message": "Mistral 的免费方案只包括其聊天应用。使用 API 需要开通计费。"
-  },
-  "access_cost_detail_google": {
-    "message": "免费密钥，无需银行卡，但有速率限制。使用免费方案时，Google 可能会用您的提问改进其模型。"
-  },
-  "access_models_free": {
-    "message": "免费"
-  },
-  "access_models_paid": {
-    "message": "付费：需要额度"
+    "message": "付费：需订阅"
   },
   "keyInput_fail_expired": {
     "message": "此密钥已过期：请在该服务的网站上创建新的密钥。"

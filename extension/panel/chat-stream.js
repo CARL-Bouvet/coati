@@ -39,8 +39,9 @@ export function rememberReadPart(id, { type, text, context }) {
   while (readParts.size > MAX_READ_PARTS) readParts.delete(readParts.keys().next().value);
 }
 
-// Last `done.historyKept` seen, across requests — in-memory only.
-export let lastHistoryKept;
+// The last answer's request lost history entries: `done.historyKept` below the
+// entries that request sent. In memory only.
+export let lastHistoryCut = false;
 
 export function onChunk(message) {
   const msg = panelState.conversation.find((m) => m.id === message.id);
@@ -88,7 +89,7 @@ export function onDone(message) {
   ownRequests.delete(message.id);
   requestStarts.delete(message.id);
   clearPendingPageExtraction(message.id);
-  if (typeof message.historyKept === "number") lastHistoryKept = message.historyKept;
+  lastHistoryCut = typeof message.historyKept === "number" && message.historyKept < (sent?.history?.length ?? 0);
   const msg = panelState.conversation.find((m) => m.id === message.id);
   if (msg) {
     msg.streaming = false;

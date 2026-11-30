@@ -21,15 +21,12 @@ export function sameModel(a, b) {
 }
 
 /** Name shown to a human: no ":latest", no "vendor/" prefix (OpenRouter-style
- * ids), Claude ids as family and version ("claude-sonnet-5-5" -> "Sonnet 5.5").
- * The full id stays available as a tooltip. */
+ * ids). The full id stays available as a tooltip. */
 export function shortModelName(model) {
   if (typeof model !== "string" || !model) return "";
   let name = model.endsWith(":latest") ? model.slice(0, -":latest".length) : model;
   const slash = name.lastIndexOf("/");
   if (slash !== -1 && slash < name.length - 1) name = name.slice(slash + 1);
-  const claude = name.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/);
-  if (claude) return `${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
   return name;
 }
 
@@ -191,6 +188,7 @@ export function groupModels(reply) {
     // as a real tri-state, never coerced to boolean: "unknown" and "false"
     // get different UI treatment (checkbox active vs. greyed).
     vision: entry.vision === true ? true : entry.vision === false ? false : undefined,
+    created: Number.isFinite(entry.created) ? entry.created : undefined,
     current: entry.provider === current.provider && sameModel(entry.model, current.model),
   }));
   const sources = Array.isArray(reply?.sources) ? reply.sources : [];
@@ -205,38 +203,17 @@ export function groupModels(reply) {
   };
 }
 
-// Claude families, in display order (Haiku sits under Sonnet). Matched as a
-// word of the model id; no model identifier is held here.
-const CLAUDE_FAMILIES = ["fable", "opus", "sonnet", "haiku"];
-
-function claudeFamily(model) {
-  const lower = model.toLowerCase();
-  return CLAUDE_FAMILIES.find((family) => lower.includes(family)) ?? null;
-}
-
-/** Version numbers of an id ("claude-3-5-sonnet-20241022" -> [3, 5]); dates skipped. */
-function versionOf(model) {
-  return (model.match(/\d+/g) ?? []).filter((digits) => digits.length < 8).map(Number);
-}
-
-function newestFirst(a, b) {
-  const va = versionOf(a.model);
-  const vb = versionOf(b.model);
-  for (let i = 0; i < Math.max(va.length, vb.length); i++) {
-    const diff = (vb[i] ?? -1) - (va[i] ?? -1);
-    if (diff !== 0) return diff;
-  }
-  return a.model.localeCompare(b.model);
+/** Sort order: newest first by the service's `created`; undated after, in the service's order. */
+export function newestFirst(a, b) {
+  return (a.created === undefined) - (b.created === undefined) || (b.created ?? 0) - (a.created ?? 0);
 }
 
 /**
- * Entries -> provider groups for the panel menu. A Claude provider is split
- * in families (Fable, Opus, Sonnet, Haiku; others last), newest version
- * first; every other provider is alphabetical. Groups are alphabetical.
+ * Entries -> provider groups for the panel menu, each flat and newest first
+ * (Coati reads no model name). Groups are alphabetical.
  * @param {object[]} entries
  * @param {(entry: object) => string} labelOf provider group label of an entry
- * @returns {{key: string, label: string, entries: object[],
- *   families: {family: string|null, entries: object[]}[]|null}[]}
+ * @returns {{key: string, label: string, entries: object[]}[]}
  */
 export function groupByProvider(entries, labelOf) {
   const byProvider = new Map();
@@ -245,24 +222,7 @@ export function groupByProvider(entries, labelOf) {
     byProvider.get(entry.provider).push(entry);
   }
   const groups = [];
-  for (const [key, list] of byProvider) {
-    const label = labelOf(list[0]);
-    if (/claude|anthropic/i.test(key)) {
-      const order = [...CLAUDE_FAMILIES, null];
-      const families = order
-        .map((family) => ({
-          family,
-          entries: list.filter((entry) => claudeFamily(entry.model) === family).sort(newestFirst),
-        }))
-        .filter((part) => part.entries.length > 0);
-      groups.push({ key, label, entries: list, families });
-    } else {
-      const sorted = [...list].sort((a, b) =>
-        shortModelName(a.model).localeCompare(shortModelName(b.model), undefined, { numeric: true }),
-      );
-      groups.push({ key, label, entries: sorted, families: null });
-    }
-  }
+  for (const [key, list] of byProvider) groups.push({ key, label: labelOf(list[0]), entries: [...list].sort(newestFirst) });
   return groups.sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -425,7 +385,7 @@ export function renderModelList(container, reply, opts) {
     const groups = groupByProvider(entries, labelOf);
     // Ollama unreachable: its group still shows, holding the calm line.
     if (grouped.ollamaUnreachable && !groups.some((group) => group.key === "ollama")) {
-      groups.unshift({ key: "ollama", label: providerLabel("ollama"), entries: [], families: null });
+      groups.unshift({ key: "ollama", label: providerLabel("ollama"), entries: [] });
     }
     if (localNote && !groups.some((group) => group.key === "ollama")) container.append(note(localNote));
     for (const group of groups) {
@@ -451,15 +411,7 @@ export function renderModelList(container, reply, opts) {
       focusables.push(toggle);
       wrap.append(toggle);
       if (open) {
-        if (group.families) {
-          for (const part of group.families) {
-            // i18n-allow: model family names are proper nouns
-            if (part.family) wrap.append(el("div", "model-list-heading", part.family[0].toUpperCase() + part.family.slice(1)));
-            for (const entry of part.entries) wrap.append(entryButton(entry));
-          }
-        } else {
-          for (const entry of group.entries) wrap.append(entryButton(entry));
-        }
+        for (const entry of group.entries) wrap.append(entryButton(entry));
         if (group.key === "ollama" && localNote) {
           wrap.append(note(localNote));
         }

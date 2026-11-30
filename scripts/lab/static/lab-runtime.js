@@ -42,10 +42,6 @@
           step.paste ? new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }) : new Event("input", { bubbles: true }),
         );
       }
-    } else if (step.type === "list") {
-      // A native <select> popup never shows in a capture: its options (and groups) as a list.
-      var select = document.querySelector(step.selector);
-      if (select) select.size = step.size || select.options.length + select.querySelectorAll("optgroup").length;
     } else if (step.type === "focus") {
       var toFocus = document.querySelector(step.selector);
       if (toFocus) toFocus.focus();

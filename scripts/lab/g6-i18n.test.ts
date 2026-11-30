@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "fs";
 import { join, extname } from "path";
+import { PROVIDER_DATA } from "../../extension/lib/provider-data.js";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const EXT = join(ROOT, "extension");
@@ -36,15 +37,49 @@ describe("_locales — every key exists in every language", () => {
     });
   }
 
-  test("every online service's built keys exist (purpose, cost, plan link)", async () => {
-    const { OLLAMA, ONLINE_PROVIDERS } = await import(join(EXT, "lib", "setup-data.js"));
-    const keys = [
-      `access_cost_${OLLAMA.cost}`,
-      ...ONLINE_PROVIDERS.flatMap((p: Record<string, string>) =>
-        [`setup_online_purpose_${p.id}`, `access_cost_${p.cost}`, p.planLink].filter(Boolean),
-      ),
-    ];
-    expect(keys.filter((k: string) => !messagesByLang.en[k])).toEqual([]);
+});
+
+describe("provider data (lib/provider-data.js)", () => {
+  const LOOPBACK = new Set([PROVIDER_DATA.local.ollama.compatBaseUrl, PROVIDER_DATA.local.lmStudio.baseUrl]);
+
+  test("is plain JSON data", () => {
+    expect(JSON.parse(JSON.stringify(PROVIDER_DATA))).toEqual(PROVIDER_DATA);
+    expect([PROVIDER_DATA.schema, PROVIDER_DATA.serial]).toEqual([1, 0]);
+    expect(Object.values(PROVIDER_DATA.costBasis).every((n) => Number.isInteger(n) && (n as number) > 0)).toBe(true);
+  });
+
+  test("every service has its required fields and a sentence in every language", () => {
+    for (const s of PROVIDER_DATA.services) {
+      expect(typeof s.id === "string" && typeof s.name === "string", s.id).toBe(true);
+      expect(["free-limited", "paid"], s.id).toContain(s.family);
+      expect(["credits", "plan", "prepaid"], s.id).toContain(s.billing);
+      expect(["openai-compat", "claude-api", "chatgpt"], s.id).toContain(s.provider);
+      expect(s.provider !== "openai-compat" || typeof s.baseUrl === "string", s.id).toBe(true);
+      expect(s.text.purpose, s.id).toBeTruthy();
+      for (const [field, text] of Object.entries(s.text as Record<string, Record<string, string>>)) {
+        expect(Object.keys(text).sort(), `${s.id}.${field}`).toEqual([...LANGS].sort());
+        expect(Object.values(text).every((v) => typeof v === "string" && v.length > 0), `${s.id}.${field}`).toBe(true);
+      }
+    }
+    expect(new Set(PROVIDER_DATA.services.map((s: { id: string }) => s.id)).size).toBe(PROVIDER_DATA.services.length);
+  });
+
+  test("every address is https, but the local loopback ones", () => {
+    const urls: string[] = [];
+    JSON.stringify(PROVIDER_DATA, (_key, value) => (typeof value === "string" && /^[a-z]+:\/\//.test(value) ? urls.push(value) && value : value));
+    expect(urls.length).toBeGreaterThan(20);
+    expect(urls.filter((u) => !u.startsWith("https://") && !LOOPBACK.has(u))).toEqual([]);
+    expect([...LOOPBACK].every((u) => /^http:\/\/localhost:\d+\/v1$/.test(u))).toBe(true);
+  });
+
+  test("a newer copy replaces the data in use", async () => {
+    const setup = await import(join(EXT, "lib", "setup-data.js"));
+    const next = JSON.parse(JSON.stringify(PROVIDER_DATA));
+    next.services = next.services.slice(0, 1);
+    setup.setProviderData(next);
+    expect(setup.ONLINE_PROVIDERS.map((s: { id: string }) => s.id)).toEqual([PROVIDER_DATA.services[0].id]);
+    setup.setProviderData(PROVIDER_DATA);
+    expect(setup.ONLINE_PROVIDERS).toBe(PROVIDER_DATA.services);
   });
 });
 
@@ -143,7 +178,8 @@ const FRENCH_WORD_RE = /\b(avec|cette|lire|reformuler|raccourcir|expliquer|tradu
 
 function listFiles(dir: string, exts: string[], out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
-    if (name === "_locales" || name === "vendor" || name === "node_modules") continue;
+    // provider-data.js carries its own sentences in every language, checked above.
+    if (name === "_locales" || name === "vendor" || name === "node_modules" || name === "provider-data.js") continue;
     const full = join(dir, name);
     const st = statSync(full);
     if (st.isDirectory()) listFiles(full, exts, out);

@@ -46,8 +46,8 @@ export function buildQuotaRecoveryBlock(msg) {
   block.className = "recovery-block";
   const links = currentProviderLinks();
   if (links?.billingUrl) {
-    block.appendChild(buildExternalLink(t(links.billingLink ?? "panel_recharge_at", [links.name]), links.billingUrl));
-    if (links.planUrl) block.appendChild(buildExternalLink(t(links.planLink), links.planUrl));
+    block.appendChild(buildExternalLink(links.billingLink ?? t("panel_recharge_at", [links.name]), links.billingUrl));
+    if (links.planUrl) block.appendChild(buildExternalLink(links.planLink, links.planUrl));
   } else {
     const settingsBtn = document.createElement("button");
     settingsBtn.type = "button";

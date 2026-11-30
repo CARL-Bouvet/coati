@@ -289,23 +289,22 @@ function withoutEmpty(apiKeys: NonNullable<CoatiConfig["apiKeys"]>): CoatiConfig
 /**
  * Stores (or forgets, on `key === ""`) an API key for `providerId`, returning
  * the new `apiKeys` object — pure, does not mutate `config`. `openai-compat`
- * binds the key to `config.baseUrl`'s CURRENT origin (must already be set —
- * see server.ts's applySettings, which applies a `baseUrl` patch before this
- * so a settings.set carrying both binds to the new address, not the old
- * one); other services' keys are untouched. An unknown provider id (no defined BYOK slot) is a
+ * binds the key to the origin of `baseUrl` (the active service's by default);
+ * other services' keys are untouched. An unknown provider id (no defined BYOK slot) is a
  * no-op: there is nowhere safe to put it.
  */
 export function setApiKey(
   config: CoatiConfig,
   providerId: ProviderId,
   key: string,
+  baseUrl = config.baseUrl,
 ): CoatiConfig["apiKeys"] {
   const apiKeys: NonNullable<CoatiConfig["apiKeys"]> = { ...config.apiKeys };
   if (providerId === "claude-api") {
     if (key === "") delete apiKeys["claude-api"];
     else apiKeys["claude-api"] = key;
   } else if (providerId === "openai-compat") {
-    const origin = originOf(config.baseUrl);
+    const origin = originOf(baseUrl);
     // No usable baseUrl: nothing to bind the key's origin to — dropped rather than stored
     // without an origin.
     if (origin) {

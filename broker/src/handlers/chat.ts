@@ -478,8 +478,8 @@ const MARKER_DRAIN_MS = 2000;
 
 /** Exported for tests. Pure: characters of page text that fit the model's
  * window next to `overheadChars` of other prompt (instructions, question,
- * facts/items/elements, system prompt). Ollama trims history within its own
- * tier; other providers reserve HISTORY_CHAR_BUDGET when history is sent. */
+ * facts/items/elements, system prompt). Ollama grows its context step to hold
+ * the history; other providers reserve HISTORY_CHAR_BUDGET when history is sent. */
 export function pageContentRoom(
   contextTokens: number | undefined,
   overheadChars: number,

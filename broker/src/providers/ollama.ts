@@ -407,8 +407,8 @@ async function listModels(opts: ProviderRuntimeOptions): Promise<string[]> {
  * `provider.status` for ollama: `/api/tags` is local
  * and free, so this is the same 1.5s-bounded probe as isAvailable(), reported
  * through the closed reason-code set the spec defines: `ollama-unreachable`,
- * `model-missing` (a configured model isn't installed), `no-model-chosen`
- * (models installed, none configured: chat would fail), `no-model-installed`
+ * `model-missing` (a configured model isn't installed), `probe-failed` (the daemon did not
+ * answer in time), `no-model-chosen` (models installed, none configured: chat would fail), `no-model-installed`
  * (none configured and none installed), else `ready`.
  */
 async function checkStatus(opts: ProviderRuntimeOptions): Promise<StatusCheck> {
@@ -416,7 +416,9 @@ async function checkStatus(opts: ProviderRuntimeOptions): Promise<StatusCheck> {
   let names: string[];
   try {
     names = await fetchModelNames(baseUrl);
-  } catch {
+  } catch (err) {
+    // A probe that timed out reached a busy daemon (e.g. loading a model): it cannot tell.
+    if (err instanceof Error && err.name === "TimeoutError") return { state: "unknown", reason: "probe-failed" };
     return { state: "ko", reason: "ollama-unreachable" };
   }
   const model = opts.model?.trim();
@@ -647,40 +649,36 @@ export async function* streamAnswer(
   const systemPrompt = buildSystemPrompt(built.nonce, built.lang);
   const totalChars = ollamaPromptChars(built);
   const promptEstimate = promptTokenEstimate(totalChars);
-  // Use the fixed context size; if the prompt is too large, fall back to the
-  // smallest per-request bucket that fits, capped by the model's context_length.
   const ctxCap = showInfo.contextLength ?? 32768;
-  let num_ctx: number;
-  if (contextTokens !== undefined && promptEstimate <= contextTokens) {
-    num_ctx = contextTokens;
-  } else {
-    // Per-request fallback (prompt larger than fixed size, or no model_info).
-    num_ctx = ollamaContextSize(totalChars);
-    if (num_ctx > ctxCap) num_ctx = ctxCap;
-  }
-  // docs/PROTOCOL.md item 6: a screenshot
-  // costs the vision encoder its own tokens, on top of the text estimate
-  // above — without headroom, Ollama silently truncates the prompt from the
-  // START when num_ctx is exceeded (hallucination risk, not an error). One
-  // tier up, capped by the model's own context_length.
   const hasImage = (built.images?.length ?? 0) > 0;
-  if (hasImage) {
-    for (const bucket of CTX_BUCKETS_FIXED_ASC) {
-      if (bucket > num_ctx && bucket <= ctxCap) {
-        num_ctx = bucket;
-        break;
+  // num_ctx for a request of `chars` characters: the model's fixed context size
+  // when the estimate fits it, else the smallest per-request step that does
+  // (capped by the model's context_length). A screenshot costs the vision
+  // encoder tokens on top of the text estimate, so it moves one step up.
+  // Ollama silently cuts the START of a prompt that exceeds num_ctx, so the
+  // size is always computed here.
+  const ctxFor = (chars: number): number => {
+    let ctx: number;
+    if (contextTokens !== undefined && promptTokenEstimate(chars) <= contextTokens) {
+      ctx = contextTokens;
+    } else {
+      ctx = Math.min(ollamaContextSize(chars), ctxCap);
+    }
+    if (hasImage) {
+      for (const bucket of CTX_BUCKETS_FIXED_ASC) {
+        if (bucket > ctx && bucket <= ctxCap) {
+          ctx = bucket;
+          break;
+        }
       }
     }
-  }
-
-  // "historique": fit WITHIN the tier already
-  // chosen above, rather than growing it for history — "fewer when the
-  // model has little room" (docs/PROTOCOL.md). `promptEstimate` already
-  // reserves the answer's own headroom (+1024 tokens); whatever is left of
-  // `num_ctx` is the history budget, converted back to a char count with the
-  // same ratio ollamaContextSize uses the other way. A model whose own
-  // prompt already fills its tier gets 0 chars of room — every history
-  // entry is dropped, not the request.
+    return ctx;
+  };
+  // History grows the window by steps: num_ctx is sized for the prompt plus
+  // every history entry. Only when even the largest allowed step cannot hold
+  // them does the history get trimmed (oldest first) to what is left of it.
+  const historyChars = (built.history ?? []).reduce((sum, h) => sum + h.text.length, 0);
+  const num_ctx = ctxFor(totalChars + historyChars);
   const remainingChars = Math.max(0, (num_ctx - promptEstimate) * OLLAMA_CHARS_PER_TOKEN);
   const trimmedHistory = trimHistoryToCharBudget(built.history, remainingChars);
   const historyMessages = trimmedHistory.map((h) => ({ role: h.role, content: h.text }));
@@ -705,7 +703,7 @@ export async function* streamAnswer(
           ...(hasThinking ? { think: showInfo.canDisableThinking ? false : true } : {}),
           // "historique": past turns rendered
           // as real alternating messages, between the system turn and the
-          // current one, already trimmed to fit `num_ctx` above.
+          // current one, trimmed to fit `num_ctx` above.
           messages: [
             { role: "system", content: systemPrompt },
             ...historyMessages,

@@ -3,9 +3,8 @@
 
 import { t } from "../lib/i18n-page.js";
 import { createKeyInput } from "../lib/key-input.js";
-import { ONLINE_PROVIDERS, getProviderLinks } from "../lib/setup-data.js";
+import { LM_STUDIO, OLLAMA, ONLINE_PROVIDERS, getProviderLinks } from "../lib/setup-data.js";
 import { externalLink } from "../options-setup.js";
-import { MODEL_PROVIDER_PRESETS, isAllowedBaseUrl } from "../lib/model-provider-presets.js";
 import { sameModel } from "../lib/model-list.js";
 import { els } from "./dom-refs.js";
 import { el, buttonEl, newId, sendClientMessage } from "./dom-helpers.js";
@@ -86,7 +85,7 @@ function buildServiceRow(entry, settings, modelInBlock) {
   if (links) {
     const line = el("p", "help help--tight");
     if (links.keysUrl) line.append(externalLink(links.keysUrl, t("options_service_keys_link", [links.name])));
-    if (links.billingUrl) line.append(...(links.keysUrl ? [" · "] : []), externalLink(links.billingUrl, t(links.billingLink ?? "options_service_billing_link"))); // i18n-allow: separator
+    if (links.billingUrl) line.append(...(links.keysUrl ? [" · "] : []), externalLink(links.billingUrl, links.billingLink ?? t("options_service_billing_link"))); // i18n-allow: separator
     row.append(line);
   }
   // The active row reads in order: the model to use, its key (folded), then Test / Remove.
@@ -168,8 +167,8 @@ function keyInputFor(providerId) {
       placeholder:
         providerId === "openai-compat" ? t("options_apikey_placeholder_optional") : t("options_apikey_placeholder_anthropic"),
       // Key accepted on the service in use: choosing its model comes next.
-      onVerified(ok) {
-        if (ok && lastSettings?.provider === providerId) focusModelField();
+      onVerified(result) {
+        if (result.ok && lastSettings?.provider === providerId) focusModelField();
       },
     });
     keyInput.setConnected(status === "connected");
@@ -184,9 +183,9 @@ export function renderAddService(settings) {
 }
 
 /** "Spending cap": the paid services' own cap pages
- * (lib/setup-data.js); free and prepaid services need none. */
+ * (lib/setup-data.js); prepaid and plan services need none. */
 export function renderCapLinks() {
-  const paid = ONLINE_PROVIDERS.filter((service) => service.limitsUrl && service.group !== "free" && !service.prepaid);
+  const paid = ONLINE_PROVIDERS.filter((service) => service.limitsUrl && service.billing === "credits");
   paid.forEach((service, index) => {
     if (index > 0) els.capLinks.append(" · ");
     const link = el("a", "c-text-link", service.name);
@@ -253,15 +252,7 @@ function renderModelField(settings) {
     // The service's facts when it gives them, else the bare ids.
     const catalog = Array.isArray(settings.catalog) ? settings.catalog : [];
     const entries = [...catalog, ...names.filter((name) => !catalog.some((entry) => sameModel(entry.id, name))).map((id) => ({ id }))];
-    renderModelPicker({
-      serviceKey: `${settings.provider}\n${settings.baseUrl ?? ""}`,
-      entries,
-      // Picked lately on this service, the current model first; one it no longer lists is left out.
-      used: [...new Set([settings.model, ...(settings.recentModels ?? [])])].filter((id) => entries.some((entry) => entry.id === id)),
-      model: settings.model,
-      account: settings.account,
-      groupLabel: serviceName(settings.provider, settings),
-    });
+    renderModelPicker({ entries, model: settings.model, account: settings.account, catalogHidden: settings.catalogHidden });
   } else {
     els.modelPicker.hidden = true;
     els.modelInput.hidden = false;
@@ -278,7 +269,7 @@ function renderModelField(settings) {
 
 /** The model field in view: the picker's search, or the free-text name. */
 export function focusModelField() {
-  const field = els.modelPicker.hidden ? els.modelInput : els.modelSearch;
+  const field = els.modelPicker.hidden ? els.modelInput : document.getElementById("modelSearch");
   field.scrollIntoView?.({ block: "center" });
   field.focus({ preventScroll: true });
 }
@@ -300,6 +291,30 @@ function setBaseUrl(baseUrl) {
   sendClientMessage({ type: "settings.set", id: newId(), baseUrl });
 }
 
+/** Pre-fill addresses (the user can always type another): the local runtimes, then every
+ * online service with an OpenAI-compatible address. */
+function addressPresets() {
+  return [
+    { label: "LM Studio", baseUrl: LM_STUDIO.baseUrl },
+    { label: "Ollama", baseUrl: OLLAMA.compatBaseUrl },
+    ...ONLINE_PROVIDERS.filter((s) => s.baseUrl).map((s) => ({ label: s.name, baseUrl: s.baseUrl })),
+  ];
+}
+
+/** Client-side copy of the local program's rule (broker/src/providers/openai-compat.ts
+ * isAllowedBaseUrl, the actual enforcement point): `https://`, or `http://` on loopback only, since
+ * plain http elsewhere would send the API key in clear. URL.hostname keeps an IPv6 literal's brackets. */
+function isAllowedBaseUrl(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol === "https:") return true;
+  return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+}
+
 /** Preset select + address field + Enregistrer, for the `openai-compat`
  * provider, under "Another OpenAI-compatible address".
  * `baseUrl` is NOT a secret (docs/PROTOCOL.md) — prefilled from the broker's
@@ -312,7 +327,7 @@ function buildBaseUrlField() {
   const customOption = el("option", null, t("options_other_address"));
   customOption.value = "";
   presetSelect.appendChild(customOption);
-  for (const preset of MODEL_PROVIDER_PRESETS) {
+  for (const preset of addressPresets()) {
     const option = el("option", null, preset.label);
     option.value = preset.baseUrl;
     presetSelect.appendChild(option);
@@ -338,10 +353,8 @@ function buildBaseUrlField() {
   saveBtn.addEventListener("click", () => {
     const value = input.value.trim();
     if (!value) return;
-    // Client-side copy of the broker's own security rule (see
-    // lib/model-provider-presets.js's own doc) — an immediate, specific
-    // message instead of a silent round trip to a broker that will reject it
-    // anyway.
+    // An immediate, specific message instead of a silent round trip to a
+    // broker that will reject it anyway.
     if (!isAllowedBaseUrl(value)) {
       error.textContent = t("options_address_refused");
       return;
@@ -357,7 +370,7 @@ function buildBaseUrlField() {
      * else "Other address". Never overwrites what the user is typing. */
     setValue(baseUrl) {
       if (document.activeElement !== input) input.value = baseUrl ?? "";
-      presetSelect.value = MODEL_PROVIDER_PRESETS.some((p) => p.baseUrl === baseUrl) ? baseUrl : "";
+      presetSelect.value = addressPresets().some((p) => p.baseUrl === baseUrl) ? baseUrl : "";
     },
   };
 }

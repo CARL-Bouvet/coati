@@ -192,6 +192,8 @@ export interface SettingsMessage {
   /** The same models with the facts their service gives, in the service's order, when the
    * provider reads a catalogue (online services). Absent otherwise. */
   catalog?: CatalogModel[];
+  /** How many entries the service's list had that it declares unable to chat; absent when none. */
+  catalogHidden?: CatalogHidden;
   /** OpenRouter active with a key, when its `GET /api/v1/key` answers; the ChatGPT sign-in state
    * while `chatgpt` is active (never a token). */
   account?: OpenRouterAccount | ChatGptAccount;
@@ -205,6 +207,11 @@ export interface SettingsMessage {
   baseUrl?: string;
   /** Every configured openai-compat service, whichever provider is active. Absent when none. */
   services?: CompatServiceInfo[];
+}
+
+/** Entries a service's list carried but are not offered: `notChat` declared unable to chat. */
+export interface CatalogHidden {
+  notChat: number;
 }
 
 /** One model of a service's catalogue, facts only: `name` when the service gives a display name,
@@ -264,6 +271,12 @@ export interface SettingsTestResultMessage {
    * see the account's credit balance.
    * The options page renders this as its own line. */
   creditUnchecked?: boolean;
+  /** The tested service's chat models, whenever its key works (same shape as `settings.catalog`). */
+  catalog?: CatalogModel[];
+  catalogHidden?: CatalogHidden;
+  /** OpenRouter's state whenever its key works; for `chatgpt`, its sign-in state in every reply
+   * (same shapes as `settings.account`). */
+  account?: OpenRouterAccount | ChatGptAccount;
 }
 
 // "Provider availability". `state` is the

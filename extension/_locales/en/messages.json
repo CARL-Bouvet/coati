@@ -1140,38 +1140,52 @@
   "options_model_search_placeholder": {
     "message": "Search a model (name or id)"
   },
-  "options_model_used": {
-    "message": "Already used"
-  },
-  "options_model_matches": {
-    "message": "Matching models"
-  },
   "options_model_no_match": {
     "message": "No model matches “$QUERY$”.",
     "placeholders": { "query": { "content": "$1", "example": "gemma" } }
   },
-  "options_model_other_versions": {
-    "message": "Other versions ($COUNT$)",
-    "placeholders": { "count": { "content": "$1", "example": "12" } }
-  },
-  "options_model_fewer_versions": {
-    "message": "Hide the other versions"
-  },
   "options_model_free": {
     "message": "Free"
   },
-  "options_model_cost_question": {
-    "message": "about $COST$ per question",
-    "placeholders": { "cost": { "content": "$1", "example": "$0.003" } }
-  },
   "options_model_price_unknown": {
-    "message": "price unknown"
+    "message": "Price unknown"
   },
-  "options_model_free_only": {
-    "message": "Free only"
+  "model_price_questions": {
+    "message": "About $COST$ per $COUNT$ questions",
+    "placeholders": { "cost": { "content": "$1", "example": "$0.30" }, "count": { "content": "$2", "example": "100" } }
   },
-  "options_model_no_credit": {
-    "message": "Your OpenRouter account has no credit: only free models will answer."
+  "model_sort_label": {
+    "message": "Sort the models"
+  },
+  "model_sort_newest": {
+    "message": "Newest"
+  },
+  "model_sort_cheapest": {
+    "message": "Cheapest"
+  },
+  "model_hidden_not_chat_one": {
+    "message": "1 model hidden: it is not made for chat"
+  },
+  "model_hidden_not_chat_many": {
+    "message": "$COUNT$ models hidden: they are not made for chat",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
+  "model_hidden_needs_credit_one": {
+    "message": "1 paid model hidden: it needs credit"
+  },
+  "model_hidden_needs_credit_many": {
+    "message": "$COUNT$ paid models hidden: they need credit",
+    "placeholders": { "count": { "content": "$1", "example": "348" } }
+  },
+  "model_hidden_too_big_one": {
+    "message": "1 model hidden: too big for this computer's memory"
+  },
+  "model_hidden_too_big_many": {
+    "message": "$COUNT$ models hidden: too big for this computer's memory",
+    "placeholders": { "count": { "content": "$1", "example": "3" } }
+  },
+  "model_preselect_only_fit": {
+    "message": "The only installed model that fits in this computer's memory."
   },
   "options_model_placeholder_claude": {
     "message": "e.g. claude-sonnet-4-5 (optional)"
@@ -1371,30 +1385,6 @@
   "setup_online_service_title": {
     "message": "Choose a service"
   },
-  "setup_online_purpose_openrouter": {
-    "message": "Many models from several companies behind one key, some free. Free models may keep your texts."
-  },
-  "setup_online_purpose_chatgpt": {
-    "message": "Sign in with your ChatGPT Plus or Pro account, no key."
-  },
-  "setup_online_purpose_claude": {
-    "message": "Anthropic's own models, Claude."
-  },
-  "setup_online_purpose_openai": {
-    "message": "Developer key, paid by usage, separate from a ChatGPT subscription."
-  },
-  "setup_online_purpose_mistral": {
-    "message": "The models of Mistral AI, a French company."
-  },
-  "setup_online_purpose_deepseek": {
-    "message": "The models of DeepSeek, a Chinese company."
-  },
-  "setup_online_purpose_google": {
-    "message": "The models of Google, Gemini."
-  },
-  "setup_online_which_claude_plan": {
-    "message": "A Claude Pro or Max subscription cannot be used in Coati. Anthropic reserves it for its own apps; Coati needs an API key, which is separate from the subscription."
-  },
   "setup_oauth_signin": {
     "message": "Sign in with $NAME$",
     "placeholders": {
@@ -1440,9 +1430,6 @@
   "setup_chatgpt_got_it": {
     "message": "Got it"
   },
-  "setup_chatgpt_manage_usage": {
-    "message": "Manage usage"
-  },
   "setup_chatgpt_revoke_unconfirmed": {
     "message": "Signed out here, but ChatGPT did not confirm it. You can also remove Coati from your ChatGPT account settings."
   },
@@ -1451,15 +1438,6 @@
   },
   "setup_online_ready": {
     "message": "Coati is set up."
-  },
-  "setup_online_plan_claude_link": {
-    "message": "Claim your plan's API credit"
-  },
-  "setup_online_plan_openai": {
-    "message": "A ChatGPT subscription (Plus, Pro) does not cover the API: it is billed separately and includes no API credit."
-  },
-  "setup_online_plan_google_link": {
-    "message": "Google Developer Program"
   },
   "welcome_title": {
     "message": "Welcome to Coati"
@@ -1472,6 +1450,10 @@
   },
   "access_change_key": {
     "message": "Change key"
+  },
+  "access_use_service": {
+    "message": "Use $NAME$",
+    "placeholders": { "name": { "content": "$1", "example": "ChatGPT" } }
   },
   "access_state_invalid": {
     "message": "Key refused"
@@ -1501,31 +1483,7 @@
     "message": "Paid: credits"
   },
   "access_cost_plan": {
-    "message": "Paid: plan"
-  },
-  "access_row_chatgpt": {
-    "message": "ChatGPT account"
-  },
-  "access_row_openai": {
-    "message": "OpenAI API key"
-  },
-  "access_cost_detail_openrouter": {
-    "message": "Free with the models marked free (50 questions a day without credit); the others need credits."
-  },
-  "access_cost_detail_chatgpt": {
-    "message": "A free ChatGPT account is not enough."
-  },
-  "access_cost_detail_mistral": {
-    "message": "Mistral's free plan covers only its chat. The API needs billing turned on."
-  },
-  "access_cost_detail_google": {
-    "message": "Free key, no card, with rate limits. On the free tier, Google may use your questions to improve its models."
-  },
-  "access_models_free": {
-    "message": "Free"
-  },
-  "access_models_paid": {
-    "message": "Paid: credits needed"
+    "message": "Paid: a plan"
   },
   "keyInput_fail_expired": {
     "message": "This key has expired: create a new one on the service's site."

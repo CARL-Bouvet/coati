@@ -25,32 +25,21 @@
 // typed for.
 
 import { t } from "./i18n-page.js";
+import { serviceFor } from "./setup-data.js";
 
 const DELETE_CONFIRM_MS = 5000;
 
-/** A Claude Code subscription token (`claude setup-token`): Anthropic allows it
- * only inside Claude Code, never as an API key. */
-export function isSubscriptionToken(provider, key) {
-  return provider === "claude-api" && key.startsWith("sk-ant-oat");
+/** A token the service says is never an API key (`rejectPrefix`, e.g. a subscription token). */
+export function isSubscriptionToken(provider, baseUrl, key) {
+  const reject = serviceFor(provider, baseUrl)?.rejectPrefix;
+  return Boolean(reject) && key.startsWith(reject);
 }
 
 /** True when `key` can be a key for the service: no whitespace, and the
  * service's own prefix where it has one (the local program re-checks). */
 export function isValidKeyFormat(provider, baseUrl, key) {
-  if (!key || /\s/.test(key) || isSubscriptionToken(provider, key)) return false;
-  let prefix = "";
-  if (provider === "claude-api") {
-    prefix = "sk-ant-";
-  } else if (provider === "openai-compat" && baseUrl) {
-    try {
-      const host = new URL(baseUrl).hostname;
-      if (host === "openrouter.ai") prefix = "sk-or-";
-      else if (host === "api.openai.com") prefix = "sk-";
-    } catch {
-      // unparsable address: no fixed prefix
-    }
-  }
-  return key.startsWith(prefix);
+  if (!key || /\s/.test(key) || isSubscriptionToken(provider, baseUrl, key)) return false;
+  return key.startsWith(serviceFor(provider, baseUrl)?.keyPrefix ?? "");
 }
 
 /** `settings.test-result.code` -> one sentence saying what to do on the
@@ -84,7 +73,7 @@ function describeTestFailure(code, brokerMessage) {
  * @param {() => (string|undefined)} [opts.getBaseUrl]  address of an openai-compat service (selects the key format)
  * @param {{ keysUrl?: string, billingUrl?: string, name: string }} [opts.links]  the service's pages, linked from a failure
  * @param {string[]} [opts.notes]       the service's own warnings, first under the field
- * @param {(ok: boolean, code?: string) => void} [opts.onVerified]  called after each verification
+ * @param {(result: object) => void} [opts.onVerified]  called with each `settings.test-result`
  * @returns {{ element: HTMLElement, update(entry: object|null): void,
  *   handleBrokerMessage(message: object): void, setConnected(connected: boolean): void,
  *   verify(): void }}
@@ -231,7 +220,7 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
     if (!value || !connected) return;
     if (!isValidKeyFormat(provider, getBaseUrl?.(), value)) {
       state = "save-failed";
-      failureText = t(isSubscriptionToken(provider, value) ? "keyInput_subscription_token" : "keyInput_bad_format");
+      failureText = t(isSubscriptionToken(provider, getBaseUrl?.(), value) ? "keyInput_subscription_token" : "keyInput_bad_format");
       render();
       return;
     }
@@ -246,7 +235,7 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
     testId = newId();
     state = "verifying";
     render();
-    send({ type: "settings.test", id: testId, provider });
+    send({ type: "settings.test", id: testId, provider, ...(provider === "openai-compat" ? { baseUrl: getBaseUrl?.() } : {}) });
   }
 
   function onDeleteClick() {
@@ -271,11 +260,11 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
     remove.classList.remove("is-armed");
   }
 
-  /** Whether the local program holds a key for this provider (for openai-compat: for the active
-   * service's address). */
+  /** Whether the local program holds a key for this provider (for openai-compat: for this
+   * field's service, active or not). */
   function keyStored(settings) {
     if (provider === "openai-compat") {
-      return Boolean(settings?.services?.some((svc) => svc.baseUrl === settings.baseUrl && svc.hasKey));
+      return Boolean(settings?.services?.some((svc) => svc.baseUrl === getBaseUrl?.() && svc.hasKey));
     }
     return Boolean((settings?.available ?? []).find((p) => p.id === provider)?.configured);
   }
@@ -318,7 +307,7 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
         failureText = describeTestFailure(message.code, message.message);
       }
       render();
-      onVerified?.(Boolean(message.ok), message.code);
+      onVerified?.(message);
     }
   }
 

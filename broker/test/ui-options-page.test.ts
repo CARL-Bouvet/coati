@@ -79,9 +79,11 @@ describe("FINGERPRINT_FILES parity", () => {
     expect(src).toMatch(/from "\.\.\/lib\/build-fingerprint\.js"/);
   });
 
-  test("every listed file exists", () => {
+  test("every listed file exists, and every script parses (one bad module breaks whole pages)", () => {
+    const parser = new Bun.Transpiler({ loader: "js" });
     for (const path of FINGERPRINT_FILES) {
       expect(existsSync(join(ROOT, "extension", path))).toBe(true);
+      if (path.endsWith(".js")) expect(() => parser.transformSync(readFileSync(join(ROOT, "extension", path), "utf8"))).not.toThrow();
     }
   });
 

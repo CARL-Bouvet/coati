@@ -7,11 +7,6 @@
 
 import { api } from "./browser-compat.js";
 
-// The address the local program may hand back to open, per sign-in service.
-const OAUTH_URL_PREFIX = {
-  openrouter: "https://openrouter.ai/auth?",
-  chatgpt: "https://auth.openai.com/api/accounts/authorize?",
-};
 // oauth.failed reasons with their own ChatGPT sentence: setup_oauth_chatgpt_denied, _expired,
 // _refused, _unreachable. Any other reason: the failure line alone.
 const CHATGPT_REASONS = ["denied", "expired", "refused", "unreachable"];
@@ -25,7 +20,8 @@ function node(tag, className, text) {
 
 /**
  * @param {object} opts
- * @param {{ oauth: string, name: string }} opts.service  an ONLINE_PROVIDERS entry with `oauth`
+ * @param {{ signIn: { kind: string, urlPrefix: string }, name: string }} opts.service  an ONLINE_PROVIDERS entry with
+ *   `signIn`: the address the local program hands back must start with its urlPrefix
  * @param {boolean} [opts.consent]       ChatGPT: the "allow my plan" button instead of the sign-in
  * @param {(payload: object) => void} opts.send
  * @param {() => string} opts.newId
@@ -49,7 +45,7 @@ export function createOauthSignIn({ service, consent = false, send, newId, t, is
   button.addEventListener("click", () => {
     button.disabled = true;
     requestId = newId();
-    const payload = { type: "oauth.start", id: requestId, service: service.oauth };
+    const payload = { type: "oauth.start", id: requestId, service: service.signIn.kind };
     if (consent) payload.consent = true;
     send(payload);
   });
@@ -58,7 +54,7 @@ export function createOauthSignIn({ service, consent = false, send, newId, t, is
   /** `reason`: the oauth.failed reason, when the program reported the failure after the tab opened. */
   function fail(reported, reason) {
     waiting = false;
-    if (service.oauth === "chatgpt") {
+    if (service.signIn.kind === "chatgpt") {
       status.textContent = t("setup_oauth_chatgpt_failed");
       if (CHATGPT_REASONS.includes(reason)) status.append(" ", t(`setup_oauth_chatgpt_${reason}`));
       button.textContent = t("panel_retry_now");
@@ -68,13 +64,13 @@ export function createOauthSignIn({ service, consent = false, send, newId, t, is
 
   function handleBrokerMessage(message) {
     if (message?.type === "oauth.failed") {
-      if (waiting && message.service === service.oauth) fail(true, message.reason);
+      if (waiting && message.service === service.signIn.kind) fail(true, message.reason);
       return;
     }
     if (!requestId || message?.id !== requestId) return;
     requestId = null;
     button.disabled = !isConnected();
-    if (message.type === "oauth.started" && typeof message.url === "string" && message.url.startsWith(OAUTH_URL_PREFIX[service.oauth])) {
+    if (message.type === "oauth.started" && typeof message.url === "string" && message.url.startsWith(service.signIn.urlPrefix)) {
       waiting = true;
       status.textContent = t("setup_oauth_waiting");
       api.tabs.create({ url: message.url });

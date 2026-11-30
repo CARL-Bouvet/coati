@@ -28,7 +28,7 @@ import {
 } from "../model.ts";
 import { account, accessToken, chatGptApiBase, forceRefresh, sessionExpired } from "../chatgpt-auth.ts";
 import { readSseLines } from "./openai-compat.ts";
-import type { Availability, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
+import type { Availability, Catalog, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG, type Lang, type MessageCode } from "../messages.ts";
 import type { CatalogModel } from "../protocol.ts";
 
@@ -106,20 +106,20 @@ async function getModels(getToken: TokenGetter, timeoutMs: number): Promise<Resp
 }
 
 /** `models[]` entries with `visibility == "list"`, in the server's order. */
-async function listCatalog(opts: ProviderRuntimeOptions): Promise<CatalogModel[]> {
+async function listCatalog(opts: ProviderRuntimeOptions): Promise<Catalog> {
   const res = await getModels(tokenGetter(opts), MODELS_TIMEOUT_MS);
-  if (!res?.ok) return [];
+  if (!res?.ok) return { models: [] };
   const body = (await res.json()) as { models?: Array<Record<string, unknown> | null> };
   const catalog: CatalogModel[] = [];
   for (const m of Array.isArray(body.models) ? body.models : []) {
     if (m?.visibility !== "list" || typeof m.slug !== "string" || !m.slug) continue;
     catalog.push({ id: m.slug, ...(typeof m.display_name === "string" && m.display_name ? { name: m.display_name } : {}) });
   }
-  return catalog;
+  return { models: catalog };
 }
 
 async function listModels(opts: ProviderRuntimeOptions): Promise<string[]> {
-  return (await listCatalog(opts)).map((m) => m.id);
+  return (await listCatalog(opts)).models.map((m) => m.id);
 }
 
 /** Local state only: signed in with plan usage allowed. */

@@ -1140,38 +1140,52 @@
   "options_model_search_placeholder": {
     "message": "Chercher un modèle (nom ou identifiant)"
   },
-  "options_model_used": {
-    "message": "Déjà utilisés"
-  },
-  "options_model_matches": {
-    "message": "Modèles trouvés"
-  },
   "options_model_no_match": {
     "message": "Aucun modèle ne correspond à « $QUERY$ ».",
     "placeholders": { "query": { "content": "$1", "example": "gemma" } }
   },
-  "options_model_other_versions": {
-    "message": "Autres versions ($COUNT$)",
-    "placeholders": { "count": { "content": "$1", "example": "12" } }
-  },
-  "options_model_fewer_versions": {
-    "message": "Masquer les autres versions"
-  },
   "options_model_free": {
     "message": "Gratuit"
   },
-  "options_model_cost_question": {
-    "message": "environ $COST$ par question",
-    "placeholders": { "cost": { "content": "$1", "example": "0,003 $" } }
-  },
   "options_model_price_unknown": {
-    "message": "prix inconnu"
+    "message": "Prix inconnu"
   },
-  "options_model_free_only": {
-    "message": "Gratuits seulement"
+  "model_price_questions": {
+    "message": "Environ $COST$ pour $COUNT$ questions",
+    "placeholders": { "cost": { "content": "$1", "example": "0,30 $US" }, "count": { "content": "$2", "example": "100" } }
   },
-  "options_model_no_credit": {
-    "message": "Votre compte OpenRouter n'a pas de crédit : seuls les modèles gratuits répondront."
+  "model_sort_label": {
+    "message": "Trier les modèles"
+  },
+  "model_sort_newest": {
+    "message": "Plus récent"
+  },
+  "model_sort_cheapest": {
+    "message": "Moins cher"
+  },
+  "model_hidden_not_chat_one": {
+    "message": "1 modèle masqué : il ne sert pas à discuter"
+  },
+  "model_hidden_not_chat_many": {
+    "message": "$COUNT$ modèles masqués : ils ne servent pas à discuter",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
+  "model_hidden_needs_credit_one": {
+    "message": "1 modèle payant masqué : il demande du crédit"
+  },
+  "model_hidden_needs_credit_many": {
+    "message": "$COUNT$ modèles payants masqués : ils demandent du crédit",
+    "placeholders": { "count": { "content": "$1", "example": "348" } }
+  },
+  "model_hidden_too_big_one": {
+    "message": "1 modèle masqué : trop gros pour la mémoire de cet ordinateur"
+  },
+  "model_hidden_too_big_many": {
+    "message": "$COUNT$ modèles masqués : trop gros pour la mémoire de cet ordinateur",
+    "placeholders": { "count": { "content": "$1", "example": "3" } }
+  },
+  "model_preselect_only_fit": {
+    "message": "Seul modèle installé qui tient dans la mémoire de cet ordinateur."
   },
   "options_model_placeholder_claude": {
     "message": "ex : claude-sonnet-4-5 (facultatif)"
@@ -1371,30 +1385,6 @@
   "setup_online_service_title": {
     "message": "Choisir un service"
   },
-  "setup_online_purpose_openrouter": {
-    "message": "De nombreux modèles de plusieurs entreprises avec une seule clé, dont certains gratuits. Les modèles gratuits peuvent conserver vos textes."
-  },
-  "setup_online_purpose_chatgpt": {
-    "message": "Connexion avec votre compte ChatGPT Plus ou Pro, sans clé."
-  },
-  "setup_online_purpose_claude": {
-    "message": "Les modèles d'Anthropic, Claude."
-  },
-  "setup_online_purpose_openai": {
-    "message": "Clé de développeur, payée à l'usage, indépendante de l'abonnement ChatGPT."
-  },
-  "setup_online_purpose_mistral": {
-    "message": "Les modèles de Mistral AI, une entreprise française."
-  },
-  "setup_online_purpose_deepseek": {
-    "message": "Les modèles de DeepSeek, une entreprise chinoise."
-  },
-  "setup_online_purpose_google": {
-    "message": "Les modèles de Google, Gemini."
-  },
-  "setup_online_which_claude_plan": {
-    "message": "Un abonnement Claude Pro ou Max ne peut pas être utilisé dans Coati. Anthropic le réserve à ses propres applications ; Coati a besoin d'une clé API, distincte de l'abonnement."
-  },
   "setup_oauth_signin": {
     "message": "Se connecter avec $NAME$",
     "placeholders": {
@@ -1440,9 +1430,6 @@
   "setup_chatgpt_got_it": {
     "message": "Compris"
   },
-  "setup_chatgpt_manage_usage": {
-    "message": "Gérer l'utilisation"
-  },
   "setup_chatgpt_revoke_unconfirmed": {
     "message": "Déconnecté ici, mais ChatGPT ne l'a pas confirmé. Vous pouvez aussi retirer Coati dans les réglages de votre compte ChatGPT."
   },
@@ -1451,15 +1438,6 @@
   },
   "setup_online_ready": {
     "message": "Coati est paramétré."
-  },
-  "setup_online_plan_claude_link": {
-    "message": "Récupérer le crédit API de l'abonnement"
-  },
-  "setup_online_plan_openai": {
-    "message": "Un abonnement ChatGPT (Plus, Pro) ne couvre pas l'API : elle est facturée à part, sans crédit inclus."
-  },
-  "setup_online_plan_google_link": {
-    "message": "Google Developer Program"
   },
   "welcome_title": {
     "message": "Bienvenue dans Coati"
@@ -1472,6 +1450,10 @@
   },
   "access_change_key": {
     "message": "Changer de clé"
+  },
+  "access_use_service": {
+    "message": "Utiliser $NAME$",
+    "placeholders": { "name": { "content": "$1", "example": "ChatGPT" } }
   },
   "access_state_invalid": {
     "message": "Clé refusée"
@@ -1501,31 +1483,7 @@
     "message": "Payant : crédits"
   },
   "access_cost_plan": {
-    "message": "Payant : forfait"
-  },
-  "access_row_chatgpt": {
-    "message": "Compte ChatGPT"
-  },
-  "access_row_openai": {
-    "message": "Clé API OpenAI"
-  },
-  "access_cost_detail_openrouter": {
-    "message": "Gratuit avec les modèles marqués gratuits (50 questions par jour sans crédit) ; les autres demandent des crédits."
-  },
-  "access_cost_detail_chatgpt": {
-    "message": "Un compte ChatGPT gratuit ne suffit pas."
-  },
-  "access_cost_detail_mistral": {
-    "message": "L'offre gratuite de Mistral couvre seulement son chat. Pour l'API, il faut activer la facturation."
-  },
-  "access_cost_detail_google": {
-    "message": "Clé gratuite, sans carte, avec des limites de débit. Sur l'offre gratuite, Google peut utiliser vos questions pour améliorer ses modèles."
-  },
-  "access_models_free": {
-    "message": "Gratuits"
-  },
-  "access_models_paid": {
-    "message": "Payants : crédits nécessaires"
+    "message": "Payant : un abonnement"
   },
   "keyInput_fail_expired": {
     "message": "Cette clé a expiré : créez-en une nouvelle sur le site du service."

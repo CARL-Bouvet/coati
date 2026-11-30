@@ -385,7 +385,11 @@ export function parseClientMessage(raw: string): ParseResult {
       if (!isProviderId(provider)) {
         return { ok: false, error: { code: "bad-request", message: "settings.test: invalid provider", id } };
       }
-      return { ok: true, message: { type: "settings.test", id, provider } };
+      const baseUrl = parsed.baseUrl;
+      if (baseUrl !== undefined && (typeof baseUrl !== "string" || !isValidBaseUrl(baseUrl))) {
+        return { ok: false, error: { code: "bad-request", message: "settings.test: invalid baseUrl", id } };
+      }
+      return { ok: true, message: { type: "settings.test", id, provider, ...(baseUrl !== undefined ? { baseUrl } : {}) } };
     }
     case "provider.status": {
       return { ok: true, message: { type: "provider.status", id } };

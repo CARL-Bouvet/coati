@@ -428,8 +428,8 @@ export function buildPrompt(input: PromptInput, lang: Lang = DEFAULT_LANG): Buil
 // history entries OLDEST FIRST until the sum of their `text` lengths fits
 // `maxChars` — claude-api.ts, openai-compat.ts and the private claude-cli
 // module all call this before building their request. Ollama has its own
-// trim instead (ollama.ts), fit to the model's own context-size tier rather
-// than a fixed char count — see that file's own comment. Every entry is
+// sizing instead (ollama.ts): the context step grows to hold the history, which is
+// trimmed only beyond the model's largest step — see that file's own comment. Every entry is
 // already ≤ HISTORY_ENTRY_TEXT_MAX (protocol.ts's parseHistory), so a single
 // entry can never alone exceed this budget in practice.
 export const HISTORY_CHAR_BUDGET = 24_000;

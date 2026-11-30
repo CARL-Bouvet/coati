@@ -73,6 +73,38 @@
     }),
   };
 
+  // A fresh install: one model that fits, one too big for this computer.
+  var oneFit = {
+    current: { provider: "ollama", model: null },
+    entries: [
+      { provider: "ollama", model: "qwen3:4b", local: true, sizeBytes: 2600000000, thinks: true, fit: "gpu" },
+      { provider: "ollama", model: "gemma3:27b", local: true, sizeBytes: 17400000000, fit: "too-big" },
+    ],
+    sources: [OLLAMA_UP],
+    host: { ramGb: 16, vramGb: 6.4 },
+  };
+  // OpenRouter's key saved but not in use: its check brings the models, the account, the count
+  // of models that cannot chat.
+  var openrouterSaved = settings({ services: [{ baseUrl: "https://openrouter.ai/api/v1", hasKey: true }] });
+  var OPENROUTER_CHECK = {
+    "openai-compat": { ok: true, message: "OK", catalog: pricedCatalog, catalogHidden: { notChat: 12 }, account: { boughtCredit: false } },
+  };
+  // ChatGPT signed in, another service in use: its check brings the session and its models.
+  var chatgptSaved = settings({
+    available: available.map(function (p) { return p.id === "chatgpt" ? Object.assign({}, p, { available: true, configured: true }) : p; }),
+  });
+  var CHATGPT_CHECK = {
+    chatgpt: {
+      ok: true,
+      message: "OK",
+      account: { signedIn: true, planUsage: true, welcomed: true },
+      catalog: [
+        { id: "gpt-5.1", name: "GPT-5.1", created: NOW },
+        { id: "gpt-5.1-mini", name: "GPT-5.1 mini", created: NOW - 30 * DAY },
+      ],
+    },
+  };
+
   var NO_OLLAMA = { current: { provider: "ollama", model: null }, entries: [], sources: [{ provider: "ollama", state: "unreachable" }], host: { ramGb: 16, vramGb: 6.4 } };
   var FAIL = function (provider, code) {
     var results = {};
@@ -82,9 +114,10 @@
 
   // Step 2. `ready`: a READY state saved in the local program (shown open, its key checked), or
   // `settings` itself;
-  // `click`: a service id, or "local" for the pill; `ollama`: Ollama lists models;
+  // `click`: a service id, or "local" for the pill; `ollama`: Ollama lists models (`models`: these);
   // `test`: the free key check's answer per provider; `paste`: a key pasted into the open service's
-  // field, `afterKey`: what the service lists once it has one; `list`: the model <select> shown as a list;
+  // field, `afterKey`: what the service lists once it has one; `use`: « Use ChatGPT » clicked once the
+  // open row's check found a sign-in; `sort`: the sort chosen in the model chooser;
   // `signIn`: the program's answer to the open service's sign-in button, then clicked; `failed`: the
   // oauth.failed reason the program pushes once the sign-in tab is open.
   function access(o) {
@@ -92,14 +125,16 @@
     var f = welcome({ status: "connected", step: "access" });
     f.settings = o.settings || (o.ready ? READY[o.ready] : settings());
     f.echoSettingsSet = true;
-    f.models = o.ollama ? ollamaModels : NO_OLLAMA;
-    f.providerStatus = o.ollama ? { provider: "ollama", state: "ok", reason: "ready" } : { provider: "ollama", state: "unavailable", reason: "ollama-unreachable" };
+    var models = o.models || (o.ollama ? ollamaModels : null);
+    f.models = models || NO_OLLAMA;
+    f.providerStatus = models ? { provider: "ollama", state: "ok", reason: "ready" } : { provider: "ollama", state: "unavailable", reason: "ollama-unreachable" };
     if (o.test) f.testResults = o.test;
     var selector = o.click === "local" ? '.c-segment[data-side="local"]' : '.access-service[data-service="' + o.click + '"] > .access-service-head';
     var steps = [];
     if (o.click) steps.push({ type: "click", selector: selector, delayMs: 100 });
     if (o.paste) steps.push({ type: "fill", selector: ".access-service-body .key-input-field", value: o.paste, paste: true, delayMs: 200 });
-    if (o.list) steps.push({ type: "list", selector: ".access-models select", delayMs: 500 });
+    if (o.use) steps.push({ type: "click", selector: ".access-service-body .access-use", delayMs: 400 });
+    if (o.sort) steps.push({ type: "fill", selector: ".access-models .model-chooser-sort", value: o.sort, delayMs: 500 });
     if (o.signIn) {
       f.oauthStart = o.signIn;
       steps.push({ type: "click", selector: ".access-service-body .c-oauth > .c-button", delayMs: 300 });
@@ -164,9 +199,15 @@
     theme: welcome({ status: "connected", step: "theme" }),
     access: access(),
     "access-local": access({ ollama: true }),
+    // A fresh install: the only model that fits is picked, the reason under the list, the other one counted.
+    "access-local-one-fit": access({ models: oneFit }),
     "access-local-none": access({ click: "local" }),
     "access-chatgpt": access({ click: "chatgpt" }),
     "access-chatgpt-ready": access({ ready: "chatgpt" }),
+    // Signed in, another service in use: the row's check finds the session, « Use ChatGPT » instead
+    // of a new sign-in; once clicked (its own check), ChatGPT's models, and a pick selects it.
+    "access-chatgpt-signed-in": access({ settings: chatgptSaved, click: "chatgpt", test: CHATGPT_CHECK }),
+    "access-chatgpt-models": access({ settings: chatgptSaved, click: "chatgpt", test: CHATGPT_CHECK, use: true }),
     "access-chatgpt-expired": access({
       settings: withKey("chatgpt", { provider: "chatgpt", account: { signedIn: false, planUsage: false, welcomed: true } }),
       test: FAIL("chatgpt", "auth-expired"),
@@ -178,10 +219,15 @@
     "access-chatgpt-failed-expired": access({ click: "chatgpt", signIn: STARTED.chatgpt, failed: "expired" }),
     "access-openrouter": access({ click: "openrouter" }),
     "access-openrouter-failed": access({ click: "openrouter", signIn: STARTED.openrouter, failed: "denied" }),
-    "access-openrouter-ready": access({ ready: "openrouter", list: true }),
-    "access-openrouter-no-credit": access({ ready: "openrouterNoCredit", list: true }),
+    "access-openrouter-ready": access({ ready: "openrouter" }),
+    "access-openrouter-no-credit": access({ ready: "openrouterNoCredit" }),
+    // The saved key checked on opening, an account without credit: the free models, then the paid
+    // ones and the router (price unknown) counted as needing credit, and the models that cannot chat.
+    "access-openrouter-models": access({ settings: openrouterSaved, click: "openrouter", test: OPENROUTER_CHECK }),
     "access-key": access({ click: "claude" }),
     "access-key-ready": access({ ready: "paid" }),
+    // Credit bought, prices known: "Cheapest" chosen, free first, the router's unknown price last.
+    "access-key-models-cheapest": access({ ready: "openrouter", sort: "cheapest" }),
     "access-key-credit-unchecked": access({
       click: "openai",
       paste: "sk-lab-not-a-real-key",

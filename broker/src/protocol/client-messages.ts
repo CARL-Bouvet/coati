@@ -236,6 +236,8 @@ export interface SettingsTestMessage {
   type: "settings.test";
   id: string;
   provider: ProviderId;
+  /** openai-compat: the service to test, active or not (the active one when omitted). */
+  baseUrl?: string;
 }
 
 // "Provider availability". Sent by the panel

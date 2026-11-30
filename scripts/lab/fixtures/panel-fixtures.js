@@ -280,8 +280,8 @@
   var MODELS_FIT_4B_CURRENT = Object.assign({}, MODELS_WITH_FIT, {
     current: { provider: "ollama", model: "qwen3:4b" },
   });
-  // Grouped menu: Claude split in families (Fable, Opus, Sonnet, Haiku), Ollama
-  // alphabetical, a third provider folded. Claude is current, so it opens.
+  // Grouped menu: each provider flat, in its own order, a third provider folded.
+  // Claude is current, so it opens.
   var MODELS_GROUPED = {
     current: { provider: "claude-cli", model: "claude-sonnet-4-5" },
     entries: [
@@ -421,7 +421,7 @@
       },
     },
 
-    // Grouped menu: Claude open (families), Ollama and the compatible service folded.
+    // Grouped menu: Claude open, Ollama and the compatible service folded.
     "model-menu-grouped": {
       status: "connected",
       tab: YOUTUBE_TAB,

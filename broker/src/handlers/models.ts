@@ -10,9 +10,8 @@
 //      remote with a stored key and a remembered model, one static entry.
 //   3. claude-api and loaded module providers — if configured: their own
 //      listModels() when they have one (nothing when it fails), else the
-//      remembered model or defaultModel. A current model absent from that
-//      list is replaced by the model it names ("sonnet") or else the
-//      provider's default in `current`.
+//      remembered model. A current model absent from that list is replaced
+//      by the full id it names ("sonnet") in `current`; none is ever picked.
 // `host: null` when the machine capacity cannot be read.
 
 import { DEFAULT_CONFIG, DEFAULT_OLLAMA_URL, resolveApiKey, type ProviderId, type CoatiConfig } from "../config.ts";
@@ -127,15 +126,14 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
       }
       for (const model of listed) entries.push({ provider: p.id, model, local: false, ...vision });
       sources.push({ provider: p.id, state: "ok" });
-      // ChatGPT has no default: the user picks.
-      if (p.id === currentProvider && p.id !== "chatgpt" && (!config.model || !listed.includes(config.model))) {
-        // An alias the list spells out in full ("sonnet" -> "claude-sonnet-5-5") keeps its choice.
-        const alias = (m?: string) => (m ? listed.find((id) => id.split("-").includes(m)) : undefined);
-        currentModel = alias(config.model) ?? (p.defaultModel && listed.includes(p.defaultModel) ? p.defaultModel : alias(p.defaultModel) ?? listed[0]);
+      // An alias the list spells out in full ("sonnet" -> "claude-sonnet-5-5") keeps its choice.
+      const model = config.model;
+      if (p.id === currentProvider && model && !listed.includes(model)) {
+        currentModel = listed.find((id) => id.split("-").includes(model)) ?? model;
       }
       continue;
     }
-    const model = config.lastModels?.[p.id] ?? p.defaultModel;
+    const model = config.lastModels?.[p.id];
     if (model) {
       entries.push({ provider: p.id, model, local: false, ...vision });
       sources.push({ provider: p.id, state: "ok" });

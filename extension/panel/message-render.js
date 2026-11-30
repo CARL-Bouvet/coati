@@ -19,7 +19,7 @@ import { MAX_POINT_BUTTONS, parseElementRefs, resolveElementClick } from "./elem
 import { buildHistoryForWire, historyAlertState, readUntrustedIn } from "./history.js";
 import { sendChatWithPage, sendChatMessage, readRest } from "./composer-send.js";
 import { summarize } from "./page-extract.js";
-import { pendingRetries, lastHistoryKept, readParts } from "./chat-stream.js";
+import { pendingRetries, lastHistoryCut, readParts } from "./chat-stream.js";
 import { openOllamaSpeedup, hasFeature } from "./model-status.js";
 import { limitSentences, limitsSummary, hardwareRows } from "../lib/labels.js";
 import { buildAuthRecoveryBlock } from "./request-watch.js";
@@ -332,14 +332,14 @@ export function renderAll() {
 }
 
 // Recomputes
-// from `conversation` + `lastHistoryKept` on every renderAll() (addMessage,
+// from `conversation` + `lastHistoryCut` on every renderAll() (addMessage,
 // init's first render, eraseConversation, a relaunch/retry replay) — always
 // in sync, cheap enough (conversation is capped at MAX_PERSISTED_MESSAGES).
 // Muted, never the error style — same family as .prompt-saved-notice.
 export function updateHistoryNotice() {
   if (!els.historyNotice) return;
   const { totalExchanges, sentExchanges } = buildHistoryForWire(panelState.conversation);
-  const state = historyAlertState({ totalExchanges, sentExchanges, historyKept: lastHistoryKept });
+  const state = historyAlertState({ totalExchanges, sentExchanges, historyCut: lastHistoryCut });
   if (state === "dropped") {
     els.historyNotice.textContent = t("panel_history_dropped");
     els.historyNotice.hidden = false;
