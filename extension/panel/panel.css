@@ -61,11 +61,6 @@ textarea {
   gap: var(--space-2);
 }
 
-.brand-name {
-  font-size: var(--text-l);
-  font-weight: 600;
-}
-
 /* Model-missing problem: the status text itself
  * becomes a button opening the model menu — underline on hover/focus is
  * enough, no colour change (it isn't an error, just an actionable detail). */
