@@ -187,7 +187,7 @@ export function handleMessage(
       return;
     }
     case "settings.test": {
-      void testProviderConnection(message.provider, settingsCtx.getConfig(), lang, message.baseUrl).then(
+      void testProviderConnection(message.provider, settingsCtx.getConfig(), lang, message.baseUrl, message.recheck === true).then(
         ({ creditUnchecked, ...result }) => {
           send(ws, {
             type: "settings.test-result",

@@ -37,7 +37,7 @@ import { updateDevModeUi } from "./dev-mode.js";
 // reconnect to a possibly older broker.
 let brokerFeatures = [];
 // The program answers but is older than this extension (hello-ok.version): the banner says so.
-let programIsOutdated = false;
+export let programIsOutdated = false;
 export function hasFeature(name) {
   return brokerFeatures.includes(name);
 }

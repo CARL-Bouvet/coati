@@ -4,18 +4,20 @@
 // random port (task brief) — no fake fetch for those, only for the pure
 // SSE-line-parsing unit tests below.
 
-import { describe, expect, test, afterEach, spyOn } from "bun:test";
+import { describe, expect, test, afterEach, beforeEach, spyOn } from "bun:test";
 import {
   parseSseLine,
   parseSseStream,
   streamAnswer,
   openaiCompatProvider,
+  ensureModelCheck,
   fetchOpenRouterAccount,
   isAllowedBaseUrl,
   OPENAI_COMPAT_AUTH_MESSAGE,
   __setFetchImplForTests,
   __resetFetchImplForTests,
 } from "../src/providers/openai-compat.ts";
+import { classifyAnswer, initModelChecks, isChecking } from "../src/providers/model-check.ts";
 import { chatgptProvider } from "../src/providers/chatgpt.ts";
 import { initChatGptAuth } from "../src/chatgpt-auth.ts";
 import { t } from "../src/messages.ts";
@@ -332,6 +334,20 @@ describe("openai-compat streamAnswer — integration against a real fake server"
         }
       })();
       expect(err).toBeInstanceOf(ModelMissingError);
+      // Any other 400 goes through the image check: it must classify, not throw a ReferenceError.
+      const plain400 = fakeServer({ "POST /v1/chat/completions": () => new Response("{}", { status: 400 }) });
+      const other = await (async () => {
+        try {
+          for await (const _e of streamAnswer(built, { baseUrl: plain400.baseUrl, model: "m" })) {
+            // draining
+          }
+        } catch (e) {
+          return e as Error;
+        } finally {
+          plain400.stop();
+        }
+      })();
+      expect(other?.name).not.toBe("ReferenceError");
     } finally {
       server.stop();
     }
@@ -690,6 +706,7 @@ describe("openai-compat listModels / GET /models", () => {
     }) as unknown as typeof fetch);
     const baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
     expect(await openaiCompatProvider.listCatalog!({ baseUrl, apiKey: "AIza-secret" })).toEqual({
+      checkable: true,
       models: [{ id: "gemini-pro", name: "Gemini Pro" }, { id: "gemma" }],
       notChat: 1,
     });
@@ -908,45 +925,107 @@ describe("openai-compat quota at the check", () => {
   });
 });
 
-describe("openai-compat model listed but refused by a chat", () => {
+describe("openai-compat model check", () => {
   const base = "https://generativelanguage.googleapis.com/v1beta/openai";
   const key = "AIza-secret-key";
-  const list = { models: [{ name: "models/gem-a", supportedGenerationMethods: ["generateContent"] }, { name: "models/gem-b", supportedGenerationMethods: ["generateContent"] }] };
-  const refusal = [{ error: { code: 404, status: "NOT_FOUND", message: `models/gem-a is not found (key ${key})` } }];
-  let urls: string[] = [];
-  let chatStatus = 404;
-  const serve = () => {
-    __setFetchImplForTests((async (url: string) => {
-      urls.push(url);
-      if (url.endsWith("/chat/completions")) return chatStatus === 404 ? Response.json(refusal, { status: 404 }) : new Response("data: [DONE]\n\n");
-      return Response.json(list);
-    }) as unknown as typeof fetch);
-  };
-  const chat = async (apiKey: string) => {
-    try {
-      for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "hi" }), { baseUrl: base, apiKey, model: "gem-a" })) { /* drain */ }
-    } catch (e) {
-      return e;
-    }
-  };
+  const quota = `[{ "error": { "code": 429, "message": "You exceeded your current quota (key ${key}). Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3-pro", "status": "RESOURCE_EXHAUSTED" } }]`;
+  const busy = `[{ "error": { "code": 503, "message": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.", "status": "UNAVAILABLE" } }]`;
+  const gone = `[{ "error": { "code": 404, "message": "This model models/gem-a is no longer available to new users.", "status": "NOT_FOUND" } }]`;
+  const noDeveloper = `[{ "error": { "code": 400, "message": "Developer instruction is not enabled for models/gem-a", "status": "INVALID_ARGUMENT" } }]`;
 
-  test("a 404 is logged without the key, then the model is hidden for that key, checked without a call, until a chat succeeds", async () => {
-    urls = [];
-    chatStatus = 404;
-    serve();
-    const log = spyOn(console, "error").mockImplementation(() => {});
-    expect(await chat(key)).toBeInstanceOf(ModelMissingError);
-    const lines = log.mock.calls.map((c) => String(c[0]));
-    log.mockRestore();
-    expect(lines).toEqual(["coati-broker: https://generativelanguage.googleapis.com answered HTTP 404: models/gem-a is not found (key ***)"]);
-    expect(await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).toEqual({ models: [{ id: "gem-b" }], unavailable: 1 });
-    expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: "AIza-other" })).models.map((m) => m.id)).toEqual(["gem-a", "gem-b"]);
-    urls = [];
-    expect(await openaiCompatProvider.testConnection!({ baseUrl: base, apiKey: key, model: "gem-a" })).toEqual({ ok: false, code: "model-missing" });
-    expect(urls).toEqual([]);
-    chatStatus = 200;
-    await chat(key);
-    expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models.map((m) => m.id)).toEqual(["gem-a", "gem-b"]);
+  test("classifier: one verdict per answer of the table", () => {
+    const rows: Array<[Parameters<typeof classifyAnswer>, string, string | undefined]> = [
+      [[200], "available", undefined],
+      [[402, "{}"], "hidden", "no-plan"],
+      [[401, '{"error":{"type":"insufficient_quota"}}'], "hidden", "no-plan"],
+      [[429, quota], "hidden", "no-plan"],
+      [[429, '{"error":{"details":[{"quotaValue":"0"}]}}'], "hidden", "no-plan"],
+      [[429, '{"error":{"message":"rate limited"}}'], "kept", "limited"],
+      [[401, "{}"], "hidden", "unavailable"],
+      [[403, "{}"], "hidden", "unavailable"],
+      [[404, gone], "hidden", "unavailable"],
+      [[400, noDeveloper], "hidden", "not-chat"],
+      [[422, "{}"], "hidden", "not-chat"],
+      [[418, "{}"], "hidden", "not-chat"],
+      [[503, busy], "kept", "busy"],
+      [[500, ""], "kept", "busy"],
+      [["timeout"], "kept", "busy"],
+      [["network"], "kept", "busy"],
+    ];
+    for (const [args, verdict, reason] of rows) {
+      const got = classifyAnswer(...args);
+      expect([got.verdict, got.reason]).toEqual([verdict, reason]);
+    }
+    const shown = classifyAnswer(429, quota, key).message;
+    expect(shown).toBe("You exceeded your current quota (key ***). Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3-pro");
+    expect(classifyAnswer(503, "x".repeat(500)).message).toHaveLength(200);
+    expect(classifyAnswer(503, "a\nb").message).toBe("a?b");
+  });
+
+  describe("against a service", () => {
+    const list = { models: ["gem-a", "gem-b"].map((id) => ({ name: `models/${id}`, supportedGenerationMethods: ["generateContent"] })) };
+    let urls: string[] = [];
+    let chatAnswer: () => Response = () => new Response(gone, { status: 404 });
+    beforeEach(() => {
+      initModelChecks(undefined);
+      urls = [];
+      __setFetchImplForTests((async (url: string, init?: RequestInit) => {
+        urls.push(`${init?.method ?? "GET"} ${url}`);
+        return url.endsWith("/chat/completions") ? chatAnswer() : Response.json(list);
+      }) as unknown as typeof fetch);
+    });
+    const chat = async (apiKey: string) => {
+      try {
+        for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "hi" }), { baseUrl: base, apiKey, model: "gem-a" })) { /* drain */ }
+      } catch (e) {
+        return e;
+      }
+    };
+
+    test("a failed chat is logged without the key, then its model is hidden for that key only, no extra request", async () => {
+      expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models).toHaveLength(2);
+      const log = spyOn(console, "error").mockImplementation(() => {});
+      expect(await chat(key)).toBeInstanceOf(ModelMissingError);
+      const lines = log.mock.calls.map((c) => String(c[0]));
+      log.mockRestore();
+      expect(lines).toEqual([`coati-broker: https://generativelanguage.googleapis.com answered HTTP 404: This model models/gem-a is no longer available to new users.`]);
+      expect(urls.filter((u) => u.startsWith("POST"))).toHaveLength(1);
+      expect(await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).toEqual({ models: [{ id: "gem-b" }], unavailable: 1, checkable: true });
+      expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: "AIza-other" })).models.map((m) => m.id)).toEqual(["gem-a", "gem-b"]);
+      urls = [];
+      expect(await openaiCompatProvider.testConnection!({ baseUrl: base, apiKey: key, model: "gem-a" })).toEqual({ ok: true, creditUnchecked: true });
+    });
+
+    test("a transient failure of a chat is not stored", async () => {
+      await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key });
+      chatAnswer = () => new Response(busy, { status: 503 });
+      expect(await chat(key)).toBeInstanceOf(ProviderOverloadedError);
+      expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models).toHaveLength(2);
+    });
+
+    test("only free or unpriced models of a known hosted address are asked", async () => {
+      const openRouter = "https://openrouter.ai/api/v1";
+      const priced = (prompt: string) => ({ pricing: { prompt, completion: prompt } });
+      __setFetchImplForTests((async (url: string, init?: RequestInit) => {
+        urls.push(`${init?.method ?? "GET"} ${url}`);
+        if (String(url).endsWith("/chat/completions")) return new Response("data: {}\n\n");
+        return Response.json({ data: [{ id: "m/free:free", ...priced("0") }, { id: "m/paid", ...priced("0.000001") }, { id: "m/unpriced" }] });
+      }) as unknown as typeof fetch);
+      const log = spyOn(console, "error").mockImplementation(() => {});
+      // Nothing is asked until the user asks.
+      expect(ensureModelCheck({ baseUrl: openRouter, apiKey: "sk-or-v1-x" }, false)).toBe(false);
+      expect((await openaiCompatProvider.listCatalog!({ baseUrl: openRouter, apiKey: "sk-or-v1-x" })).checkable).toBe(true);
+      expect(urls.filter((u) => u.startsWith("POST"))).toEqual([]);
+      expect(ensureModelCheck({ baseUrl: openRouter, apiKey: "sk-or-v1-x" }, true)).toBe(true);
+      while (isChecking(openRouter)) await Bun.sleep(5);
+      log.mockRestore();
+      expect(urls.filter((u) => u.startsWith("POST")).length).toBe(2);
+      urls = [];
+      expect(ensureModelCheck({ baseUrl: "http://127.0.0.1:1234/v1", apiKey: "k" }, true)).toBe(false);
+      expect(ensureModelCheck({ baseUrl: "https://example.test/v1", apiKey: "k" }, true)).toBe(false);
+      expect(ensureModelCheck({ baseUrl: openRouter }, true)).toBe(false);
+      expect(urls).toEqual([]);
+    });
   });
 });
 

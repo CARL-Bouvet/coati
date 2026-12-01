@@ -353,6 +353,16 @@ body {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
+/* --- #update: the program step alone, an open card under the page's title --- */
+.welcome-update {
+  max-width: var(--steps-width);
+  margin-inline: auto;
+}
+
+.welcome-update > .welcome-panel {
+  padding: var(--space-4) var(--space-4) var(--space-5);
+}
+
 /* Inside the card, the service lists keep a line instead of a second relief. */
 [data-state="current"] .ax-list {
   border: 1px solid var(--divider);

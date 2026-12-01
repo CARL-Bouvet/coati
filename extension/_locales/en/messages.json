@@ -1153,11 +1153,18 @@
     "message": "$COUNT$ cannot chat",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
+  "model_hidden_no_plan_one": {
+    "message": "1 needs a paid plan"
+  },
+  "model_hidden_no_plan_many": {
+    "message": "$COUNT$ need a paid plan",
+    "placeholders": { "count": { "content": "$1", "example": "24" } }
+  },
   "model_hidden_unavailable_one": {
-    "message": "1 not available with this key"
+    "message": "1 not available to your account"
   },
   "model_hidden_unavailable_many": {
-    "message": "$COUNT$ not available with this key",
+    "message": "$COUNT$ not available to your account",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
   "model_hidden_needs_credit_one": {
@@ -1189,6 +1196,29 @@
   },
   "model_loading": {
     "message": "Reading the list of models…"
+  },
+  "model_check_running": {
+    "message": "Checking available models…"
+  },
+  "model_check_done": {
+    "message": "Checked $DATE$",
+    "placeholders": { "date": { "content": "$1", "example": "12/1/26, 2:05 PM" } }
+  },
+  "model_check_done_today": {
+    "message": "Checked today at $TIME$",
+    "placeholders": { "time": { "content": "$1", "example": "9:40 PM" } }
+  },
+  "model_check_again": {
+    "message": "Check again"
+  },
+  "model_check_first": {
+    "message": "Check which models answer"
+  },
+  "model_check_busy": {
+    "message": "Busy during the check"
+  },
+  "model_check_limited": {
+    "message": "Limit reached, try later"
   },
   "model_empty_online": {
     "message": "No model of this service can chat with this key."
@@ -2197,6 +2227,16 @@
   },
   "panel_banner_program_outdated": {
     "message": "Update the local program"
+  },
+  "welcome_update_title": {
+    "message": "Update the local program"
+  },
+  "welcome_update_done": {
+    "message": "The local program is up to date (version $VERSION$).",
+    "placeholders": { "version": { "content": "$1", "example": "0.1.6" } }
+  },
+  "welcome_update_back": {
+    "message": "Back"
   },
   "setup_program_install_link": {
     "message": "Install the program"

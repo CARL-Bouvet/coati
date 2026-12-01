@@ -192,8 +192,12 @@ export interface SettingsMessage {
   /** The same models with the facts their service gives, in the service's order, when the
    * provider reads a catalogue (online services). Absent otherwise. */
   catalog?: CatalogModel[];
-  /** How many entries the service's list had that it declares unable to chat; absent when none. */
+  /** What the service's list had that is not offered; absent when nothing. */
   catalogHidden?: CatalogHidden;
+  /** When a full model check of the service and key is cached (Unix ms); absent otherwise. */
+  modelsCheckedAt?: number;
+  /** The user can ask for a model check of this service and key (`settings.test` with `recheck`). */
+  modelsCheckable?: true;
   /** OpenRouter active with a key, when its `GET /api/v1/key` answers; the ChatGPT sign-in state
    * while `chatgpt` is active (never a token). */
   account?: OpenRouterAccount | ChatGptAccount;
@@ -209,16 +213,19 @@ export interface SettingsMessage {
   services?: CompatServiceInfo[];
 }
 
-/** Entries a service's list carried but are not offered: `notChat` declared unable to chat,
- * `unavailable` refused by a chat with this key (remembered in memory only). */
+/** Entries a service's list carried but are not offered: `notChat` declared unable to chat or answered
+ * so to the model check, `noPlan` needing a paid plan, `unavailable` closed to this account (both from
+ * the model check). */
 export interface CatalogHidden {
   notChat: number;
+  noPlan?: number;
   unavailable?: number;
 }
 
 /** One model of a service's catalogue, facts only: `name` when the service gives a display name,
  * `maker` the `author/` prefix of an OpenRouter id, `created` the service's date (Unix seconds),
- * `price` `"free"` or `"paid"` and `usdPerToken` the rates when the service gives prices (absent: unknown). */
+ * `price` `"free"` or `"paid"` and `usdPerToken` the rates when the service gives prices (absent: unknown),
+ * `check` what the model check found of a model it keeps: busy or limited when it was asked. */
 export interface CatalogModel {
   id: string;
   name?: string;
@@ -226,6 +233,7 @@ export interface CatalogModel {
   created?: number;
   price?: "free" | "paid";
   usdPerToken?: { prompt: number; completion: number };
+  check?: "busy" | "limited";
 }
 
 /** `boughtCredit`: the account has bought credit at least once (OpenRouter's `is_free_tier`, inverted):
@@ -276,6 +284,10 @@ export interface SettingsTestResultMessage {
   /** The tested service's chat models, whenever its key works (same shape as `settings.catalog`). */
   catalog?: CatalogModel[];
   catalogHidden?: CatalogHidden;
+  modelsCheckedAt?: number;
+  modelsCheckable?: true;
+  /** A model check runs for this service: its result comes in `models.checked`. */
+  checking?: true;
   /** OpenRouter's state whenever its key works; for `chatgpt`, its sign-in state in every reply
    * (same shapes as `settings.account`). */
   account?: OpenRouterAccount | ChatGptAccount;
@@ -468,8 +480,21 @@ export interface OAuthFailedMessage {
   reason: OAuthFailReason;
 }
 
+// Pushed to every authenticated connection when a model check of an openai-compat service ends.
+export interface ModelsCheckedMessage {
+  type: "models.checked";
+  id: "models-check";
+  provider: "openai-compat";
+  baseUrl: string;
+  catalog: CatalogModel[];
+  catalogHidden?: CatalogHidden;
+  modelsCheckedAt?: number;
+  modelsCheckable?: true;
+}
+
 export type ServerMessage =
   | OAuthStartedMessage
+  | ModelsCheckedMessage
   | OAuthFailedMessage
   | ChunkMessage
   | DoneMessage

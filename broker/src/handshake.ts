@@ -196,5 +196,6 @@ export function handleHandshakeMessage(
   ws.data.authed = true;
   onAuthed();
   console.error(`coati-broker: grant via=${hs.keyLabel} origin=${sanitizeLogValue(origin)}`);
-  send(ws, { type: "hello-ok", v: 2, features: BROKER_FEATURES, version: pkg.version });
+  // COATI_E2E_VERSION: an end-to-end run plays an older program; only the reported version changes.
+  send(ws, { type: "hello-ok", v: 2, features: BROKER_FEATURES, version: process.env.COATI_E2E_VERSION || pkg.version });
 }

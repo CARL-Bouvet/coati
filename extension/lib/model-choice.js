@@ -18,6 +18,8 @@ const SEARCH_ABOVE = 8;
 /** Below one cent for 100 questions, a price reads « < $0.01 ». */
 const PRICE_FLOOR = 0.01;
 const FAMILY_OF = { "free-limited": "free", paid: "paid" };
+/** The models that answered the model check come before those it could not reach (`check`). */
+const answeredFirst = (a, b) => Number(Boolean(a.check)) - Number(Boolean(b.check));
 
 /**
  * The three families, in this order, each with its services sorted by displayed name (the only
@@ -89,6 +91,7 @@ function onlineModel(entry, plan) {
   const cost = plan ? "plan" : per100 === 0 ? "free" : per100 === null ? "unknown" : "paid";
   const model = { id: entry.id, ...nameOf(entry, cost === "free"), cost, per100, expensive: per100 !== null && per100 > expensivePer100() };
   if (Number.isFinite(entry.created)) model.created = entry.created;
+  if (entry.check === "busy" || entry.check === "limited") model.check = entry.check;
   return model;
 }
 
@@ -111,27 +114,30 @@ function choiceOf(models, extra) {
  * The online models to list.
  * @param {{ id: string, name?: string, maker?: string, created?: number, price?: string, usdPerToken?: object }[]} catalog
  *   the service's `catalog` (docs/PROTOCOL.md), in the service's order
- * @param {{ plan?: boolean, account?: object, catalogHidden?: { notChat?: number, unavailable?: number }, current?: string|null }} [opts]
+ * @param {{ plan?: boolean, account?: object, catalogHidden?: { notChat?: number, noPlan?: number, unavailable?: number }, current?: string|null }} [opts]
  *   `plan` a plan's models (ChatGPT), all included; `current` the model in use on this service,
  *   listed even when it needs credit
- * @returns {object}  `models` newest first (undated after, in the service's order), each `{ id,
- *   name, maker, created?, cost: "free"|"paid"|"plan"|"unknown", per100, expensive }`, `per100` the
- *   price of 100 typical questions (0 free, null unknown), `expensive` above the data's threshold
- *   (folded); `sorts` "cheapest" with two different known prices; `labels` a price shows on each
- *   row (some price is known); `caption` a real price is listed (« for 100 questions »); `search`
- *   a search field at once; `checked` the model in use when listed; `preselect` always null
- *   online; `hidden` `{ reason: "needs-credit"|"not-chat"|"unavailable", count }` in that order, counts above 0
+ * @returns {object}  `models` those that answered the model check first, then newest first (undated
+ *   after, in the service's order), each `{ id,
+ *   name, maker, created?, cost: "free"|"paid"|"plan"|"unknown", per100, expensive, check? }`,
+ *   `per100` the price of 100 typical questions (0 free, null unknown), `expensive` above the data's
+ *   threshold (folded), `check` "busy"|"limited" when the model check could not get its answer;
+ *   `sorts` "cheapest" with two different known prices; `labels` a price shows on each row (some
+ *   price is known); `caption` a real price is listed (« for 100 questions »); `search` a search
+ *   field at once; `checked` the model in use when listed; `preselect` always null online; `hidden`
+ *   `{ reason: "needs-credit"|"no-plan"|"unavailable"|"not-chat", count }` in that order, counts above 0
  */
 export function onlineChoice(catalog, { plan = false, account, catalogHidden, current = null } = {}) {
   const all = (Array.isArray(catalog) ? catalog : []).filter((entry) => typeof entry?.id === "string" && entry.id).map((entry) => onlineModel(entry, plan));
   // An account without credit: only free models answer, a model of unknown price included.
-  const models = (account?.boughtCredit === false ? all.filter((m) => m.cost === "free" || m.id === current) : all).sort(newestFirst);
-  const hidden = [];
-  if (models.length < all.length) hidden.push({ reason: "needs-credit", count: all.length - models.length });
-  const notChat = catalogHidden?.notChat;
-  if (Number.isInteger(notChat) && notChat > 0) hidden.push({ reason: "not-chat", count: notChat });
-  const unavailable = catalogHidden?.unavailable;
-  if (Number.isInteger(unavailable) && unavailable > 0) hidden.push({ reason: "unavailable", count: unavailable });
+  const models = (account?.boughtCredit === false ? all.filter((m) => m.cost === "free" || m.id === current) : all).sort((a, b) => answeredFirst(a, b) || newestFirst(a, b));
+  const counts = [
+    ["needs-credit", all.length - models.length],
+    ["no-plan", catalogHidden?.noPlan],
+    ["unavailable", catalogHidden?.unavailable],
+    ["not-chat", catalogHidden?.notChat],
+  ];
+  const hidden = counts.filter(([, count]) => Number.isInteger(count) && count > 0).map(([reason, count]) => ({ reason, count }));
   return choiceOf(models, { hidden, checked: models.some((m) => m.id === current) ? current : null });
 }
 
@@ -188,7 +194,7 @@ function byPrice(a, b) {
  */
 export function visibleModels(choice, { query = "", sort = "newest", showAll = false, foldOpen = false, selected = null, revealed = false } = {}) {
   const needle = normalize(String(query).trim());
-  const ordered = (models) => (sort === "cheapest" && choice.sorts.includes("cheapest") ? [...models].sort(byPrice) : models);
+  const ordered = (models) => (sort === "cheapest" && choice.sorts.includes("cheapest") ? [...models].sort((a, b) => answeredFirst(a, b) || byPrice(a, b)) : models);
   const shown = ordered(choice.models.filter((m) => (needle ? normalize(`${m.name} ${m.maker} ${m.id}`).includes(needle) : !m.expensive)));
   const folded = needle ? [] : ordered(choice.models.filter((m) => m.expensive));
   const rows = !showAll && shown.length > SHOW_ALL_UP_TO ? shown.slice(0, SHOW_FIRST) : [...shown];

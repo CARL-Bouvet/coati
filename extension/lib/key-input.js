@@ -76,7 +76,7 @@ function describeTestFailure(code, brokerMessage) {
  * @param {(result: object) => void} [opts.onVerified]  called with each `settings.test-result`
  * @returns {{ element: HTMLElement, update(entry: object|null): void,
  *   handleBrokerMessage(message: object): void, setConnected(connected: boolean): void,
- *   verify(): void }}
+ *   verify(opts?: { recheck?: boolean }): void }}
  */
 export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, getBaseUrl, links, notes: serviceNotes = [], onVerified }) {
   let configured = false;
@@ -230,12 +230,14 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
     send(keyMessage(value));
   }
 
-  function verify() {
+  /** `recheck`: the service's models are asked again, not read from the last check (a save,
+   * « Retry », a sign-in return); false when a row opens on a saved key. */
+  function verify({ recheck = true } = {}) {
     if (!connected) return;
     testId = newId();
     state = "verifying";
     render();
-    send({ type: "settings.test", id: testId, provider, ...(provider === "openai-compat" ? { baseUrl: getBaseUrl?.() } : {}) });
+    send({ type: "settings.test", id: testId, provider, ...(provider === "openai-compat" ? { baseUrl: getBaseUrl?.() } : {}), ...(recheck ? { recheck: true } : {}) });
   }
 
   function onDeleteClick() {

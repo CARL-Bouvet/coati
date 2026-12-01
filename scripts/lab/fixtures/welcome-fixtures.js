@@ -131,14 +131,47 @@
   });
   var FAMILY = { ollama: "local", google: "free", openrouter: "free", chatgpt: "paid", claude: "paid", deepseek: "paid", mistral: "paid", openai: "paid" };
 
+  // Google Gemini's key saved, not in use, its models never checked: opening its row lists them all
+  // with the button for a first check; once clicked they are being checked, then the check's end
+  // (models.checked) lists those that answered, one busy and one at its limit, the others counted
+  // by reason.
+  var GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai";
+  var geminiSaved = settings({ services: [{ baseUrl: GEMINI, hasKey: true }] });
+  var geminiUnchecked = {
+    ok: true,
+    message: "OK",
+    catalog: ["3.5-flash-lite", "3.5-flash", "3.5-pro", "3.1-flash-lite", "2.5-flash", "2.5-pro", "flash-lite-latest"].map(function (v) {
+      return { id: "gemini-" + v, name: "Gemini " + v.split("-").map(function (w) { return w[0].toUpperCase() + w.slice(1); }).join(" ").replace("Flash Lite", "Flash-Lite") };
+    }),
+    catalogHidden: { notChat: 8 },
+    modelsCheckable: true,
+  };
+  var GEMINI_UNCHECKED = { "openai-compat": geminiUnchecked };
+  var GEMINI_CHECKING = { "openai-compat": [geminiUnchecked, { ok: true, message: "OK", checking: true }] };
+  var GEMINI_CHECKED = {
+    type: "models.checked",
+    id: "models-check",
+    provider: "openai-compat",
+    baseUrl: GEMINI,
+    catalog: [
+      { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite" },
+      { id: "gemini-3.5-flash", name: "Gemini 3.5 Flash", check: "busy" },
+      { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite", check: "limited" },
+      { id: "gemini-flash-lite-latest", name: "Gemini Flash-Lite Latest" },
+    ],
+    catalogHidden: { notChat: 8, noPlan: 24, unavailable: 3 },
+    modelsCheckedAt: NOW * 1000,
+  };
+
   // Step 2. `ready`: a READY state saved in the local program, or `settings` itself; `family`: a
   // family opened; `click`: a service row opened (its family first); `models`: Ollama's reply
   // (`modelsDelayMs`: held); `test`: the free check's answer per provider (a list: one per check);
   // `paste`: a key pasted into the open row's field, `afterKey`: what the service lists once it has
   // one; `use`: « Use ChatGPT » clicked; `sort`: a sort chosen; `fold`: the dearer models unfolded;
   // `signIn`: the program's answer to the open row's sign-in button, then clicked; `failed`: the
-  // oauth.failed reason pushed once the sign-in tab is open; `pushSettings`: a settings broadcast
-  // after that (the sign-in done).
+  // oauth.failed reason pushed once the sign-in tab is open; `recheck`: the models' check button
+  // clicked; `push`: a message the program pushes
+  // after that (a settings broadcast once a sign-in is done, a model check's end).
   function access(o) {
     o = o || {};
     var f = welcome({ status: "connected", step: "access" });
@@ -164,10 +197,8 @@
       var failed = { type: "oauth.failed", id: "oauth", service: o.click, reason: o.failed };
       steps.push({ type: "broker-message", message: { type: "coati:broker-message", message: failed }, delayMs: 500 });
     }
-    if (o.pushSettings) {
-      var pushed = Object.assign({ type: "settings" }, o.pushSettings);
-      steps.push({ type: "broker-message", message: { type: "coati:broker-message", message: pushed }, delayMs: 500 });
-    }
+    if (o.recheck) steps.push({ type: "click", selector: ".ax-panel .ax-again", delayMs: 400 });
+    if (o.push) steps.push({ type: "broker-message", message: { type: "coati:broker-message", message: o.push }, delayMs: 500 });
     if (steps.length) f.autoAction = { steps: steps };
     if (o.afterKey) f.afterKey = o.afterKey;
     return f;
@@ -219,6 +250,9 @@
     connected: welcome({ status: "connected", step: "program" }),
     // The program answers without a version (older than the extension): the step stays to do.
     "program-outdated": Object.assign(welcome({ status: "connected", step: "program" }), { programVersion: null }),
+    // #update (the Update buttons): the older program's update alone, then its end once it is current.
+    update: Object.assign(welcome({ status: "connected", platform: LINUX }), { programVersion: "0.0.1", labHash: "update" }),
+    "update-done": Object.assign(welcome({ status: "connected", platform: LINUX }), { labHash: "update" }),
     "connected-next": welcome({ status: "connected" }),
     first: welcome({ status: "connected", step: "first" }),
     theme: welcome({ status: "connected", step: "theme" }),
@@ -242,6 +276,12 @@
     "access-openrouter-credit": access({ ready: "openrouter", click: "openrouter" }),
     "access-openrouter-cheapest": access({ ready: "openrouter", click: "openrouter", sort: "cheapest" }),
     "access-openrouter-quota": access({ ready: "openrouter", click: "openrouter", test: FAIL("openai-compat", "quota-exceeded") }),
+    // Google Gemini: its models never checked, being checked, then checked.
+    "access-gemini": access({ settings: geminiSaved, click: "google", test: GEMINI_UNCHECKED }),
+    "access-gemini-checking": access({ settings: geminiSaved, click: "google", test: GEMINI_CHECKING, recheck: true }),
+    "access-gemini-checked": access({ settings: geminiSaved, click: "google", test: GEMINI_CHECKING, recheck: true, push: GEMINI_CHECKED }),
+    // An older program: its check brings no models, the way to update it stands in their place.
+    "access-gemini-outdated": Object.assign(access({ settings: geminiSaved, click: "google", test: { "openai-compat": { ok: true, message: "OK" } } }), { programVersion: "0.0.1" }),
     // Claude: its key to get; in use, the dearer models folded, then unfolded; its key refused.
     "access-claude": access({ click: "claude" }),
     "access-claude-fold": access({ settings: CLAUDE_IN_USE, click: "claude" }),
@@ -264,7 +304,7 @@
       click: "chatgpt",
       test: { chatgpt: [{ ok: false, code: "auth-required", account: { signedIn: false, planUsage: false } }, CHATGPT_CHECK.chatgpt] },
       signIn: STARTED.chatgpt,
-      pushSettings: chatgptSaved,
+      push: Object.assign({ type: "settings" }, chatgptSaved),
     }),
     "access-chatgpt-expired": access({
       settings: withKey("chatgpt", { provider: "chatgpt", account: { signedIn: false, planUsage: false, welcomed: true } }),

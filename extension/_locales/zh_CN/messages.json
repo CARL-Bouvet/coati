@@ -1153,11 +1153,18 @@
     "message": "$COUNT$ 个无法对话",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
+  "model_hidden_no_plan_one": {
+    "message": "1 个需要付费方案"
+  },
+  "model_hidden_no_plan_many": {
+    "message": "$COUNT$ 个需要付费方案",
+    "placeholders": { "count": { "content": "$1", "example": "24" } }
+  },
   "model_hidden_unavailable_one": {
-    "message": "1 个在此密钥下不可用"
+    "message": "1 个对您的账户不可用"
   },
   "model_hidden_unavailable_many": {
-    "message": "$COUNT$ 个在此密钥下不可用",
+    "message": "$COUNT$ 个对您的账户不可用",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
   "model_hidden_needs_credit_one": {
@@ -1189,6 +1196,29 @@
   },
   "model_loading": {
     "message": "正在读取模型列表……"
+  },
+  "model_check_running": {
+    "message": "正在检查可用模型……"
+  },
+  "model_check_done": {
+    "message": "检查于 $DATE$",
+    "placeholders": { "date": { "content": "$1", "example": "2026/12/1 14:05" } }
+  },
+  "model_check_done_today": {
+    "message": "今天 $TIME$ 已检查",
+    "placeholders": { "time": { "content": "$1", "example": "21:40" } }
+  },
+  "model_check_again": {
+    "message": "重新检查"
+  },
+  "model_check_first": {
+    "message": "检查哪些模型可以回答"
+  },
+  "model_check_busy": {
+    "message": "检查时繁忙"
+  },
+  "model_check_limited": {
+    "message": "已达到限额，请稍后再试"
   },
   "model_empty_online": {
     "message": "该服务没有可用此密钥对话的模型。"
@@ -2197,6 +2227,16 @@
   },
   "panel_banner_program_outdated": {
     "message": "请更新本地程序"
+  },
+  "welcome_update_title": {
+    "message": "更新本地程序"
+  },
+  "welcome_update_done": {
+    "message": "本地程序已是最新版本（版本 $VERSION$）。",
+    "placeholders": { "version": { "content": "$1", "example": "0.1.6" } }
+  },
+  "welcome_update_back": {
+    "message": "返回"
   },
   "setup_program_install_link": {
     "message": "安装程序"

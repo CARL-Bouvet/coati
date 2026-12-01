@@ -1153,11 +1153,18 @@
     "message": "$COUNT$ ne conversent pas",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
+  "model_hidden_no_plan_one": {
+    "message": "1 demande une offre payante"
+  },
+  "model_hidden_no_plan_many": {
+    "message": "$COUNT$ demandent une offre payante",
+    "placeholders": { "count": { "content": "$1", "example": "24" } }
+  },
   "model_hidden_unavailable_one": {
-    "message": "1 indisponible avec cette clé"
+    "message": "1 indisponible pour votre compte"
   },
   "model_hidden_unavailable_many": {
-    "message": "$COUNT$ indisponibles avec cette clé",
+    "message": "$COUNT$ indisponibles pour votre compte",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
   "model_hidden_needs_credit_one": {
@@ -1189,6 +1196,29 @@
   },
   "model_loading": {
     "message": "Lecture de la liste des modèles…"
+  },
+  "model_check_running": {
+    "message": "Vérification des modèles disponibles…"
+  },
+  "model_check_done": {
+    "message": "Vérifié le $DATE$",
+    "placeholders": { "date": { "content": "$1", "example": "01/12/2026 14:05" } }
+  },
+  "model_check_done_today": {
+    "message": "Vérifié aujourd'hui à $TIME$",
+    "placeholders": { "time": { "content": "$1", "example": "21:40" } }
+  },
+  "model_check_again": {
+    "message": "Vérifier à nouveau"
+  },
+  "model_check_first": {
+    "message": "Vérifier quels modèles répondent"
+  },
+  "model_check_busy": {
+    "message": "Occupé pendant la vérification"
+  },
+  "model_check_limited": {
+    "message": "Limite atteinte, réessayez plus tard"
   },
   "model_empty_online": {
     "message": "Aucun modèle de ce service ne sait converser avec cette clé."
@@ -2197,6 +2227,16 @@
   },
   "panel_banner_program_outdated": {
     "message": "Mettez à jour le programme local"
+  },
+  "welcome_update_title": {
+    "message": "Mettre à jour le programme local"
+  },
+  "welcome_update_done": {
+    "message": "Le programme local est à jour (version $VERSION$).",
+    "placeholders": { "version": { "content": "$1", "example": "0.1.6" } }
+  },
+  "welcome_update_back": {
+    "message": "Retour"
   },
   "setup_program_install_link": {
     "message": "Installer le programme"

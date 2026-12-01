@@ -389,7 +389,13 @@ export function parseClientMessage(raw: string): ParseResult {
       if (baseUrl !== undefined && (typeof baseUrl !== "string" || !isValidBaseUrl(baseUrl))) {
         return { ok: false, error: { code: "bad-request", message: "settings.test: invalid baseUrl", id } };
       }
-      return { ok: true, message: { type: "settings.test", id, provider, ...(baseUrl !== undefined ? { baseUrl } : {}) } };
+      if (parsed.recheck !== undefined && parsed.recheck !== true) {
+        return { ok: false, error: { code: "bad-request", message: "settings.test: recheck must be true", id } };
+      }
+      return {
+        ok: true,
+        message: { type: "settings.test", id, provider, ...(baseUrl !== undefined ? { baseUrl } : {}), ...(parsed.recheck ? { recheck: true as const } : {}) },
+      };
     }
     case "provider.status": {
       return { ok: true, message: { type: "provider.status", id } };

@@ -68,7 +68,8 @@ import type { OAuthFailReason } from "./protocol/server-messages.ts";
 import { CHATGPT_CALLBACK_PATH, initChatGptAuth } from "./chatgpt-auth.ts";
 import { send } from "./ws-send.ts";
 import { handleMessage } from "./handlers/dispatch.ts";
-import { buildSettingsPayload, type SettingsCtx } from "./handlers/settings.ts";
+import { buildModelsChecked, buildSettingsPayload, type SettingsCtx } from "./handlers/settings.ts";
+import { initModelChecks, onModelCheckDone } from "./providers/model-check.ts";
 import type { ProviderRuntimeOptions } from "./providers/types.ts";
 
 // Re-exported so every existing import of "./server.ts" / "../server.ts"
@@ -169,6 +170,7 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
 
   const oauth = createOAuthFlow();
   initChatGptAuth(dirs.configDir);
+  initModelChecks(dirs.configDir);
   const connections = new Set<{ data: ConnData; send(data: string): unknown }>();
 
   /** Pushes the current settings to every authenticated connection (after a change not made by one of them). */
@@ -180,6 +182,12 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
       });
     }
   }
+
+  onModelCheckDone((baseUrl) => {
+    void buildModelsChecked(currentConfig, baseUrl).then((message) => {
+      for (const ws of connections) if (ws.data.authed && !ws.data.closed) send(ws, message);
+    });
+  });
 
   /** Tells every authenticated connection that a browser sign-in callback failed. */
   function broadcastOAuthFailed(service: OAuthService, reason: OAuthFailReason): void {

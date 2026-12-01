@@ -11,8 +11,8 @@ import {
 } from "../config.ts";
 import { getProviders, getProvider } from "../providers/registry.ts";
 import type { Catalog, ModelProvider, ProviderRuntimeOptions, TestConnectionCode } from "../providers/types.ts";
-import type { CatalogHidden, CatalogModel, CompatServiceInfo, ErrorMessage, OpenRouterAccount, ChatGptAccount, ProviderStatus, SettingsMessage, SettingsSetMessage } from "../protocol.ts";
-import { fetchOpenRouterAccount } from "../providers/openai-compat.ts";
+import type { CatalogHidden, CatalogModel, CompatServiceInfo, ErrorMessage, ModelsCheckedMessage, OpenRouterAccount, ChatGptAccount, ProviderStatus, SettingsMessage, SettingsSetMessage } from "../protocol.ts";
+import { ensureModelCheck, fetchOpenRouterAccount } from "../providers/openai-compat.ts";
 import { account as chatGptAccount, setWelcomed, signOut } from "../chatgpt-auth.ts";
 import { isValidKeyFormat } from "../key-format.ts";
 import { t, DEFAULT_LANG, type Lang } from "../messages.ts";
@@ -74,6 +74,7 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
   models?: string[];
   catalog?: CatalogModel[];
   catalogHidden?: CatalogHidden;
+  modelsCheckedAt?: number;
   account?: OpenRouterAccount | ChatGptAccount;
   recentModels?: string[];
   baseUrl?: string;
@@ -157,6 +158,7 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
     models,
     ...(catalog ? { catalog } : {}),
     ...hiddenOf(listed),
+    ...checkedAtOf(listed),
     ...(account ? { account } : {}),
     ...(recentModels?.length ? { recentModels } : {}),
     baseUrl,
@@ -166,9 +168,25 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
 
 /** `catalogHidden` when some of the service's entries are not offered. */
 function hiddenOf(listed: Catalog | undefined): { catalogHidden?: CatalogHidden } {
-  const notChat = listed?.notChat ?? 0;
-  const unavailable = listed?.unavailable ?? 0;
-  return notChat || unavailable ? { catalogHidden: { notChat, ...(unavailable ? { unavailable } : {}) } } : {};
+  const { notChat = 0, noPlan = 0, unavailable = 0 } = listed ?? {};
+  return notChat || noPlan || unavailable
+    ? { catalogHidden: { notChat, ...(noPlan ? { noPlan } : {}), ...(unavailable ? { unavailable } : {}) } }
+    : {};
+}
+
+const checkedAtOf = (listed: Catalog | undefined): { modelsCheckedAt?: number; modelsCheckable?: true } => ({
+  ...(listed?.checkedAt ? { modelsCheckedAt: listed.checkedAt } : {}),
+  ...(listed?.checkable ? { modelsCheckable: true as const } : {}),
+});
+
+/** The `models.checked` push for the service at `baseUrl`, once its model check has ended; undefined when
+ * its list cannot be read or no full check is cached. */
+export async function buildModelsChecked(config: CoatiConfig, baseUrl: string): Promise<ModelsCheckedMessage> {
+  const tested = { ...config, baseUrl };
+  const listed = await getProvider("openai-compat")
+    ?.listCatalog?.({ baseUrl, apiKey: resolveApiKey(tested, "openai-compat") })
+    .catch(() => undefined);
+  return { type: "models.checked", id: "models-check", provider: "openai-compat", baseUrl, catalog: listed?.models ?? [], ...hiddenOf(listed), ...checkedAtOf(listed) };
 }
 
 /** `settings.set`: the ChatGPT-specific parts (welcome flag, sign-out, no API key) then the generic
@@ -312,6 +330,7 @@ export async function testProviderConnection(
   config: CoatiConfig,
   lang: Lang = DEFAULT_LANG,
   baseUrl?: string,
+  recheck = false,
 ): Promise<{
   ok: boolean;
   message: string;
@@ -319,6 +338,9 @@ export async function testProviderConnection(
   creditUnchecked?: boolean;
   catalog?: CatalogModel[];
   catalogHidden?: CatalogHidden;
+  modelsCheckedAt?: number;
+  modelsCheckable?: true;
+  checking?: true;
   account?: OpenRouterAccount | ChatGptAccount;
 }> {
   const provider = getProvider(providerId);
@@ -358,13 +380,21 @@ export async function testProviderConnection(
     // A working key brings the service's models (and OpenRouter's account), active or not; ChatGPT
     // always says how its sign-in stands.
     const keyWorks = result.ok || result.code === "model-missing" || result.code === "quota-exceeded";
+    // A key that answers has its service's models asked once (docs/PROTOCOL.md "Model check").
+    const checking = providerId === "openai-compat" && (result.ok || result.code === "model-missing") && ensureModelCheck(opts, recheck);
     const [listed, account] = keyWorks
       ? await Promise.all([
           provider.listCatalog?.(opts).catch(() => undefined),
           providerId === "openai-compat" ? fetchOpenRouterAccount(opts) : providerId === "chatgpt" ? chatGptAccount() : undefined,
         ])
       : [undefined, providerId === "chatgpt" ? chatGptAccount() : undefined];
-    const extra = { ...(listed ? { catalog: listed.models } : {}), ...hiddenOf(listed), ...(account ? { account } : {}) };
+    const extra = {
+      ...(listed ? { catalog: listed.models } : {}),
+      ...hiddenOf(listed),
+      ...checkedAtOf(listed),
+      ...(checking ? { checking: true as const } : {}),
+      ...(account ? { account } : {}),
+    };
     if (result.ok) {
       return {
         ok: true,

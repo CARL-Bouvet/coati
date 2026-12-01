@@ -6,11 +6,12 @@
 // fresh server instance reading the same configDir, proving it actually hit
 // disk and not just in-memory state.
 
-import { describe, expect, test, afterEach, setSystemTime } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { describe, expect, test, afterEach, beforeEach, spyOn, setSystemTime } from "bun:test";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startServer } from "../src/server.ts";
-import type { ServerMessage, SettingsMessage, SettingsTestResultMessage } from "../src/protocol.ts";
+import { startServer, testProviderConnection } from "../src/server.ts";
+import { initModelChecks, onModelCheckDone } from "../src/providers/model-check.ts";
+import type { ModelsCheckedMessage, ServerMessage, SettingsMessage, SettingsTestResultMessage } from "../src/protocol.ts";
 import { makeTmpDir } from "./helpers/tmp-dir.ts";
 import { __setFetchImplForTests as __setClaudeApiFetch, __resetFetchImplForTests as __resetClaudeApiFetch } from "../src/providers/claude-api.ts";
 import { __setFetchImplForTests as __setOllamaFetch, __resetFetchImplForTests as __resetOllamaFetch } from "../src/providers/ollama.ts";
@@ -530,7 +531,18 @@ describe("settings.test", () => {
     ]);
     expect(openRouter.catalogHidden).toEqual({ notChat: 1 });
     ws.send(JSON.stringify({ type: "settings.test", id: "cat1t", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1" }));
-    expect(((await nextMessage(ws)) as SettingsTestResultMessage).catalogHidden).toEqual({ notChat: 1 });
+    const opened = (await nextMessage(ws)) as SettingsTestResultMessage;
+    expect(opened.catalogHidden).toEqual({ notChat: 1 });
+    // Never checked: nothing is asked until the user asks.
+    expect(opened.checking).toBeUndefined();
+    expect(opened.modelsCheckable).toBe(true);
+    ws.send(JSON.stringify({ type: "settings.test", id: "cat1r", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1", recheck: true }));
+    // The free models are asked, the paid one never is; the end is pushed to every connection.
+    expect(((await nextMessage(ws)) as SettingsTestResultMessage).checking).toBe(true);
+    const pushed = (await nextMessage(ws)) as ModelsCheckedMessage;
+    expect(pushed).toMatchObject({ type: "models.checked", id: "models-check", baseUrl: "https://openrouter.ai/api/v1", catalogHidden: { notChat: 1 } });
+    expect(pushed.catalog).toEqual(openRouter.catalog);
+    expect(typeof pushed.modelsCheckedAt).toBe("number");
     // The settings page turns the rates into the price of the guide's typical question (3,000 tokens in).
     expect(usdPerQuestion(openRouter.catalog![1].usdPerToken!)).toBeCloseTo(0.003, 9);
     expect(openRouter.account).toEqual({ boughtCredit: false, freeRequests: { used: 12, limit: 50, remaining: 38 } });
@@ -617,6 +629,120 @@ describe("settings.test", () => {
     const msg = await nextMessage(ws);
     expect(msg).toMatchObject({ type: "error", id: "t10", code: "bad-request" });
     ws.close();
+  });
+});
+
+describe("settings.test — model check", () => {
+  const base = "https://generativelanguage.googleapis.com/v1beta/openai";
+  const key = "AIza-secret-key";
+  const body = (code: number, message: string) => JSON.stringify([{ error: { code, message } }]);
+  const answers: Record<string, () => Response> = {
+    "gem-ok": () => new Response('data: {"choices":[]}\n\n'),
+    "gem-busy": () => new Response(body(503, "high demand"), { status: 503 }),
+    "gem-quota": () => new Response(body(429, `quota for key ${key}, limit: 0, model: x`), { status: 429 }),
+    "gem-limited": () => new Response(body(429, "slow down"), { status: 429 }),
+    "gem-gone": () => new Response(body(404, "no longer available"), { status: 404 }),
+    "gem-text": () => new Response(body(400, "Developer instruction is not enabled"), { status: 400 }),
+    "gem-inband": () => new Response('data: {"error":{"code":429,"message":"limit: 0"}}\n\n'),
+  };
+  const list = { models: Object.keys(answers).map((id) => ({ name: `models/${id}`, supportedGenerationMethods: ["generateContent"] })) };
+  const config = { provider: "openai-compat" as const, baseUrl: base, apiKeys: { "openai-compat": { "https://generativelanguage.googleapis.com": key } } };
+  let chats: string[] = [];
+  let gate: Promise<void> | undefined;
+  let dir: string;
+
+  const ended = () => new Promise<string>((resolve) => onModelCheckDone(resolve));
+  const test_ = (recheck = false, withConfig: typeof config = config) => testProviderConnection("openai-compat", withConfig, "en", base, recheck);
+
+  beforeEach(() => {
+    dir = makeTmpDir("coati-checks-");
+    initModelChecks(dir);
+    chats = [];
+    gate = undefined;
+    __setOpenAiFetch((async (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/chat/completions")) return Response.json(list);
+      const model = JSON.parse(String(init?.body)).model as string;
+      chats.push(model);
+      await gate;
+      return answers[model]!();
+    }) as unknown as typeof fetch);
+  });
+  afterEach(() => onModelCheckDone(undefined));
+
+  test("a check asked for asks every model once, hides what cannot answer, marks what is busy, and logs without the key", async () => {
+    const opened = await test_();
+    expect(opened.checking).toBeUndefined();
+    expect(opened.modelsCheckable).toBe(true);
+    expect(chats).toEqual([]);
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    const done = ended();
+    const first = await test_(true);
+    expect(first.checking).toBe(true);
+    expect(first.catalog?.length).toBe(7);
+    expect(await done).toBe(base);
+    const lines = log.mock.calls.map((c) => String(c[0]));
+    log.mockRestore();
+    const origin = "coati-broker: model check https://generativelanguage.googleapis.com";
+    expect(lines[0]).toBe(`${origin}: started, 7 models`);
+    expect(lines).toContain(`${origin} gem-quota: HTTP 429 hidden no-plan: quota for key ***, limit: 0, model: x`);
+    expect(lines).toContain(`${origin} gem-busy: HTTP 503 kept busy: high demand`);
+    expect(lines).toContain(`${origin} gem-ok: HTTP 200 available -`);
+    expect(lines).toContain(`${origin} gem-inband: HTTP 200/429 hidden no-plan: limit: 0`);
+    expect(lines.at(-1)).toMatch(new RegExp(`^${origin}: done in \\d+\\.\\d s, 1 available, 2 kept, 4 hidden$`));
+    expect(lines.join("\n")).not.toContain(key);
+
+    const second = await test_();
+    expect(second.checking).toBeUndefined();
+    expect(second.catalog).toEqual([{ id: "gem-ok" }, { id: "gem-busy", check: "busy" }, { id: "gem-limited", check: "limited" }]);
+    expect(second.catalogHidden).toEqual({ notChat: 1, noPlan: 2, unavailable: 1 });
+    expect(typeof second.modelsCheckedAt).toBe("number");
+  });
+
+  test("the cache is private, tied to the key, reused without recheck and replaced by a recheck", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    let done = ended();
+    await test_(true);
+    await done;
+    const file = join(dir, "model-checks.json");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8")).not.toContain(key);
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8"))[base].models).sort()).toEqual(["gem-busy", "gem-gone", "gem-inband", "gem-limited", "gem-quota", "gem-text"]);
+
+    chats = [];
+    expect((await test_()).checking).toBeUndefined();
+    expect(chats).toEqual([]);
+
+    // another key: no cache, every model listed until the user asks
+    const other = { ...config, apiKeys: { "openai-compat": { "https://generativelanguage.googleapis.com": "AIza-other-key" } } };
+    const changed = await test_(false, other);
+    expect(changed.checking).toBeUndefined();
+    expect(changed.catalog?.length).toBe(7);
+    expect(changed.modelsCheckedAt).toBeUndefined();
+    expect(chats).toEqual([]);
+
+    // recheck: a new run even with a cache; the answers replace the cached ones
+    answers["gem-busy"] = () => new Response('data: {"choices":[]}\n\n');
+    chats = [];
+    done = ended();
+    expect((await test_(true)).checking).toBe(true);
+    await done;
+    log.mockRestore();
+    expect(chats.length).toBe(7);
+    expect((await test_()).catalog?.map((m) => m.id)).toEqual(["gem-ok", "gem-busy", "gem-limited"]);
+    expect((await test_()).catalog?.find((m) => m.id === "gem-busy")).toEqual({ id: "gem-busy" });
+  });
+
+  test("one run per service at a time", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    const done = ended();
+    let open!: () => void;
+    gate = new Promise((resolve) => (open = resolve));
+    const [a, b] = [await test_(true), await test_(true)];
+    expect([a.checking, b.checking]).toEqual([true, true]);
+    open();
+    await done;
+    log.mockRestore();
+    expect(chats.length).toBe(7);
   });
 });
 

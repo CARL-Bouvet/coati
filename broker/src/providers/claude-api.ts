@@ -25,7 +25,7 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import { modelMissingRemembered, quotaFailureRemembered, rememberChatFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
+import { quotaFailureRemembered, rememberChatFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import type { CatalogModel } from "../protocol.ts";
 import { bundledPrice, serviceFor } from "../provider-data.ts";
@@ -142,7 +142,6 @@ async function testConnection(
   const key = opts.apiKey?.trim();
   if (!key) return { ok: false, code: "auth-required" };
   if (quotaFailureRemembered("claude-api", opts)) return { ok: false, code: "quota-exceeded" };
-  if (modelMissingRemembered("claude-api", opts)) return { ok: false, code: "model-missing" };
   try {
     const response = await fetchImpl(anthropicUrl("/v1/models"), {
       headers: {

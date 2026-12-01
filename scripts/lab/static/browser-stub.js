@@ -520,6 +520,13 @@
         var tab = currentTab();
         return tab ? Promise.resolve(tab) : Promise.reject(new Error("no such tab (lab)"));
       },
+      // The welcome page's « Back » closes its own tab: nothing to close in the lab.
+      getCurrent: function () {
+        return Promise.resolve({ id: 1 });
+      },
+      remove: function () {
+        return Promise.resolve();
+      },
       onActivated: { addListener: function () {} },
       onUpdated: { addListener: function () {} },
     },

@@ -316,14 +316,26 @@ describe("access view data (lib/model-choice.js) — what does not work is hidde
 
   test("online: an account without credit lists the free models, counts the rest; the model in use stays", () => {
     const catalog = [entry("free1", 3, 0), entry("paid1", 2, 0.3), entry("unknown1", 1, null)];
-    const out = onlineChoice(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 7, unavailable: 3 } });
+    const out = onlineChoice(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 7, unavailable: 3, noPlan: 24 } });
     expect(ids(out.models)).toEqual(["free1"]);
-    expect(out.hidden).toEqual([{ reason: "needs-credit", count: 2 }, { reason: "not-chat", count: 7 }, { reason: "unavailable", count: 3 }]);
+    expect(out.hidden).toEqual([
+      { reason: "needs-credit", count: 2 },
+      { reason: "no-plan", count: 24 },
+      { reason: "unavailable", count: 3 },
+      { reason: "not-chat", count: 7 },
+    ]);
     const inUse = onlineChoice(catalog, { account: { boughtCredit: false }, current: "paid1" });
     expect(ids(inUse.models)).toEqual(["free1", "paid1"]);
     expect(inUse).toMatchObject({ hidden: [{ reason: "needs-credit", count: 1 }], checked: "paid1" });
     expect(onlineChoice(catalog, { account: { boughtCredit: true }, catalogHidden: { notChat: 0 }, current: "gone" })).toMatchObject({ hidden: [], checked: null });
     expect(onlineChoice(undefined)).toMatchObject({ models: [], hidden: [], sorts: ["newest"], labels: false });
+  });
+
+  test("online: the models that answered come first, then those the check got no answer from, marked; any other mark is dropped", () => {
+    const out = onlineChoice([entry("busy", 5, 0.1, { check: "busy" }), entry("ok", 4, 0.3), entry("limited", 3, 0.05, { check: "limited" }), entry("odd", 1, 0.2, { check: "hidden" })]);
+    expect(out.models.map((m) => [m.id, m.check])).toEqual([["ok", undefined], ["odd", undefined], ["busy", "busy"], ["limited", "limited"]]);
+    expect(ids(visibleModels(out, { sort: "cheapest" }).rows)).toEqual(["odd", "ok", "limited", "busy"]);
+    expect(out).toMatchObject({ hidden: [], preselect: null, checked: null });
   });
 
   test("six models or fewer all show; past that five, then « Show all N »; the checked one stays in sight", () => {

@@ -5,15 +5,20 @@
 // Prompt assembly (fencing, the shared system prompt) stays out of here —
 // that's ../model.ts, on purpose, so it cannot be duplicated per provider.
 
-import { isModelMissingError, isQuotaExceededError, type AnswerEvent, type BuiltPrompt, type StreamAnswerOptions } from "../model.ts";
+import { isQuotaExceededError, type AnswerEvent, type BuiltPrompt, type StreamAnswerOptions } from "../model.ts";
 import type { CatalogModel, ProviderStatusState } from "../protocol.ts";
 
-/** A service's model list; `notChat` counts the entries dropped because the service declares them
- * unable to chat, `unavailable` those a chat refused for this key (both absent when none). */
+/** A service's model list; `notChat` counts the entries dropped because they cannot chat (declared so,
+ * or answered `not-chat` to the model check), `noPlan` and `unavailable` those the check found needing a
+ * paid plan or closed to this account (each absent when none); `checkedAt` when a full check of this
+ * service and key is cached; `checkable` when the user can ask for one. */
 export interface Catalog {
   models: CatalogModel[];
   notChat?: number;
+  noPlan?: number;
   unavailable?: number;
+  checkedAt?: number;
+  checkable?: true;
 }
 import type { Lang } from "../messages.ts";
 
@@ -155,23 +160,17 @@ export interface ModelProvider {
 }
 
 /** Provider + address + key + model whose last chat ended with `quota-exceeded` (one model needing credits
- * never hides the free ones) or `model-missing` (a service can list a model it refuses for this key).
- * Memory only, never persisted. */
-const chatFailures = new Map<string, "quota" | "missing">();
+ * never hides the free ones). Memory only, never persisted. */
+const quotaFailures = new Set<string>();
 const failureId = (provider: string, o: ProviderRuntimeOptions) => `${provider}\n${o.baseUrl ?? ""}\n${o.apiKey?.trim() ?? ""}\n${o.model ?? ""}`;
 
 /** True while a chat on this provider/address/key/model ended with `quota-exceeded` and none succeeded
  * since: the free checks then report it without calling the service. */
 export function quotaFailureRemembered(provider: string, o: ProviderRuntimeOptions): boolean {
-  return chatFailures.get(failureId(provider, o)) === "quota";
+  return quotaFailures.has(failureId(provider, o));
 }
 
-/** Same for a chat that ended with `model-missing`: the model is no longer offered for this key. */
-export function modelMissingRemembered(provider: string, o: ProviderRuntimeOptions): boolean {
-  return chatFailures.get(failureId(provider, o)) === "missing";
-}
-
-/** Remembers a quota or model-missing failure of `stream`, forgets it once a chat completes. */
+/** Remembers a quota failure of `stream`, forgets it once a chat completes. */
 export async function* rememberChatFailure(
   provider: string,
   o: ProviderRuntimeOptions,
@@ -180,9 +179,8 @@ export async function* rememberChatFailure(
   try {
     yield* stream;
   } catch (err) {
-    if (isQuotaExceededError(err)) chatFailures.set(failureId(provider, o), "quota");
-    else if (isModelMissingError(err)) chatFailures.set(failureId(provider, o), "missing");
+    if (isQuotaExceededError(err)) quotaFailures.add(failureId(provider, o));
     throw err;
   }
-  chatFailures.delete(failureId(provider, o));
+  quotaFailures.delete(failureId(provider, o));
 }

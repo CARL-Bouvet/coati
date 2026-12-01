@@ -82,6 +82,24 @@ let broker;
 let writeManifests;
 let startProgram;
 let fakeOpenRouter;
+const sse = (res) => {
+  res.setHeader("content-type", "text/event-stream");
+  res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: "OK" } }] })}\n\ndata: [DONE]\n\n`);
+};
+const refuse = (status, message) => (res) => {
+  res.statusCode = status;
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify({ error: { code: status, message } }));
+};
+// One class of answer per model: 200, 429 with a zero quota, 429 plain, 404, 400, 503.
+const MODEL_CHECK_ANSWERS = {
+  "e2e/answers:free": sse,
+  "e2e/no-plan:free": refuse(429, "Quota exceeded, limit: 0"),
+  "e2e/limited:free": refuse(429, "Rate limit reached"),
+  "e2e/gone:free": refuse(404, "No endpoints found"),
+  "e2e/no-system:free": refuse(400, "Developer instruction is not enabled"),
+  "e2e/busy:free": refuse(503, "High demand"),
+};
 let fakeChatGPT;
 const FAKE_MODEL_KEY = "sk-e2e-good";
 const SIGNED_IN_KEY = `sk-or-v1-${"e2e0".repeat(16)}`;
@@ -259,6 +277,16 @@ if (!ATTACH) {
       if (req.url === "/key") {
         res.statusCode = req.headers.authorization === `Bearer ${SIGNED_IN_KEY}` ? 200 : 401;
         return res.end("{}");
+      }
+      // OpenRouter's own models for the signed-in key: six free ones, each answering one class of the
+      // model check on POST /chat/completions.
+      if (req.headers.authorization === `Bearer ${SIGNED_IN_KEY}`) {
+        if (req.url === "/models") {
+          res.setHeader("content-type", "application/json");
+          const free = { prompt: "0", completion: "0" };
+          return res.end(JSON.stringify({ data: Object.keys(MODEL_CHECK_ANSWERS).map((id) => ({ id, pricing: free, architecture: { output_modalities: ["text"] } })) }));
+        }
+        if (req.url === "/chat/completions") return (MODEL_CHECK_ANSWERS[JSON.parse(body).model] ?? ((r) => r.end("{}")))(res);
       }
       if (req.headers.authorization !== `Bearer ${FAKE_MODEL_KEY}`) {
         res.statusCode = 401;
@@ -598,6 +626,17 @@ try {
       const block = await options.locator("#accessMount").innerText();
       throw new Error(`${err.message}\nblock:\n${block.slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
     });
+    // The models are asked once the key is saved: the list comes back marked, and the models that
+    // cannot answer (zero quota, gone, no system prompt) are not offered.
+    await waitFor(async () => openRouter.locator('[data-model-check="done"]').isVisible(), 20_000, "the block ends the model check").catch(async (err) => {
+      throw new Error(`${err.message}\nblock:\n${(await options.locator("#accessMount").innerText()).slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
+    });
+    const row = (id) => openRouter.locator(".ax-model", { has: options.locator(`input[value="${id}"]`) });
+    const offered = [];
+    for (const id of Object.keys(MODEL_CHECK_ANSWERS)) if ((await row(id).count()) > 0) offered.push(id);
+    if (offered.join() !== ["e2e/answers:free", "e2e/limited:free", "e2e/busy:free"].join()) throw new Error(`model check: offered ${offered.join(", ")}`);
+    const marks = [await row("e2e/busy:free").getAttribute("data-check"), await row("e2e/limited:free").getAttribute("data-check"), await row("e2e/answers:free").getAttribute("data-check")];
+    if (marks.join() !== ["busy", "limited", null].join()) throw new Error(`model check marks: ${marks.join()}`);
     const focus = await openRouter.locator(".ax-choice").evaluate((node) => ({
       controls: [...node.querySelectorAll("input")].some((input) => input.offsetParent),
       focused: node.contains(document.activeElement),
@@ -615,7 +654,7 @@ try {
     if ((await options.locator('#serviceList a[href="https://openrouter.ai/settings/keys"]').count()) !== 1) {
       throw new Error("the configured OpenRouter row has no link to its keys page");
     }
-    pass("one-click OpenRouter sign-in: callback on localhost, code exchanged, key saved and checked without changing the service in use, model choice focused; a model pick selects OpenRouter");
+    pass("one-click OpenRouter sign-in: callback on localhost, code exchanged, key saved and checked without changing the service in use, models asked (busy and limited kept and marked, the other three hidden), model choice focused; a model pick selects OpenRouter");
 
     // No ChatGPT token reaches the extension: not its storage, not its consoles.
     const stored = await options.evaluate(async () => JSON.stringify({ local: await chrome.storage.local.get(null), session: await chrome.storage.session.get(null) }));
@@ -625,6 +664,82 @@ try {
     const leaked = consoleLines.filter(leaks).map((line) => line.replace(/eyJ[\w.-]*/g, "eyJ…").slice(0, 200));
     if (leaked.length) throw new Error(`a ChatGPT token or code shows up in the extension console:\n${leaked.join("\n")}`);
     pass(`no ChatGPT token in chrome.storage.local/session or in ${consoleLines.length} console messages`);
+
+    // An older program (COATI_E2E_VERSION): the open service says so with its Update instead of an
+    // empty list, and Update opens the welcome tab on the update alone; once the real version is
+    // back, the tab says the program is up to date and « Back » closes it, nothing else replayed.
+    // The pages speak the browser's language (or the one chosen), whatever the machine's.
+    const LOCALES = ["en", "fr", "zh_CN"].map((lang) => JSON.parse(readFileSync(path.join(EXT_DIR, `_locales/${lang}/messages.json`), "utf8")));
+    const says = (text, key, whole = false) => LOCALES.some((m) => (whole ? text === m[key].message : text?.includes(m[key].message)));
+    const CURRENT = JSON.parse(readFileSync(path.join(ROOT, "broker/package.json"), "utf8")).version;
+    const OLDER = "0.0.1";
+    const restartProgram = async (version) => {
+      const stopped = new Promise((r) => broker.once("exit", r));
+      broker.kill();
+      await stopped;
+      if (version) childEnv.COATI_E2E_VERSION = version;
+      else delete childEnv.COATI_E2E_VERSION;
+      startProgram();
+    };
+    const connectedVersion = () =>
+      options.evaluate(() => chrome.runtime.sendMessage({ type: "coati:panel-ready" }).then((r) => (r?.state === "connected" ? r.version : null)));
+    const blockFailure = async (err) => {
+      throw new Error(`${err.message}\nblock:\n${(await options.locator("#accessMount").innerText()).slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
+    };
+    await restartProgram(OLDER);
+    await waitFor(async () => (await connectedVersion()) === OLDER, 20_000, `the program reporting ${OLDER}`).catch(blockFailure);
+    await options.reload();
+    await pickService(options, "openrouter", "OpenRouter", "free");
+    const updateLine = openRouter.locator(".ax-update");
+    await waitFor(() => updateLine.isVisible(), 15_000, "the update line in the open service").catch(blockFailure);
+    const choice = await openRouter.locator(".ax-choice").evaluate((node) => ({ shown: !node.hidden, models: node.querySelectorAll(".ax-radio").length }));
+    if (choice.shown && choice.models === 0) throw new Error("an empty model list next to the update line");
+    if (!says(await options.locator("#setupProgram").innerText(), "setup_program_line_outdated")) throw new Error("Settings does not say the program needs an update");
+    await waitFor(() => page.locator("#updateProgram").isVisible(), 15_000, "the panel's Update button");
+    pass(`older program (${OLDER}): the open service shows the update line (no empty list), Settings and the panel say it`);
+
+    const savedBefore = JSON.parse(readFileSync(configPath, "utf8"));
+    const findUpdate = () => ctx.pages().find((p) => p.url().endsWith("/welcome/welcome.html#update"));
+    const updateShape = () =>
+      findUpdate()?.evaluate(() => ({
+        title: document.querySelector(".welcome-update") && document.getElementById("welcomeTitle")?.textContent,
+        sections: document.querySelectorAll("#welcomeSteps > *").length,
+        others: document.querySelectorAll(".welcome-list, .welcome-toggle, .ax").length,
+        program: Boolean(document.querySelector(".welcome-update .welcome-program")?.offsetParent),
+        done: document.querySelector(".welcome-update-done")?.offsetParent ? document.querySelector(".welcome-update-done").innerText : null,
+      }));
+    const updateFailure = async (err) => {
+      const text = await findUpdate()?.locator("body").innerText().catch(() => "?");
+      throw new Error(`${err.message}\ntabs: ${ctx.pages().map((p) => p.url()).join(" | ")}\n--- update tab ---\n${(text ?? "none").slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
+    };
+    const updateOnly = (shape) => says(shape?.title, "welcome_update_title", true) && shape.sections === 1 && shape.others === 0;
+    await updateLine.locator("a").click();
+    await waitFor(async () => {
+      const shape = await updateShape().catch(() => null);
+      return updateOnly(shape) && shape.program && shape.done === null;
+    }, 15_000, "the welcome tab on the update alone").catch(updateFailure);
+    const updateTab = findUpdate();
+    const updateErrors = [];
+    updateTab.on("pageerror", (e) => updateErrors.push(String(e)));
+    // The panel's Update brings the same tab back, still on the update.
+    await page.locator("#updateProgram").click();
+    await waitFor(async () => updateOnly(await updateShape().catch(() => null)), 10_000, "the panel's Update on the same tab").catch(updateFailure);
+    const welcomeTabs = ctx.pages().filter((p) => p.url().includes("/welcome/welcome.html"));
+    if (welcomeTabs.length !== 1) throw new Error(`Update should reuse the welcome tab, found: ${welcomeTabs.map((p) => p.url()).join(" | ")}`);
+    pass("Update (access block, then panel) opens the one welcome tab on the update alone: its title, the program's download, no other step");
+
+    await restartProgram(null);
+    await waitFor(async () => {
+      const shape = await updateShape().catch(() => null);
+      return updateOnly(shape) && !shape.program && shape.done?.includes(CURRENT) && says(shape.done, "welcome_update_back");
+    }, 30_000, "the update tab saying the program is up to date").catch(updateFailure);
+    const savedAfter = JSON.parse(readFileSync(configPath, "utf8"));
+    if (["provider", "baseUrl", "model"].some((k) => savedAfter[k] !== savedBefore[k])) throw new Error("the update tab changed a setting");
+    const welcomeStep = await options.evaluate(() => chrome.storage.local.get("coati:welcomeStep"));
+    if ("coati:welcomeStep" in welcomeStep) throw new Error("the update tab stored a welcome step");
+    await Promise.all([updateTab.waitForEvent("close", { timeout: 10_000 }), updateTab.locator(".welcome-update-done button").click()]);
+    if (updateErrors.length) throw new Error(`update tab errors:\n${updateErrors.join("\n")}`);
+    pass(`program back to ${CURRENT}: the tab says it is up to date, no step replayed, no setting written, « Back » closed it`);
   }
   console.log("== scripts/ci/extension-e2e.mjs: ALL PASS ==");
 } catch (err) {

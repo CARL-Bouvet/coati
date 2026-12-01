@@ -98,7 +98,8 @@ function catalogOf(source) {
  */
 export function mountAccessBlock({ send, newId, titled = true }) {
   let connected = false;
-  // The program answers but is older than this extension: ChatGPT's sign-in can only fail.
+  // The program answers but is older than this extension: ChatGPT's sign-in can only fail, and a
+  // service's models may not come.
   let outdated = false;
   let settings = null;
   let modelsReply = null;
@@ -106,7 +107,8 @@ export function mountAccessBlock({ send, newId, titled = true }) {
   let family = null;
   let familyHeld = false;
   let autoOpened = false;
-  // The open service and its nodes: { id, entry (null: Ollama), panel, conn, line, choice, … }.
+  // The open service and its nodes: { id, entry (null: Ollama), panel, conn, line, choice, listed
+  // (its choice holds models), update (the way to update an older program), … }.
   let view = null;
   let keyInput = null;
   // The open service's last settings.test-result: its key or session state, models and account.
@@ -249,7 +251,7 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     const conn = el("div", "ax-conn");
     const line = el("div", "ax-conn-line");
     conn.append(line);
-    view = { id, entry, panel, conn, line, choice: createModelChoice({ prefix: "axb", onPick: (model) => pick(entry, model) }) };
+    view = { id, entry, panel, conn, line, choice: createModelChoice({ prefix: "axb", onPick: (model) => pick(entry, model), onRecheck: recheckModels }) };
     panel.append(conn, view.choice.element);
     item.append(panel);
     if (entry?.billing === "plan") {
@@ -328,6 +330,7 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     }
     const said = preselected && current.provider === "ollama" && (!current.model || sameModel(current.model, preselected.model));
     view.choice.element.hidden = false;
+    view.listed = Boolean(grouped) && choice.models.length > 0;
     view.choice.update({ choice, loading: !grouped, local: true, selected: said && !current.model ? preselected.model : choice.checked, reason: said ? "model_preselect_only_fit" : null });
   }
 
@@ -417,7 +420,24 @@ export function mountAccessBlock({ send, newId, titled = true }) {
       catalogHidden: source?.catalogHidden,
       current: active ? settings.model : null,
     });
-    view.choice.update({ choice, loading: !ready, notice: state.notice && { ...state.notice, href: entry.billingUrl }, selected: choice.checked });
+    view.listed = ready && !lastCheck?.checking && choice.models.length > 0;
+    view.choice.update({
+      choice,
+      loading: !ready,
+      checking: Boolean(lastCheck?.checking),
+      checkedAt: source?.modelsCheckedAt,
+      checkable: source?.modelsCheckable,
+      notice: state.notice && { ...state.notice, href: entry.billingUrl },
+      selected: choice.checked,
+    });
+  }
+
+  /** The user asks the service's models (first check or « Check again »); the list waits for the answer. */
+  function recheckModels() {
+    if (!connected || !keyInput) return;
+    if (lastCheck) lastCheck = { ...lastCheck, checking: true };
+    keyInput.verify();
+    refresh();
   }
 
   function signInFor(entry, opts = {}) {
@@ -442,7 +462,7 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     if (view?.entry?.billing === "plan") return checkPlan();
     if (!view?.entry || !keyInput) return;
     keyInput.update({ configured: hasSavedKey(view.entry, settings) });
-    if (hasSavedKey(view.entry, settings)) keyInput.verify();
+    if (hasSavedKey(view.entry, settings)) keyInput.verify({ recheck: false });
   }
 
   /** `state` from a check: null = it works, undefined = says nothing about the key or session. */
@@ -482,17 +502,27 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     });
   }
 
-  /** A program too old to sign in to ChatGPT: the way to update it, the welcome tab's first step. */
+  /** An older program: the way to update it (the welcome tab's update), one per open service. */
   function programUpdateLine() {
-    const line = el("p", "ax-conn-note", t("program_outdated"));
+    if (view.update) return view.update;
+    view.update = el("p", "ax-conn-note ax-update", t("program_outdated"));
     const update = el("a", "c-text-link", t("program_update"));
     update.href = "#";
     update.addEventListener("click", (event) => {
       event.preventDefault();
-      openWelcome("program");
+      openWelcome("update");
     });
-    line.append(" ", update);
-    return line;
+    view.update.append(" ", update);
+    return view.update;
+  }
+
+  /** An older program: every open service says so, ChatGPT's in place of its sign-in, the others
+   * at the end of how they are reached, above their models; a choice the program left empty gives
+   * way to it. */
+  function renderOutdated() {
+    if (!outdated) return view.update?.remove();
+    if (!view.action?.contains(view.update)) view.conn.append(programUpdateLine());
+    if (!view.listed) view.choice.element.hidden = true;
   }
 
   /** ChatGPT's sign-in state: the program's while it is the service in use, else its open row's last check. */
@@ -587,6 +617,7 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     if (view.choice.element.hidden) return;
     const source = lastCheck?.catalog ? lastCheck : active ? settings : null;
     const choice = onlineChoice(catalogOf(source), { plan: true, current: active ? settings.model : null });
+    view.listed = choice.models.length > 0;
     view.choice.update({ choice, notice: serviceState(view.entry, { problem: checkState.get(view.entry.id) }).notice, selected: choice.checked });
   }
 
@@ -608,10 +639,14 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     for (const [id, panel] of panels) panel.inert = id !== family;
     for (const id of rows.keys()) renderRow(id);
     if (!view) return;
-    if (!view.entry) return renderOllama();
-    if (view.entry.billing !== "plan") return renderKeyService();
-    renderPlan();
-    renderPlanChoice();
+    view.listed = false;
+    if (!view.entry) renderOllama();
+    else if (view.entry.billing !== "plan") renderKeyService();
+    else {
+      renderPlan();
+      renderPlanChoice();
+    }
+    renderOutdated();
   }
 
   function applySettings(next) {
@@ -664,12 +699,21 @@ export function mountAccessBlock({ send, newId, titled = true }) {
         const entry = ONLINE_PROVIDERS.find((s) => s.provider === reply.provider && (!s.baseUrl || s.baseUrl === baseUrl));
         if (entry && (entry.billing === "plan" || hasSavedKey(entry, settings))) setCheck(entry, reply.state === "ok" ? null : CHECK_STATE[reply.reason]);
       }
+      // The open service's model check ended, asked here or from another page: its models.
+      const checked = reply.type === "models.checked" && lastCheck && view?.entry?.baseUrl === reply.baseUrl;
+      if (checked) {
+        lastCheck = { ...lastCheck, catalog: reply.catalog, catalogHidden: reply.catalogHidden, modelsCheckedAt: reply.modelsCheckedAt, modelsCheckable: reply.modelsCheckable, checking: false };
+      }
       const callback = reply.id && pending.get(reply.id);
       if (callback) {
         pending.delete(reply.id);
         callback(reply);
       }
-      if (["settings", "models", "provider.status-result"].includes(reply.type)) refresh();
+      if (["settings", "models", "provider.status-result", "models.checked"].includes(reply.type)) refresh();
+      // The models arrive after the key check: the first one takes the focus as it would have then,
+      // unless the user is already elsewhere on the page.
+      const free = [null, document.body].includes(document.activeElement) || view?.panel.contains(document.activeElement);
+      if (checked && free && keyWorks(lastCheck) && !(isActive(view.entry, settings) && settings.model)) focusChoice();
     },
     openFamily(id) {
       chooseFamily(id);

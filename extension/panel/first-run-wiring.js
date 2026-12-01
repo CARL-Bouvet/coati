@@ -28,7 +28,7 @@ import {
   MODEL_EVER_ANSWERED_KEY,
   MODEL_TUTORIAL_PATH,
 } from "./first-run.js";
-import { currentConnState, headerState, providerState } from "./model-status.js";
+import { currentConnState, headerState, programIsOutdated, providerState } from "./model-status.js";
 import { AUTH_REQUIRED_TEXT } from "./recovery-blocks.js";
 import { currentTabId, langSelector } from "./panel.js";
 import { knownOrigin, currentPageUrl, currentFavIconUrl, redetectTab } from "./page-detect.js";
@@ -79,9 +79,10 @@ export function openModelTutorial() {
   else openWelcome("access");
 }
 
-/** The first-run card's "program" step and the connection banner: the welcome tab's program step. */
+/** The first-run card's "program" step and the connection banner: the welcome tab's program step,
+ * or its update while an older program answers. */
 export function openProgramTutorial() {
-  openWelcome("program");
+  openWelcome(programIsOutdated ? "update" : "program");
 }
 
 /** The first-run card's "model" step and the never-connected notice: the welcome tab's access step. */

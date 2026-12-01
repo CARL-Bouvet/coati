@@ -238,6 +238,8 @@ export interface SettingsTestMessage {
   provider: ProviderId;
   /** openai-compat: the service to test, active or not (the active one when omitted). */
   baseUrl?: string;
+  /** openai-compat: always run a new model check, whatever is cached. */
+  recheck?: true;
 }
 
 // "Provider availability". Sent by the panel

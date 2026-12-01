@@ -1017,7 +1017,7 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
 
 /* Muted grey falls under 4.5:1 on the dark themes' open band: --fg there. */
 .ax-prov[aria-expanded="true"] :is(.ax-desc, .ax-range),
-.ax-model:has(> .ax-radio:checked) .ax-maker { color: var(--fg); }
+.ax-model:has(> .ax-radio:checked) :is(.ax-maker, .ax-check-note) { color: var(--fg); }
 
 /* The opened service: a recessed well under its row. */
 .ax-panel {
@@ -1143,6 +1143,30 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
   color: var(--muted);
 }
 
+/* The service's models being asked: the welcome page's slow ring before the line. */
+.ax-state[data-model-check="running"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ax-spinner {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 2px solid var(--divider);
+  border-top-color: var(--muted);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ax-spinner { animation: ax-spin 1.4s linear infinite; }
+}
+
+@keyframes ax-spin {
+  to { transform: rotate(360deg); }
+}
+
 .ax-notice {
   display: flex;
   flex-wrap: wrap;
@@ -1241,6 +1265,14 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
 
 .ax-price { text-align: right; }
 
+/* A model whose check got no answer (busy, limit reached): listed, the reason under its name. */
+.ax-check-note {
+  display: block;
+  font-size: var(--text-s);
+  line-height: var(--axb-lh-s);
+  color: var(--muted);
+}
+
 /* Local models: size, fit and thinking as text after the name (capped so the
  * facts keep room). A model that does not fit stays listed and selectable,
  * muted until it is chosen. */
@@ -1317,11 +1349,22 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
 
 .ax-fold-fact { color: var(--muted); }
 
+/* What is hidden, when the models were checked, then « Check again ». */
 .ax-hidden-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1);
   margin: 0;
   font-size: var(--text-s);
   line-height: var(--axb-lh-s);
   color: var(--muted);
+}
+
+.ax-again.c-link {
+  min-height: var(--axb-target);
+  padding: 0 2px;
+  text-align: left;
 }
 
 .ax-sr {
