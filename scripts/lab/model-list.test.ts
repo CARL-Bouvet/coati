@@ -316,9 +316,9 @@ describe("access view data (lib/model-choice.js) — what does not work is hidde
 
   test("online: an account without credit lists the free models, counts the rest; the model in use stays", () => {
     const catalog = [entry("free1", 3, 0), entry("paid1", 2, 0.3), entry("unknown1", 1, null)];
-    const out = onlineChoice(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 7 } });
+    const out = onlineChoice(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 7, unavailable: 3 } });
     expect(ids(out.models)).toEqual(["free1"]);
-    expect(out.hidden).toEqual([{ reason: "needs-credit", count: 2 }, { reason: "not-chat", count: 7 }]);
+    expect(out.hidden).toEqual([{ reason: "needs-credit", count: 2 }, { reason: "not-chat", count: 7 }, { reason: "unavailable", count: 3 }]);
     const inUse = onlineChoice(catalog, { account: { boughtCredit: false }, current: "paid1" });
     expect(ids(inUse.models)).toEqual(["free1", "paid1"]);
     expect(inUse).toMatchObject({ hidden: [{ reason: "needs-credit", count: 1 }], checked: "paid1" });

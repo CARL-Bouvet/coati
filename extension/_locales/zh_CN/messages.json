@@ -1153,6 +1153,13 @@
     "message": "$COUNT$ 个无法对话",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
+  "model_hidden_unavailable_one": {
+    "message": "1 个在此密钥下不可用"
+  },
+  "model_hidden_unavailable_many": {
+    "message": "$COUNT$ 个在此密钥下不可用",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
   "model_hidden_needs_credit_one": {
     "message": "1 个需要余额"
   },

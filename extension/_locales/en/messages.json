@@ -1153,6 +1153,13 @@
     "message": "$COUNT$ cannot chat",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
+  "model_hidden_unavailable_one": {
+    "message": "1 not available with this key"
+  },
+  "model_hidden_unavailable_many": {
+    "message": "$COUNT$ not available with this key",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
   "model_hidden_needs_credit_one": {
     "message": "1 needs credit"
   },

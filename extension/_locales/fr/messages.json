@@ -1153,6 +1153,13 @@
     "message": "$COUNT$ ne conversent pas",
     "placeholders": { "count": { "content": "$1", "example": "12" } }
   },
+  "model_hidden_unavailable_one": {
+    "message": "1 indisponible avec cette clé"
+  },
+  "model_hidden_unavailable_many": {
+    "message": "$COUNT$ indisponibles avec cette clé",
+    "placeholders": { "count": { "content": "$1", "example": "12" } }
+  },
   "model_hidden_needs_credit_one": {
     "message": "1 demande du crédit"
   },

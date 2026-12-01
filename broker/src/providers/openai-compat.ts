@@ -31,7 +31,8 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import { quotaFailureRemembered, rememberQuotaFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
+import { modelMissingRemembered, quotaFailureRemembered, rememberChatFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
+import { sanitizeLogValue } from "../logging.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import { openRouterApiBase } from "../oauth.ts";
 import { bundledNotChat, bundledPrice, serviceFor, type CatalogRule, type CatalogSpec } from "../provider-data.ts";
@@ -225,18 +226,24 @@ async function* catalogEntries(baseUrl: string, apiKey: string | undefined, spec
 
 /** The model list of `baseUrl`'s service with the facts each entry gives (`name`, `created` in Unix
  * seconds, and where the service's `catalog` says so `maker`, `usdPerToken` and `price`). Entries the
- * service declares unable to chat (or the bundled data lists as not chat) are dropped and counted in `notChat`;
+ * service declares unable to chat (or the bundled data lists as not chat) are dropped and counted in `notChat`,
+ * those a chat refused for this key (`refused`) in `unavailable`;
  * a service that publishes no price takes the bundled one (lib/provider-prices.js). */
-async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promise<Catalog> {
+async function fetchCatalog(baseUrl: string, apiKey: string | undefined, refused?: (id: string) => boolean): Promise<Catalog> {
   const service = serviceFor("openai-compat", baseUrl);
   const spec = service?.catalog ?? DEFAULT_CATALOG;
   const models: CatalogModel[] = [];
   let notChat = 0;
+  let unavailable = 0;
   for await (const raw of catalogEntries(baseUrl, apiKey, spec)) {
     const id = entryId(spec, raw);
     if (!id) continue;
     if ((spec.chat && ruleAnswer(spec.chat, raw) === false) || bundledNotChat(service?.id, id)) {
       notChat++;
+      continue;
+    }
+    if (refused?.(id)) {
+      unavailable++;
       continue;
     }
     const entry: CatalogModel = { id };
@@ -250,7 +257,7 @@ async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promis
     if (known) Object.assign(entry, known);
     models.push(entry);
   }
-  return notChat ? { models, notChat } : { models };
+  return { models, ...(notChat ? { notChat } : {}), ...(unavailable ? { unavailable } : {}) };
 }
 
 /** USD-per-token rates (numbers or numeric strings); undefined when either is missing, not a number or
@@ -383,7 +390,7 @@ async function listModels(opts: ProviderRuntimeOptions): Promise<string[]> {
 async function listCatalog(opts: ProviderRuntimeOptions): Promise<Catalog> {
   const baseUrl = resolveBaseUrl(opts.baseUrl);
   if (!baseUrl || !isAllowedBaseUrl(baseUrl)) return { models: [] };
-  return fetchCatalog(baseUrl, opts.apiKey);
+  return fetchCatalog(baseUrl, opts.apiKey, (id) => modelMissingRemembered("openai-compat", { ...opts, model: id }));
 }
 
 /** The OpenRouter account behind the key, from `GET /api/v1/key` (free, never billed). Undefined for
@@ -467,6 +474,7 @@ async function testConnection(
   opts: ProviderRuntimeOptions & { timeoutMs?: number },
 ): Promise<TestConnectionResult> {
   if (quotaFailureRemembered("openai-compat", opts)) return { ok: false, code: "quota-exceeded" };
+  if (modelMissingRemembered("openai-compat", opts)) return { ok: false, code: "model-missing" };
   const baseUrl = resolveBaseUrl(opts.baseUrl);
   if (!baseUrl || !isAllowedBaseUrl(baseUrl)) return { ok: false, code: "model-unavailable" };
   const timeoutMs = opts.timeoutMs ?? TEST_CONNECTION_DEFAULT_TIMEOUT_MS;
@@ -519,6 +527,22 @@ async function testConnection(
     if (status === 502 || status === 503) return { ok: false, code: "provider-overloaded" };
     return { ok: false, code: "model-unavailable" };
   }
+}
+
+/** The provider's own short message of a failed chat on stderr: `error.message` of its JSON body (an
+ * object or the first element of an array), else the raw text; never the key. */
+function logChatFailure(baseUrl: string, status: number, bodyText: string, apiKey: string | undefined): void {
+  let message = bodyText;
+  try {
+    const parsed = JSON.parse(bodyText);
+    const text = (Array.isArray(parsed) ? parsed[0] : parsed)?.error?.message;
+    if (typeof text === "string") message = text;
+  } catch {
+    // not JSON: the raw text stands
+  }
+  const key = apiKey?.trim();
+  const shown = sanitizeLogValue(key ? message.replaceAll(key, "***") : message);
+  console.error(`coati-broker: ${new URL(baseUrl).origin} answered HTTP ${status}: ${shown}`);
 }
 
 /** What one SSE line leaves for the next: a length stop waits for the usage chunk that follows it. */
@@ -649,7 +673,7 @@ export function streamAnswer(
   built: BuiltPrompt,
   opts: StreamAnswerOptions & ProviderRuntimeOptions = {},
 ): AsyncIterable<AnswerEvent> {
-  return rememberQuotaFailure("openai-compat", opts, streamChat(built, opts));
+  return rememberChatFailure("openai-compat", opts, streamChat(built, opts));
 }
 
 async function* streamChat(
@@ -775,6 +799,7 @@ async function* streamChat(
         }
       })();
       const bodyText = await response.text().catch(() => "");
+      logChatFailure(baseUrl, response.status, bodyText, opts.apiKey);
       // An insufficient_quota body is about credit whatever the status, a 401 included.
       if (isInsufficientQuotaBody(bodyText)) {
         throw new QuotaExceededError(t("provider.quotaExceeded", lang));

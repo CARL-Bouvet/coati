@@ -908,6 +908,48 @@ describe("openai-compat quota at the check", () => {
   });
 });
 
+describe("openai-compat model listed but refused by a chat", () => {
+  const base = "https://generativelanguage.googleapis.com/v1beta/openai";
+  const key = "AIza-secret-key";
+  const list = { models: [{ name: "models/gem-a", supportedGenerationMethods: ["generateContent"] }, { name: "models/gem-b", supportedGenerationMethods: ["generateContent"] }] };
+  const refusal = [{ error: { code: 404, status: "NOT_FOUND", message: `models/gem-a is not found (key ${key})` } }];
+  let urls: string[] = [];
+  let chatStatus = 404;
+  const serve = () => {
+    __setFetchImplForTests((async (url: string) => {
+      urls.push(url);
+      if (url.endsWith("/chat/completions")) return chatStatus === 404 ? Response.json(refusal, { status: 404 }) : new Response("data: [DONE]\n\n");
+      return Response.json(list);
+    }) as unknown as typeof fetch);
+  };
+  const chat = async (apiKey: string) => {
+    try {
+      for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "hi" }), { baseUrl: base, apiKey, model: "gem-a" })) { /* drain */ }
+    } catch (e) {
+      return e;
+    }
+  };
+
+  test("a 404 is logged without the key, then the model is hidden for that key, checked without a call, until a chat succeeds", async () => {
+    urls = [];
+    chatStatus = 404;
+    serve();
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    expect(await chat(key)).toBeInstanceOf(ModelMissingError);
+    const lines = log.mock.calls.map((c) => String(c[0]));
+    log.mockRestore();
+    expect(lines).toEqual(["coati-broker: https://generativelanguage.googleapis.com answered HTTP 404: models/gem-a is not found (key ***)"]);
+    expect(await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).toEqual({ models: [{ id: "gem-b" }], unavailable: 1 });
+    expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: "AIza-other" })).models.map((m) => m.id)).toEqual(["gem-a", "gem-b"]);
+    urls = [];
+    expect(await openaiCompatProvider.testConnection!({ baseUrl: base, apiKey: key, model: "gem-a" })).toEqual({ ok: false, code: "model-missing" });
+    expect(urls).toEqual([]);
+    chatStatus = 200;
+    await chat(key);
+    expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models.map((m) => m.id)).toEqual(["gem-a", "gem-b"]);
+  });
+});
+
 describe("openai-compat OpenRouter status", () => {
   test("checkStatus uses /api/v1/key: 401 → key-rejected, 402 → quota-exceeded, 200 → ready", async () => {
     const urls: string[] = [];

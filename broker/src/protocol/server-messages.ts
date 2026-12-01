@@ -209,9 +209,11 @@ export interface SettingsMessage {
   services?: CompatServiceInfo[];
 }
 
-/** Entries a service's list carried but are not offered: `notChat` declared unable to chat. */
+/** Entries a service's list carried but are not offered: `notChat` declared unable to chat,
+ * `unavailable` refused by a chat with this key (remembered in memory only). */
 export interface CatalogHidden {
   notChat: number;
+  unavailable?: number;
 }
 
 /** One model of a service's catalogue, facts only: `name` when the service gives a display name,

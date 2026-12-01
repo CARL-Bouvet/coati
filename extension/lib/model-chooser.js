@@ -248,7 +248,7 @@ export function createModelChoice({ onPick, prefix }) {
       foldList.hidden = !foldOpen;
       rows(foldList, view.fold.rows, choice.labels, makers);
     }
-    // model_hidden_needs_credit_*, model_hidden_not_chat_*
+    // model_hidden_needs_credit_*, model_hidden_not_chat_*, model_hidden_unavailable_*
     const parts = choice.hidden.map(({ reason, count }) => counted(`model_hidden_${reason.replaceAll("-", "_")}`, count));
     hiddenNote.hidden = parts.length === 0;
     hiddenNote.textContent = parts.length ? `${t("model_hidden_label")}${pageLang()?.startsWith("zh") ? "" : " "}${parts.join(" · ")}` : ""; // i18n-allow: separator

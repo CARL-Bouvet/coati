@@ -111,7 +111,7 @@ function choiceOf(models, extra) {
  * The online models to list.
  * @param {{ id: string, name?: string, maker?: string, created?: number, price?: string, usdPerToken?: object }[]} catalog
  *   the service's `catalog` (docs/PROTOCOL.md), in the service's order
- * @param {{ plan?: boolean, account?: object, catalogHidden?: { notChat?: number }, current?: string|null }} [opts]
+ * @param {{ plan?: boolean, account?: object, catalogHidden?: { notChat?: number, unavailable?: number }, current?: string|null }} [opts]
  *   `plan` a plan's models (ChatGPT), all included; `current` the model in use on this service,
  *   listed even when it needs credit
  * @returns {object}  `models` newest first (undated after, in the service's order), each `{ id,
@@ -120,7 +120,7 @@ function choiceOf(models, extra) {
  *   (folded); `sorts` "cheapest" with two different known prices; `labels` a price shows on each
  *   row (some price is known); `caption` a real price is listed (« for 100 questions »); `search`
  *   a search field at once; `checked` the model in use when listed; `preselect` always null
- *   online; `hidden` `{ reason: "needs-credit"|"not-chat", count }` in that order, counts above 0
+ *   online; `hidden` `{ reason: "needs-credit"|"not-chat"|"unavailable", count }` in that order, counts above 0
  */
 export function onlineChoice(catalog, { plan = false, account, catalogHidden, current = null } = {}) {
   const all = (Array.isArray(catalog) ? catalog : []).filter((entry) => typeof entry?.id === "string" && entry.id).map((entry) => onlineModel(entry, plan));
@@ -130,6 +130,8 @@ export function onlineChoice(catalog, { plan = false, account, catalogHidden, cu
   if (models.length < all.length) hidden.push({ reason: "needs-credit", count: all.length - models.length });
   const notChat = catalogHidden?.notChat;
   if (Number.isInteger(notChat) && notChat > 0) hidden.push({ reason: "not-chat", count: notChat });
+  const unavailable = catalogHidden?.unavailable;
+  if (Number.isInteger(unavailable) && unavailable > 0) hidden.push({ reason: "unavailable", count: unavailable });
   return choiceOf(models, { hidden, checked: models.some((m) => m.id === current) ? current : null });
 }
 

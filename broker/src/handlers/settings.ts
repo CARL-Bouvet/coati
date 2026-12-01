@@ -164,9 +164,11 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
   };
 }
 
-/** `catalogHidden` when the service declared some of its entries unable to chat. */
+/** `catalogHidden` when some of the service's entries are not offered. */
 function hiddenOf(listed: Catalog | undefined): { catalogHidden?: CatalogHidden } {
-  return listed?.notChat ? { catalogHidden: { notChat: listed.notChat } } : {};
+  const notChat = listed?.notChat ?? 0;
+  const unavailable = listed?.unavailable ?? 0;
+  return notChat || unavailable ? { catalogHidden: { notChat, ...(unavailable ? { unavailable } : {}) } } : {};
 }
 
 /** `settings.set`: the ChatGPT-specific parts (welcome flag, sign-out, no API key) then the generic
