@@ -1687,7 +1687,7 @@
     "message": "Or download a package:"
   },
   "welcome_program_sandbox": {
-    "message": "Coati's program is running, but this browser cannot start it: installed as a Snap or Flatpak (like Chromium or Firefox on Ubuntu), it runs in a sandbox. Use Chrome, Brave or Edge installed from their own package. If you installed this browser after Coati, run the install command again."
+    "message": "Coati's program is running, but this browser cannot start it: installed as a Snap or Flatpak (like Chromium or Firefox on Ubuntu), it runs in a sandbox. Use Chrome, Brave or Edge installed from their own package."
   },
   "welcome_program_linux_open": {
     "message": "Open the downloaded file to install it."

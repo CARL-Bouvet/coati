@@ -442,6 +442,12 @@ export function startServer(config: CoatiConfig, nativeKey: Buffer, dirs: Server
             return;
           }
           const text = typeof raw === "string" ? raw : Buffer.from(raw).toString("utf8");
+          if (ws.data.hs.stage === "awaiting-hello" && isProbe(text)) {
+            send(ws, { type: "probe-ok" });
+            ws.close(1000, "probe");
+            connectBrowsers();
+            return;
+          }
           handleHandshakeMessage(ws, text, nativeKey, getLegacySecret, legacyPairingEnabled, () => releaseUnauthSlot(ws));
           return;
         }
@@ -656,11 +662,28 @@ if (import.meta.main) {
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
   console.log(`coati-broker listening on ws://127.0.0.1:${server.port}/ws`);
-  if (compiled) {
-    try {
-      syncUserManifests(process.execPath);
-    } catch (e) {
-      console.warn(`coati-broker: native-messaging manifest sync failed: ${(e as Error).message}`);
-    }
+  connectBrowsers();
+}
+
+/** The welcome page's `probe` (docs/PROTOCOL.md "Handshake `v: 2`"), the one message answered before it. */
+function isProbe(text: string): boolean {
+  try {
+    return (JSON.parse(text) as { type?: unknown } | null)?.type === "probe";
+  } catch {
+    return false;
+  }
+}
+
+const BROWSER_SYNC_MS = 10_000;
+let lastBrowserSync = -Infinity;
+/** A compiled broker writes the native host manifest of every browser installed since the last time
+ * (install/apply.ts syncUserManifests): at start, and on a probe from a browser that cannot start it. */
+function connectBrowsers(): void {
+  if (!isCompiledExe(process.execPath) || performance.now() - lastBrowserSync < BROWSER_SYNC_MS) return;
+  lastBrowserSync = performance.now();
+  try {
+    syncUserManifests(process.execPath);
+  } catch (e) {
+    console.warn(`coati-broker: native-messaging manifest sync failed: ${(e as Error).message}`);
   }
 }

@@ -80,7 +80,13 @@ message, so a probing client can't tell them apart:
 ```
 followed by WebSocket close code **4401**. The real reason goes only to the broker's own stderr.
 
-On success: `{ type: "hello-ok", v: 2, features: string[], version: string }`. `version` is the local program's version (`broker/package.json`); an older program sends none, and the extension then treats it as older. `COATI_E2E_VERSION`, for end-to-end tests only, replaces the version sent here (nothing else) so a test can play an older program. `features` is an open-ended list
+One message is answered before the handshake: `{ "type": "probe" }`, sent by the welcome page while the
+browser cannot start the native host. The broker answers `{ "type": "probe-ok" }` and closes the
+connection (1000); a program older than this message fails it like any bad `hello`, which tells the page
+the program is too old. A compiled broker then writes the native host manifest of every browser installed
+since it started (at most once every 10 s), as it does at start.
+
+On success: `{ type: "hello-ok", v: 2, features: string[], version: string }`. `version` is the local program's version (`broker/package.json`); an older program sends none, and the extension then treats it as older. `features` is an open-ended list
 of capability words this broker build understands (currently `"elements"`, `"vision"`,
 `"history"`, `"pageOnDemand"`, `"search"`, `"run-log"`) — the extension only offers a capability's UI when
 its word is present.

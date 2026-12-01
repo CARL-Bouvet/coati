@@ -81,25 +81,40 @@ async function start() {
 
   // --- Step 1: the installer for this system, its help, then the live status ---
   const programText = el("p", "welcome-step-text");
-  // Linux only: a program that listens while the browser cannot start it means a sandboxed browser (Snap, Flatpak).
+  // Linux only: a recent program that listens while the browser cannot start it, even once it has
+  // connected this browser, means a sandboxed browser (Snap, Flatpak).
   const sandboxNote = el("p", "welcome-step-text", t("welcome_program_sandbox"));
   sandboxNote.id = "welcomeSandboxNote";
   sandboxNote.hidden = true;
   sandboxNote.append(" ", link("c-text-link", t("welcome_program_snap_link"), SNAP_DOC_URL, true));
-  let sandboxOs = false;
   let probing = false;
-  // After each failed attempt to start the program; two probes in a row must find it, so a normal install does not flash it.
+  // After each failed attempt to start the program, the program that listens is asked (docs/PROTOCOL.md
+  // "Handshake `v: 2`"): a recent one answers, an older one refuses. Two answers in a row show the
+  // sandbox note, so a normal install does not flash it.
   let found = 0;
+  let refused = false;
   function probeProgram() {
-    if (!sandboxOs || status !== "no-host" || !sandboxNote.hidden || probing) return;
+    if (status !== "no-host" || !sandboxNote.hidden || probing) return;
     probing = true;
     const ws = new WebSocket("ws://127.0.0.1:8787/ws");
-    ws.onopen = () => {
+    ws.onopen = () => ws.send(JSON.stringify({ type: "probe" }));
+    ws.onmessage = (event) => {
       ws.close();
-      found += 1;
+      let reply = null;
+      try {
+        reply = JSON.parse(event.data);
+      } catch {
+        // not a program of ours
+      }
+      refused = reply?.type !== "probe-ok";
+      found = refused ? 0 : found + 1;
       sandboxNote.hidden = found < 2 || status === "connected";
+      view.render();
     };
-    ws.onerror = () => (found = 0);
+    ws.onerror = () => {
+      found = 0;
+      refused = false;
+    };
     ws.onclose = () => (probing = false);
   }
   function programBody() {
@@ -115,7 +130,6 @@ async function start() {
         packages.append(...downloads);
         get.append(el("p", null, t("welcome_program_linux_command")), commandLine(INSTALL_COMMAND, { primary: true }), packages, el("p", "welcome-note", t("welcome_program_linux_open")));
         get.after(sandboxNote);
-        sandboxOs = true;
       } else if (downloads.length) {
         get.append(...downloads);
       } else {
@@ -136,8 +150,10 @@ async function start() {
   /** Step 1's text and status line. An outdated program: the line above the download says it, the
    * polling goes on silently. */
   function renderProgram() {
-    programText.textContent = t(updating || outdated() ? "program_outdated" : "welcome_step_program_text");
-    statusLine.hidden = outdated();
+    // Older: it answers the extension (version), or it refuses the probe while the browser cannot start it.
+    const tooOld = outdated() || (status === "no-host" && refused);
+    programText.textContent = t(updating || tooOld ? "program_outdated" : "welcome_step_program_text");
+    statusLine.hidden = tooOld;
     statusText.textContent = t(
       status === "connected" ? "setup_program_ok" : !late ? "setup_program_waiting" : help ? "welcome_program_late_help" : "welcome_program_late",
     );

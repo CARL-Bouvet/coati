@@ -1687,7 +1687,7 @@
     "message": "或下载安装包："
   },
   "welcome_program_sandbox": {
-    "message": "Coati 的程序正在运行，但此浏览器无法启动它：以 Snap 或 Flatpak 方式安装的浏览器（如 Ubuntu 上的 Chromium 或 Firefox）运行在沙盒中。请使用通过自身安装包安装的 Chrome、Brave 或 Edge。如果您是在安装 Coati 之后才安装此浏览器，请再次运行安装命令。"
+    "message": "Coati 的程序正在运行，但此浏览器无法启动它：以 Snap 或 Flatpak 方式安装的浏览器（如 Ubuntu 上的 Chromium 或 Firefox）运行在沙盒中。请使用通过自身安装包安装的 Chrome、Brave 或 Edge。"
   },
   "welcome_program_linux_open": {
     "message": "打开下载的文件即可安装。"

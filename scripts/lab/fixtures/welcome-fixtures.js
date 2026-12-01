@@ -2,7 +2,7 @@
 // What varies: the engine (pin wording, lib/browser-compat.js IS_GECKO), the
 // connection state (program step), the system (download buttons) and, for
 // review only, the open step ("coati:welcomeStep" in storage; production never
-// sets it). Below the states: the workflow-front zone map, lab-only.
+// sets it). The zone map is welcome-zones.js.
 (function () {
   "use strict";
 
@@ -317,38 +317,4 @@
     // A return visit: the family of the service in use opens, its row closed with the model in use.
     "access-return": access({ settings: CLAUDE_IN_USE }),
   };
-
-  // Zone map (workflow-front, phase 2), applied to the real markup on load and
-  // after every render. The open step is the page's primary; closed ones are titles.
-  // The hero (logo, title, lead) is frozen and left out (Z1 kept for it).
-  var ZONES = [
-    { selector: ".welcome-steps", zone: "Z2", rank: "primary" },
-    { selector: ".welcome-step:nth-child(1)", zone: "Z2a", step: true },
-    { selector: ".welcome-step:nth-child(1) .welcome-get", zone: "Z2a1", rank: "primary" },
-    { selector: ".welcome-step:nth-child(1) .welcome-fold", zone: "Z2a2", rank: "tertiary" },
-    { selector: ".welcome-step:nth-child(1) .welcome-status", zone: "Z2a3", rank: "secondary" },
-    { selector: ".welcome-step:nth-child(2)", zone: "Z2b", step: true },
-    { selector: ".welcome-step:nth-child(3)", zone: "Z2c", step: true },
-    { selector: ".welcome-step:nth-child(4)", zone: "Z2d", step: true },
-  ];
-
-  function applyZones() {
-    for (var i = 0; i < ZONES.length; i++) {
-      var z = ZONES[i];
-      var el = document.querySelector(z.selector);
-      if (!el) continue;
-      var rank = z.step ? (el.getAttribute("data-state") === "current" ? "primary" : "tertiary") : z.rank;
-      if (el.getAttribute("data-zone") !== z.zone) el.setAttribute("data-zone", z.zone);
-      if (el.getAttribute("data-rank") !== rank) el.setAttribute("data-rank", rank);
-    }
-  }
-
-  function watchZones() {
-    applyZones();
-    new MutationObserver(applyZones).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] });
-  }
-  // build-lab.ts runs this file without a document, to list the states.
-  if (typeof document === "undefined") return;
-  if (document.body) watchZones();
-  else document.addEventListener("DOMContentLoaded", watchZones);
 })();

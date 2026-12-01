@@ -1687,7 +1687,7 @@
     "message": "Ou téléchargez un paquet :"
   },
   "welcome_program_sandbox": {
-    "message": "Le programme de Coati tourne, mais ce navigateur ne peut pas le lancer : installé en Snap ou en Flatpak (comme Chromium ou Firefox sur Ubuntu), il est enfermé dans un bac à sable. Utilisez Chrome, Brave ou Edge installé depuis son propre paquet. Si vous avez installé ce navigateur après Coati, relancez la commande d'installation."
+    "message": "Le programme de Coati tourne, mais ce navigateur ne peut pas le lancer : installé en Snap ou en Flatpak (comme Chromium ou Firefox sur Ubuntu), il est enfermé dans un bac à sable. Utilisez Chrome, Brave ou Edge installé depuis son propre paquet."
   },
   "welcome_program_linux_open": {
     "message": "Ouvrez le fichier téléchargé pour l'installer."

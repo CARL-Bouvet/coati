@@ -11,8 +11,11 @@
 // install and waits, the program is installed and detected with no click,
 // "Sign in with ChatGPT" (local stand-in of ChatGPT's auth and API servers)
 // and a model are chosen in the welcome tab, and the first answer shows in the
-// panel with no first-run card or tour. Then a key saved in Settings and the
-// one-click OpenRouter sign-in.
+// panel with no first-run card or tour. Then a key saved in Settings, the
+// one-click OpenRouter sign-in, and the update of an older program: the last
+// release before the program's version reached the extension (OLD_RELEASE,
+// downloaded from GitHub once, checked against its SHA256SUMS), first with no
+// native host manifest, then installed, then replaced by the current one.
 //
 // CI-only: needs Playwright's own downloaded Chromium
 // (`npx playwright install --with-deps chromium`) and a free port 8787 — a
@@ -36,6 +39,8 @@
 //   COATI_E2E_BROKER_LOG  broker log file, quoted in a failure report.
 //   COATI_E2E_PORT        the port the broker listens on (default 8787); only the
 //                         ChatGPT redirect address check and callback use it.
+//   COATI_E2E_CACHE       where OLD_RELEASE's binary is kept (default
+//                         ~/.cache/coati-e2e).
 
 import { chromium } from "playwright";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
@@ -54,6 +59,7 @@ const CHANNEL = process.env.COATI_E2E_CHANNEL || "chromium";
 const PORT = Number(process.env.COATI_E2E_PORT || 8787);
 const PINNED_ID = "hehlgipomfminodhahcjbencblepjhah";
 const FIXTURE = path.join(ROOT, "broker/test/fixtures/modules/valid-provider.ts");
+const OLD_RELEASE = "v0.1.5";
 
 function pass(msg) {
   console.log(`PASS: ${msg}`);
@@ -68,6 +74,34 @@ if (!ATTACH && !existsSync(BINARY)) {
   process.exit(1);
 }
 
+// The pages speak the browser's language (or the one chosen), whatever the machine's.
+const LOCALES = ["en", "fr", "zh_CN"].map((lang) => JSON.parse(readFileSync(path.join(EXT_DIR, "_locales", lang, "messages.json"), "utf8")));
+const says = (text, key, whole = false) => LOCALES.some((m) => (whole ? text === m[key].message : text?.includes(m[key].message)));
+
+/** OLD_RELEASE's linux-x64 program, downloaded once and checked against the release's SHA256SUMS. */
+async function oldReleaseBinary() {
+  const dir = path.join(process.env.COATI_E2E_CACHE || path.join(homedir(), ".cache", "coati-e2e"), OLD_RELEASE);
+  const file = path.join(dir, "coati-broker-linux-x64");
+  const base = `https://github.com/CARL-Bouvet/coati/releases/download/${OLD_RELEASE}`;
+  const get = async (name) => {
+    const res = await fetch(`${base}/${name}`);
+    if (!res.ok) throw new Error(`${base}/${name}: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
+  const sums = existsSync(path.join(dir, "SHA256SUMS")) ? readFileSync(path.join(dir, "SHA256SUMS")) : await get("SHA256SUMS");
+  const expected = /^([0-9a-f]{64})\s+\*?coati-broker-linux-x64$/m.exec(sums.toString())?.[1];
+  const sha = (buf) => createHash("sha256").update(buf).digest("hex");
+  if (!existsSync(file) || sha(readFileSync(file)) !== expected) {
+    const bin = await get("coati-broker-linux-x64");
+    if (sha(bin) !== expected) throw new Error(`${OLD_RELEASE} binary does not match its SHA256SUMS`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "SHA256SUMS"), sums);
+    writeFileSync(file, bin, { mode: 0o755 });
+  }
+  return file;
+}
+const OLD_BINARY = ATTACH ? null : await oldReleaseBinary();
+
 const home = ATTACH ? homedir() : mkdtempSync(path.join(tmpdir(), "coati-ext-e2e-home-"));
 const ownProfile = !process.env.COATI_E2E_PROFILE_DIR;
 const userDataDir = process.env.COATI_E2E_PROFILE_DIR || mkdtempSync(path.join(tmpdir(), "coati-ext-e2e-profile-"));
@@ -81,6 +115,7 @@ const childEnv = ATTACH ? process.env : { ...process.env, HOME: home, COATI_DATA
 let broker;
 let writeManifests;
 let startProgram;
+let stopProgram;
 let fakeOpenRouter;
 const sse = (res) => {
   res.setHeader("content-type", "text/event-stream");
@@ -243,24 +278,28 @@ if (!ATTACH) {
   const manifestTemplate = JSON.parse(
     readFileSync(path.join(ROOT, "packaging", "native-host", "com.getcoati.broker.chromium.json"), "utf8"),
   );
-  manifestTemplate.path = BINARY;
-  const manifestJson = JSON.stringify(manifestTemplate, null, 2);
   const candidateDirs = [
     path.join(userDataDir, "NativeMessagingHosts"),
     path.join(home, ".config", "google-chrome", "NativeMessagingHosts"),
     path.join(home, ".config", "chromium", "NativeMessagingHosts"),
   ];
   // What the installer does, called once the welcome tab waits for the program.
-  writeManifests = () => {
+  writeManifests = (bin = BINARY) => {
     for (const dir of candidateDirs) {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(path.join(dir, "com.getcoati.broker.json"), manifestJson);
+      writeFileSync(path.join(dir, "com.getcoati.broker.json"), JSON.stringify({ ...manifestTemplate, path: bin }, null, 2));
     }
   };
-  startProgram = () => {
-    broker = spawn(BINARY, ["--serve"], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+  startProgram = (bin = BINARY) => {
+    broker = spawn(bin, ["--serve"], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
     broker.stdout.on("data", (d) => (brokerLog += d));
     broker.stderr.on("data", (d) => (brokerLog += d));
+  };
+  stopProgram = async () => {
+    if (broker.exitCode !== null) return;
+    const stopped = new Promise((r) => broker.once("exit", r));
+    broker.kill();
+    await stopped;
   };
 
   // Local stand-ins: OpenRouter's code-for-key exchange (one-click sign-in step below) and an
@@ -428,7 +467,18 @@ try {
     };
     await waitFor(async () => (await openStep()) === 0 && (await welcome.locator('.welcome-status[data-state="waiting"]').isVisible()), 10_000, "program step open and waiting").catch(welcomeFailure);
     pass("welcome tab opened on install, program step open and waiting for the program");
-    // The program listens but the browser has no manifest to start it: the sandbox note shows.
+    // An older program listens and the browser has no manifest to start it (a browser opened for the
+    // first time after the program was installed): the step says the program is too old, never the
+    // sandbox note.
+    startProgram(OLD_BINARY);
+    const programText = () => welcome.locator(".welcome-program > .welcome-step-text").first().innerText();
+    await waitFor(async () => says(await programText(), "program_outdated"), 15_000, "the step saying the program is too old").catch(welcomeFailure);
+    await new Promise((r) => setTimeout(r, 4000));
+    if (await welcome.locator("#welcomeSandboxNote").isVisible()) throw new Error("the sandbox note shows for an older program");
+    if (!says(await programText(), "program_outdated")) throw new Error("the step stopped saying the program is too old");
+    pass(`${OLD_RELEASE} program running, no native host manifest: the step says the program is too old, no sandbox note`);
+    await stopProgram();
+    // The current program listens and still cannot be started: the sandbox note shows.
     startProgram();
     await waitFor(() => welcome.locator("#welcomeSandboxNote").isVisible(), 15_000, "the sandbox note").catch(welcomeFailure);
     pass("program running without a native host manifest: the welcome tab shows the sandbox note");
@@ -665,29 +715,24 @@ try {
     if (leaked.length) throw new Error(`a ChatGPT token or code shows up in the extension console:\n${leaked.join("\n")}`);
     pass(`no ChatGPT token in chrome.storage.local/session or in ${consoleLines.length} console messages`);
 
-    // An older program (COATI_E2E_VERSION): the open service says so with its Update instead of an
-    // empty list, and Update opens the welcome tab on the update alone; once the real version is
-    // back, the tab says the program is up to date and « Back » closes it, nothing else replayed.
-    // The pages speak the browser's language (or the one chosen), whatever the machine's.
-    const LOCALES = ["en", "fr", "zh_CN"].map((lang) => JSON.parse(readFileSync(path.join(EXT_DIR, `_locales/${lang}/messages.json`), "utf8")));
-    const says = (text, key, whole = false) => LOCALES.some((m) => (whole ? text === m[key].message : text?.includes(m[key].message)));
+    // The older program installed (OLD_RELEASE, its manifest written): the open service says so with
+    // its Update instead of an empty list, and Update opens the welcome tab on the update alone; once
+    // the current program replaces it, the tab says it is up to date and « Back » closes it, nothing
+    // else replayed.
     const CURRENT = JSON.parse(readFileSync(path.join(ROOT, "broker/package.json"), "utf8")).version;
-    const OLDER = "0.0.1";
-    const restartProgram = async (version) => {
-      const stopped = new Promise((r) => broker.once("exit", r));
-      broker.kill();
-      await stopped;
-      if (version) childEnv.COATI_E2E_VERSION = version;
-      else delete childEnv.COATI_E2E_VERSION;
-      startProgram();
+    const installProgram = async (bin) => {
+      await stopProgram();
+      writeManifests(bin);
+      startProgram(bin);
     };
+    // An older program's hello-ok carries no version.
     const connectedVersion = () =>
-      options.evaluate(() => chrome.runtime.sendMessage({ type: "coati:panel-ready" }).then((r) => (r?.state === "connected" ? r.version : null)));
+      options.evaluate(() => chrome.runtime.sendMessage({ type: "coati:panel-ready" }).then((r) => (r?.state === "connected" ? (r.version ?? "none") : null)));
     const blockFailure = async (err) => {
       throw new Error(`${err.message}\nblock:\n${(await options.locator("#accessMount").innerText()).slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
     };
-    await restartProgram(OLDER);
-    await waitFor(async () => (await connectedVersion()) === OLDER, 20_000, `the program reporting ${OLDER}`).catch(blockFailure);
+    await installProgram(OLD_BINARY);
+    await waitFor(async () => (await connectedVersion()) === "none", 20_000, `the ${OLD_RELEASE} program connected`).catch(blockFailure);
     await options.reload();
     await pickService(options, "openrouter", "OpenRouter", "free");
     const updateLine = openRouter.locator(".ax-update");
@@ -696,7 +741,7 @@ try {
     if (choice.shown && choice.models === 0) throw new Error("an empty model list next to the update line");
     if (!says(await options.locator("#setupProgram").innerText(), "setup_program_line_outdated")) throw new Error("Settings does not say the program needs an update");
     await waitFor(() => page.locator("#updateProgram").isVisible(), 15_000, "the panel's Update button");
-    pass(`older program (${OLDER}): the open service shows the update line (no empty list), Settings and the panel say it`);
+    pass(`${OLD_RELEASE} program installed: the open service shows the update line (no empty list), Settings and the panel say it`);
 
     const savedBefore = JSON.parse(readFileSync(configPath, "utf8"));
     const findUpdate = () => ctx.pages().find((p) => p.url().endsWith("/welcome/welcome.html#update"));
@@ -728,7 +773,7 @@ try {
     if (welcomeTabs.length !== 1) throw new Error(`Update should reuse the welcome tab, found: ${welcomeTabs.map((p) => p.url()).join(" | ")}`);
     pass("Update (access block, then panel) opens the one welcome tab on the update alone: its title, the program's download, no other step");
 
-    await restartProgram(null);
+    await installProgram(BINARY);
     await waitFor(async () => {
       const shape = await updateShape().catch(() => null);
       return updateOnly(shape) && !shape.program && shape.done?.includes(CURRENT) && says(shape.done, "welcome_update_back");

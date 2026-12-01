@@ -169,6 +169,20 @@ describe("v: 2 handshake — integration", () => {
     expect(outcome.closeCode).toBe(4401);
   });
 
+  test("a probe before the handshake gets probe-ok and a normal close; after a hello it fails like any bad message", async () => {
+    const server = boot();
+    const exchange = (first: object[]) =>
+      new Promise<{ messages: string[]; code: number }>((resolve) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`, { headers: { Origin: `chrome-extension://${ALLOWED_ID}` } } as any);
+        const messages: string[] = [];
+        ws.addEventListener("open", () => first.forEach((m) => ws.send(JSON.stringify(m))));
+        ws.addEventListener("message", (event) => messages.push(JSON.parse(event.data as string).type));
+        ws.addEventListener("close", (event) => resolve({ messages, code: event.code }));
+      });
+    expect(await exchange([{ type: "probe" }])).toEqual({ messages: ["probe-ok"], code: 1000 });
+    expect(await exchange([{ type: "hello", v: 2, nonce: "d".repeat(64) }, { type: "probe" }])).toEqual({ messages: ["challenge", "error"], code: 4401 });
+  });
+
   test("Origin-only, no hello sent at all: the handshake timeout (3s) eventually closes 4401", async () => {
     const server = boot();
     const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`, {

@@ -20,8 +20,9 @@
 //   - LAB_EXTRA_SITES: one extra recognised site with an EMPTY suggestion
 //     list, appended to suggestions-data.js at bundle time, so the "site
 //     reconnu sans prompt" card state is reachable through the real code.
-//   - panel-zones.js: the workflow-front zone map (data-zone / data-rank),
-//     applied at runtime — the shipped extension carries no annotation.
+//   - <page>-zones.js + lab-zones.js: the workflow-front zone map of every
+//     page (data-zone / data-rank), applied at runtime, drawn with `?zones=1`
+//     — the shipped extension carries no annotation.
 //   - a neutral grey square as the fake site favicon.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, cpSync } from "fs";
@@ -67,6 +68,10 @@ function writeFile(path: string, content: string) {
   ensureDir(dirname(path));
   writeFileSync(path, content);
 }
+
+// Every page's zone map, then the shared applier/overlay (`?zones=1`).
+const ZONE_PAGES = ["welcome", "options", "panel", "prompts", "runlog"];
+const zoneScripts = (page: string, labRel: string) => [`${labRel}${page}-zones.js`, `${labRel}lab-zones.js`];
 
 // Lab-only recognised site with no suggestion at all.
 // Appended to extension/lib/suggestions-data.js inside the bundle only.
@@ -208,10 +213,9 @@ async function main() {
   cpSync(join(LAB_SRC, "static", "lab-runtime.js"), join(labDir, "lab-runtime.js"));
   cpSync(join(LAB_SRC, "static", "lab-determinism.css"), join(labDir, "lab-determinism.css"));
   cpSync(join(LAB_SRC, "fixtures", "panel-fixtures.js"), join(labDir, "panel-fixtures.js"));
-  cpSync(join(LAB_SRC, "fixtures", "panel-zones.js"), join(labDir, "panel-zones.js"));
-  cpSync(join(LAB_SRC, "fixtures", "panel-annotate.js"), join(labDir, "panel-annotate.js"));
   cpSync(join(LAB_SRC, "fixtures", "options-fixtures.js"), join(labDir, "options-fixtures.js"));
-  cpSync(join(LAB_SRC, "fixtures", "options-zones.js"), join(labDir, "options-zones.js"));
+  cpSync(join(LAB_SRC, "static", "lab-zones.js"), join(labDir, "lab-zones.js"));
+  for (const page of ZONE_PAGES) cpSync(join(LAB_SRC, "fixtures", `${page}-zones.js`), join(labDir, `${page}-zones.js`));
   cpSync(join(LAB_SRC, "fixtures", "identity-pairs.js"), join(labDir, "identity-pairs.js"));
   cpSync(join(LAB_SRC, "static", "lab-pair.js"), join(labDir, "lab-pair.js"));
 
@@ -301,7 +305,7 @@ async function main() {
       determinismRelPath: "../../lab/lab-determinism.css",
       identityPairsRelPath: "../../lab/identity-pairs.js",
       labPairRelPath: "../../lab/lab-pair.js",
-      extraScriptRelPaths: ["../../lab/panel-zones.js", "../../lab/panel-annotate.js"],
+      extraScriptRelPaths: zoneScripts("panel", "../../lab/"),
     });
 
     buildHtmlPage({
@@ -315,7 +319,7 @@ async function main() {
       determinismRelPath: "../lab/lab-determinism.css",
       identityPairsRelPath: "../lab/identity-pairs.js",
       labPairRelPath: "../lab/lab-pair.js",
-      extraScriptRelPaths: ["../lab/options-zones.js"],
+      extraScriptRelPaths: zoneScripts("options", "../lab/"),
     });
 
     buildHtmlPage({
@@ -329,6 +333,7 @@ async function main() {
       determinismRelPath: "../../lab/lab-determinism.css",
       identityPairsRelPath: "../../lab/identity-pairs.js",
       labPairRelPath: "../../lab/lab-pair.js",
+      extraScriptRelPaths: zoneScripts("prompts", "../../lab/"),
     });
 
     buildHtmlPage({
@@ -342,6 +347,7 @@ async function main() {
       determinismRelPath: "../../lab/lab-determinism.css",
       identityPairsRelPath: "../../lab/identity-pairs.js",
       labPairRelPath: "../../lab/lab-pair.js",
+      extraScriptRelPaths: zoneScripts("welcome", "../../lab/"),
     });
 
     buildHtmlPage({
@@ -355,6 +361,7 @@ async function main() {
       determinismRelPath: "../../lab/lab-determinism.css",
       identityPairsRelPath: "../../lab/identity-pairs.js",
       labPairRelPath: "../../lab/lab-pair.js",
+      extraScriptRelPaths: zoneScripts("runlog", "../../lab/"),
     });
   }
 
@@ -391,7 +398,17 @@ async function main() {
           `<li><a href="${tree}/panel/panel.html?state=${id}&amp;motion=${motion}">panel · ${id} · motion=${motion}</a></li>`,
       )
       .join("\n      ");
-    return `<h2>${tree}</h2>\n    <ul>\n      ${panelLinks}\n      ${optionsLinks}\n      ${promptsLinks}\n      ${welcomeLinks}\n      ${runlogLinks}\n    </ul>\n    <h3>${tree} — motion (read button)</h3>\n    <ul>\n      ${motionLinks}\n    </ul>`;
+    const zoneLinks = [
+      ["welcome/welcome.html?state=access-claude-fold", "welcome"],
+      ["welcome/welcome.html?state=update", "welcome #update"],
+      ["options.html?state=nominal", "options"],
+      ["panel/panel.html?state=conversation", "panel"],
+      ["prompts/prompts.html?state=all-sites", "prompts"],
+      ["runlog/runlog.html?id=lab&amp;state=full", "runlog"],
+    ]
+      .map(([path, label]) => `<li><a href="${tree}/${path}&amp;zones=1">zones · ${label}</a></li>`)
+      .join("\n      ");
+    return `<h2>${tree}</h2>\n    <h3>${tree} — zone map (?zones=1)</h3>\n    <ul>\n      ${zoneLinks}\n    </ul>\n    <ul>\n      ${panelLinks}\n      ${optionsLinks}\n      ${promptsLinks}\n      ${welcomeLinks}\n      ${runlogLinks}\n    </ul>\n    <h3>${tree} — motion (read button)</h3>\n    <ul>\n      ${motionLinks}\n    </ul>`;
   };
   writeFile(
     join(OUT, "index.html"),

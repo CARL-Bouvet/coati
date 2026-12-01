@@ -161,6 +161,11 @@ export interface HelloOkMessage {
   version: string;
 }
 
+/** The answer to a `probe` before the handshake (docs/PROTOCOL.md "Handshake `v: 2`"). */
+export interface ProbeOkMessage {
+  type: "probe-ok";
+}
+
 /** Reported per known provider in a SettingsMessage's `available` array —
  * every provider Coati knows about is listed, including unavailable ones
  * (with `reason`), never hidden. */
@@ -503,6 +508,7 @@ export type ServerMessage =
   | PrefsMessage
   | RunMessage
   | HelloOkMessage
+  | ProbeOkMessage
   | ChallengeMessage
   | SettingsMessage
   | SettingsTestResultMessage

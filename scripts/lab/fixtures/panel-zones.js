@@ -1,47 +1,24 @@
-// Coati state lab — panel zone map (workflow-front, phase 2).
-//
-// The extension has no build step, so zone annotations (data-zone /
-// data-type / data-rank) must never live in extension/ source: they would
-// ship. This lab-only script applies them to the REAL panel markup, on load
-// and after every render (a MutationObserver on childList — the panel
-// rebuilds messages, suggestions and the prompt list on the fly).
-//
-// Codes: Z<n> for top-level blocks in DOM order, Z<n><letter> for their
-// children (nested codes must be DOM descendants — audit rule H2). Ranks:
-// exactly one "primary" per parent (H4). Types are declared only where the
-// nature is certain; otherwise left to the audit's inference ("a wrong type
-// costs more than a missing one"). The textarea itself is not a zone: a form
-// field has no child node, so the audit reads it as an empty box (C3).
-(function () {
-  "use strict";
-
-  var ZONES = [
-    { selector: ".topbar", zone: "Z1", rank: "tertiary" },
-    { selector: "#connectionBanner", zone: "Z2", rank: "secondary" },
-    { selector: "#firstRun", zone: "Z7", rank: "secondary" },
-    { selector: "#siteCard", zone: "Z3", rank: "secondary" },
-    { selector: "#siteCard .site-card-head", zone: "Z3a", rank: "secondary" },
-    { selector: "#siteCard .site-card-actions", zone: "Z3b", rank: "primary" },
-    { selector: ".thread-bar", zone: "Z4a", rank: "tertiary" },
-    { selector: "#messages", zone: "Z4", rank: "primary" },
-    { selector: ".composer", zone: "Z5", rank: "secondary" },
-    { selector: ".composer .composer-field", zone: "Z5a", rank: "primary" },
-    { selector: ".composer .composer-actions", zone: "Z5c", rank: "secondary" },
-    { selector: "#buildInfo", zone: "Z6", rank: "tertiary", type: "text" },
-  ];
-
-  function apply() {
-    for (var i = 0; i < ZONES.length; i++) {
-      var z = ZONES[i];
-      var el = document.querySelector(z.selector);
-      if (!el) continue;
-      if (el.getAttribute("data-zone") !== z.zone) el.setAttribute("data-zone", z.zone);
-      if (z.rank && el.getAttribute("data-rank") !== z.rank) el.setAttribute("data-rank", z.rank);
-      if (z.type && el.getAttribute("data-type") !== z.type) el.setAttribute("data-type", z.type);
-    }
-  }
-
-  window.__COATI_LAB_ZONES__ = ZONES;
-  apply();
-  new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
-})();
+// Coati state lab — side panel zone map (P). Applied by static/lab-zones.js.
+// P0a is the same status pill as R0a in Settings; P1 the same banner as M1 in
+// My prompts. The textarea itself is not a zone: a form field has no child
+// node, so the audit would read it as an empty box.
+window.__COATI_LAB_ZONE_MAP__ = [
+  { selector: ".topbar", zone: "P0", name: "Barre du haut", rank: "tertiary" },
+  { selector: "#status", zone: "P0a", name: "Pastille d'état", rank: "secondary" },
+  { selector: "#modelPill", zone: "P0b", name: "Pastille du modèle", rank: "secondary" },
+  { selector: "#modelMenu", zone: "P0c", name: "Menu des modèles", rank: "secondary" },
+  { selector: "#connectionBanner", zone: "P1", name: "Bandeau de connexion", rank: "secondary" },
+  { selector: "#siteCard", zone: "P2", name: "Carte du site", rank: "secondary" },
+  { selector: "#siteCard .site-card-head", zone: "P2a", name: "Lecture de la page", rank: "secondary" },
+  { selector: "#siteCard .site-card-actions", zone: "P2b", name: "Suggestions", rank: "primary" },
+  { selector: "#firstRun", zone: "P3", name: "Premiers pas", rank: "secondary" },
+  { selector: "#neverConnected", zone: "P4", name: "Aucun modèle connecté", rank: "secondary" },
+  { selector: ".thread-bar", zone: "P5", name: "Barre de conversation", rank: "tertiary" },
+  { selector: "#messages", zone: "P6", name: "Conversation", rank: "primary" },
+  { selector: ".composer", zone: "P7", name: "Zone de saisie", rank: "secondary" },
+  { selector: ".composer .composer-field", zone: "P7a", name: "Champ de saisie", rank: "primary" },
+  { selector: ".composer .composer-actions", zone: "P7b", name: "Envoi", rank: "secondary" },
+  { selector: "#buildInfo", zone: "P8", name: "Version", rank: "tertiary", type: "text" },
+  { selector: ".tour-bubble", zone: "P9", name: "Visite guidée", rank: "secondary" },
+  { selector: ".dev-mode-dialog", zone: "P10", name: "Fenêtre de confirmation", rank: "secondary" },
+];
