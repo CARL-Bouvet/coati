@@ -1649,6 +1649,12 @@
   "welcome_program_linux_packages": {
     "message": "Or download a package:"
   },
+  "welcome_program_sandbox": {
+    "message": "Coati's program is running, but this browser cannot start it: installed as a Snap or Flatpak (like Chromium or Firefox on Ubuntu), it runs in a sandbox. Use Chrome, Brave or Edge installed from their own package. If you installed this browser after Coati, run the install command again."
+  },
+  "welcome_program_linux_open": {
+    "message": "Open the downloaded file to install it."
+  },
   "welcome_program_snap_link": {
     "message": "Manual pairing guide"
   },
@@ -2229,9 +2235,6 @@
   },
   "setup_program_mac_4": {
     "message": "A Terminal window opens and shows the installation."
-  },
-  "setup_program_linux_snap": {
-    "message": "Firefox installed as a Snap or Flatpak (the default Firefox on Ubuntu) cannot reach the program by itself. It needs a manual pairing:"
   },
   "setup_program_waiting": {
     "message": "Waiting for the program…"

@@ -75,6 +75,27 @@ async function start() {
   // --- Step bodies (built once, kept across updates) --------------------------
   // Step 1: the installer for this system, its help, then the live status.
   const programText = el("p", "welcome-step-text");
+  // Linux only: a program that listens while the browser cannot start it means a sandboxed browser (Snap, Flatpak).
+  const sandboxNote = el("p", "welcome-step-text", t("welcome_program_sandbox"));
+  sandboxNote.id = "welcomeSandboxNote";
+  sandboxNote.hidden = true;
+  sandboxNote.append(" ", link("c-text-link", t("welcome_program_snap_link"), SNAP_DOC_URL, true));
+  let sandboxOs = false;
+  let probing = false;
+  // After each failed attempt to start the program; two probes in a row must find it, so a normal install does not flash it.
+  let found = 0;
+  function probeProgram() {
+    if (!sandboxOs || status !== "no-host" || !sandboxNote.hidden || probing) return;
+    probing = true;
+    const ws = new WebSocket("ws://127.0.0.1:8787/ws");
+    ws.onopen = () => {
+      ws.close();
+      found += 1;
+      sandboxNote.hidden = found < 2 || status === "connected";
+    };
+    ws.onerror = () => (found = 0);
+    ws.onclose = () => (probing = false);
+  }
   function programBody() {
     const body = el("div", "welcome-body welcome-program");
     const get = el("div", "welcome-get");
@@ -86,12 +107,9 @@ async function start() {
         const packages = el("p", "welcome-packages", t("welcome_program_linux_packages"));
         for (const a of downloads) a.className = "c-text-link";
         packages.append(...downloads);
-        get.append(el("p", null, t("welcome_program_linux_command")), commandLine(INSTALL_COMMAND, { primary: true }), packages);
-        if (IS_GECKO) {
-          const snap = el("p", "welcome-note", t("setup_program_linux_snap"));
-          snap.append(" ", link("c-text-link", t("welcome_program_snap_link"), SNAP_DOC_URL, true));
-          get.after(snap);
-        }
+        get.append(el("p", null, t("welcome_program_linux_command")), commandLine(INSTALL_COMMAND, { primary: true }), packages, el("p", "welcome-note", t("welcome_program_linux_open")));
+        get.after(sandboxNote);
+        sandboxOs = true;
       } else if (downloads.length) {
         get.append(...downloads);
       } else {
@@ -201,6 +219,7 @@ async function start() {
       status === "connected" ? "setup_program_ok" : !late ? "setup_program_waiting" : help ? "welcome_program_late_help" : "welcome_program_late",
     );
     statusLine.dataset.state = status === "connected" ? "ok" : "waiting";
+    if (status === "connected") sandboxNote.hidden = true;
   }
 
   // Opening a later step only to read it ticks nothing: the program and the
@@ -256,6 +275,7 @@ async function start() {
     if (message?.type === "coati:status") {
       setStatus(message.state, message.version);
       if (message.state === "connected") askBroker();
+      if (message.state === "no-host") probeProgram();
     }
     const reply = message?.type === "coati:broker-message" ? message.message : null;
     if (reply?.type === "settings") onSettings(reply);

@@ -1649,6 +1649,12 @@
   "welcome_program_linux_packages": {
     "message": "Ou téléchargez un paquet :"
   },
+  "welcome_program_sandbox": {
+    "message": "Le programme de Coati tourne, mais ce navigateur ne peut pas le lancer : installé en Snap ou en Flatpak (comme Chromium ou Firefox sur Ubuntu), il est enfermé dans un bac à sable. Utilisez Chrome, Brave ou Edge installé depuis son propre paquet. Si vous avez installé ce navigateur après Coati, relancez la commande d'installation."
+  },
+  "welcome_program_linux_open": {
+    "message": "Ouvrez le fichier téléchargé pour l'installer."
+  },
   "welcome_program_snap_link": {
     "message": "Guide du jumelage manuel"
   },
@@ -2229,9 +2235,6 @@
   },
   "setup_program_mac_4": {
     "message": "Une fenêtre Terminal s'ouvre et affiche l'installation."
-  },
-  "setup_program_linux_snap": {
-    "message": "Firefox installé en Snap ou en Flatpak (le Firefox par défaut d'Ubuntu) ne peut pas joindre le programme seul. Il faut un jumelage manuel :"
   },
   "setup_program_waiting": {
     "message": "En attente du programme…"

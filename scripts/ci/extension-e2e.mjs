@@ -79,7 +79,8 @@ const dataDir = ATTACH
 const childEnv = ATTACH ? process.env : { ...process.env, HOME: home, COATI_DATA_DIR: dataDir };
 
 let broker;
-let installProgram;
+let writeManifests;
+let startProgram;
 let fakeOpenRouter;
 let fakeChatGPT;
 const FAKE_MODEL_KEY = "sk-e2e-good";
@@ -232,11 +233,13 @@ if (!ATTACH) {
     path.join(home, ".config", "chromium", "NativeMessagingHosts"),
   ];
   // What the installer does, called once the welcome tab waits for the program.
-  installProgram = () => {
+  writeManifests = () => {
     for (const dir of candidateDirs) {
       mkdirSync(dir, { recursive: true });
       writeFileSync(path.join(dir, "com.getcoati.broker.json"), manifestJson);
     }
+  };
+  startProgram = () => {
     broker = spawn(BINARY, ["--serve"], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
     broker.stdout.on("data", (d) => (brokerLog += d));
     broker.stderr.on("data", (d) => (brokerLog += d));
@@ -397,7 +400,11 @@ try {
     };
     await waitFor(async () => (await openStep()) === 0 && (await welcome.locator('.welcome-status[data-state="waiting"]').isVisible()), 10_000, "program step open and waiting").catch(welcomeFailure);
     pass("welcome tab opened on install, program step open and waiting for the program");
-    installProgram();
+    // The program listens but the browser has no manifest to start it: the sandbox note shows.
+    startProgram();
+    await waitFor(() => welcome.locator("#welcomeSandboxNote").isVisible(), 15_000, "the sandbox note").catch(welcomeFailure);
+    pass("program running without a native host manifest: the welcome tab shows the sandbox note");
+    writeManifests();
     await brokerKeyWritten();
     await waitFor(async () => (await openStep()) === 1, 20_000, "the access step opening by itself").catch(welcomeFailure);
     pass("program detected with no click: the welcome tab moved on to the access step");
