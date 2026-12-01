@@ -425,7 +425,8 @@ describe("apply against a throwaway prefix", () => {
 describe("site/install.sh", () => {
   const script = join(import.meta.dir, "..", "..", "site", "install.sh");
 
-  test("runs only through main and refuses a malformed COATI_VERSION before any download", () => {
+  // The script serves Linux and macOS only; on Windows it stops at the platform check.
+  test.skipIf(process.platform === "win32")("runs only through main and refuses a malformed COATI_VERSION before any download", () => {
     const lines = readFileSync(script, "utf8").split("\n").filter((l) => l.trim() !== "");
     expect(lines[lines.length - 1]).toBe('main "$@"');
     const run = Bun.spawnSync(["sh", script, "--dry-run"], { env: { ...process.env, COATI_VERSION: "v1;x" } });
