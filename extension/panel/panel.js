@@ -148,6 +148,8 @@ init();
 
 async function init() {
   initTheme();
+  // Chrome and Firefox already title their side panel with the extension's name; Brave does not.
+  document.getElementById("brandName").hidden = !navigator.brave;
   panelState.conversation = await loadConversation();
   renderAll();
 
