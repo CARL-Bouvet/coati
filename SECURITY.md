@@ -26,9 +26,9 @@ and allows 16 unproven connections at once. The extension keeps the key in sessi
 
 **Local program.**
 - Listens on `127.0.0.1` only. A request with the wrong `Host`, or with a missing or foreign
-  `Origin`, is refused with 403 before the WebSocket upgrade. `GET /oauth/callback`
-  (the browser's return from the OpenRouter sign-in) is the one exception to the `Origin` rule;
-  `Host` and the connecting user are still checked.
+  `Origin`, is refused with 403 before the WebSocket upgrade. `GET /oauth/callback` and
+  `GET /auth/callback` (the browser's return from the OpenRouter and ChatGPT sign-ins) are the
+  two exceptions to the `Origin` rule; `Host` and the connecting user are still checked.
 - On Linux, the connecting process must belong to your user.
 - Accepts a closed set of typed JSON messages; anything else is rejected, never executed.
 - Model credentials stay in the broker's config on your machine. The extension never holds them.
@@ -36,6 +36,10 @@ and allows 16 unproven connections at once. The extension keeps the key in sessi
   switching service keeps the keys, and the broker never sends a key back to the extension.
   Config and key files are written 0600, in folders set to 0700 (not applicable on Windows, see
   below).
+- A ChatGPT sign-in stores its access and refresh tokens in clear in `chatgpt-auth.json`, next to
+  `config.json` in the same folder (mode 0600, like the keys). "Sign out" asks OpenAI to revoke the
+  refresh token before deleting it. `--uninstall --purge` deletes the file without revoking
+  anything: sign out in Coati first, or the session stays open on OpenAI's side.
 
 **Extension.**
 - Never reads a password field's value. Dev-level reading drops every field value, scripts,

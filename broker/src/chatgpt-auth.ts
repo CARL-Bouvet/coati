@@ -3,7 +3,7 @@
 // refresh and revocation. No token, code or URL carrying one is ever logged or returned to a client.
 
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteFileSync, hardenDir } from "./fs-atomic.ts";
 import { sanitizeLogValue } from "./logging.ts";
@@ -51,7 +51,6 @@ interface Stored {
   issuer: string;
   subject?: string;
   email?: string;
-  idToken?: string;
   accessToken?: string;
   refreshToken?: string;
   expiresAt?: number;
@@ -73,7 +72,8 @@ export function initChatGptAuth(configDir?: string): void {
   jwks.clear();
   if (!filePath) return;
   try {
-    const raw = JSON.parse(readFileSync(filePath, "utf8")) as Partial<Stored>;
+    chmodSync(filePath, 0o600);
+    const { idToken: _dropped, ...raw } = JSON.parse(readFileSync(filePath, "utf8")) as Partial<Stored> & { idToken?: unknown };
     if (typeof raw.hostId === "string") state = { ...raw, hostId: raw.hostId, issuer: CHATGPT_ISSUER, welcomed: raw.welcomed === true };
   } catch {
     // Missing or unreadable: starts signed out.
@@ -101,13 +101,13 @@ export function sessionExpired(): boolean {
 }
 
 /** Replaces the token set together (access, refresh, expiry, scopes); `undefined` fields are dropped. */
-function setTokens(t: Pick<Stored, "idToken" | "accessToken" | "refreshToken" | "expiresAt" | "earliestRefreshAt" | "scopes">): void {
+function setTokens(t: Pick<Stored, "accessToken" | "refreshToken" | "expiresAt" | "earliestRefreshAt" | "scopes">): void {
   expired = false;
   state = { ...current(), ...t };
   save();
 }
 
-const NO_TOKENS = { idToken: undefined, accessToken: undefined, refreshToken: undefined, expiresAt: undefined, earliestRefreshAt: undefined, scopes: undefined };
+const NO_TOKENS = { accessToken: undefined, refreshToken: undefined, expiresAt: undefined, earliestRefreshAt: undefined, scopes: undefined };
 
 async function readBody(res: Response): Promise<string> {
   const reader = res.body?.getReader();
@@ -271,7 +271,7 @@ export async function exchangeCode(a: { clientId: string; code: string; verifier
   const scopes = (str(json.scope) ?? a.scope ?? "").split(/\s+/).filter(Boolean);
   const expiresIn = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in : 3600;
   state = { ...current(), clientId: a.clientId, subject: identity.subject, email: identity.email };
-  setTokens({ idToken, accessToken, refreshToken: str(json.refresh_token), expiresAt: Date.now() + expiresIn * 1000, earliestRefreshAt: toMillis(json.earliest_refresh_at), scopes });
+  setTokens({ accessToken, refreshToken: str(json.refresh_token), expiresAt: Date.now() + expiresIn * 1000, earliestRefreshAt: toMillis(json.earliest_refresh_at), scopes });
   return { planUsage: scopes.includes(PLAN_SCOPE) };
 }
 
@@ -287,12 +287,14 @@ async function doRefresh(s: Stored): Promise<void> {
     console.error(`coati-broker: chatgpt refresh failed: ${err instanceof ChatGptAuthError ? err.message : "error"}`);
     return;
   }
+  // Signed out, or signed in again, while the request was in flight: the answer belongs to a session that no longer exists.
+  if (state?.refreshToken !== s.refreshToken) return;
   const { status, json } = res;
   const accessToken = str(json.access_token);
   if (status === 200 && accessToken) {
     const scopes = str(json.scope)?.split(/\s+/).filter(Boolean) ?? s.scopes;
     const expiresIn = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in : 3600;
-    setTokens({ idToken: s.idToken, accessToken, refreshToken: str(json.refresh_token) ?? s.refreshToken, expiresAt: Date.now() + expiresIn * 1000, earliestRefreshAt: toMillis(json.earliest_refresh_at), scopes });
+    setTokens({ accessToken, refreshToken: str(json.refresh_token) ?? s.refreshToken, expiresAt: Date.now() + expiresIn * 1000, earliestRefreshAt: toMillis(json.earliest_refresh_at), scopes });
     return;
   }
   const code = str(json.error) ?? "";
@@ -351,6 +353,7 @@ export function setWelcomed(): void {
 
 /** Revokes the refresh token (when the discovery endpoint is acceptable) then clears the tokens, keeping host id, client id, subject and email. */
 export async function signOut(): Promise<{ revokeConfirmed: boolean }> {
+  await refreshing;
   const s = state;
   if (!s?.accessToken && !s?.refreshToken) return { revokeConfirmed: true };
   let confirmed = false;

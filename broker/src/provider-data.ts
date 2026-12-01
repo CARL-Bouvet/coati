@@ -67,7 +67,8 @@ const BUNDLED_PRICES = PROVIDER_PRICES.services as Record<string, { prices: Reco
 /** The bundled price of a model whose service publishes none (USD per token, `price` "free" when both
  * are 0), or undefined when the data does not know the model. */
 export function bundledPrice(serviceId: string | undefined, modelId: string): { usdPerToken: { prompt: number; completion: number }; price: "free" | "paid" } | undefined {
-  const rates = serviceId ? BUNDLED_PRICES[serviceId]?.prices[modelId] : undefined;
+  const prices = serviceId && Object.hasOwn(BUNDLED_PRICES, serviceId) ? BUNDLED_PRICES[serviceId]!.prices : undefined;
+  const rates = prices && Object.hasOwn(prices, modelId) ? prices[modelId] : undefined;
   if (!rates) return undefined;
   const [prompt, completion] = rates.map((perMTok) => perMTok / 1e6);
   return { usdPerToken: { prompt, completion }, price: prompt === 0 && completion === 0 ? "free" : "paid" };

@@ -314,6 +314,12 @@ describe("sourcesFromSearch across searches", () => {
     expect(opened.map((s: any) => s.read)).toEqual([false, false, true]);
     expect(opened[2].url).toBe("https://example.org/c");
   });
+  test("a read result redirected to plain http gets the plain-http verdict of its final address", () => {
+    const listed = sourcesFromSearch([], [{ n: 1, title: "A", url: "https://example.org/a", snippet: "" }], [], check);
+    expect(listed[0].verdict).not.toBe("warn-http");
+    const read = sourcesFromSearch(listed, [], [{ n: 1, url: "http://example.org/a", title: "A", text: "x" }], check);
+    expect(read[0].verdict).toBe("warn-http");
+  });
   test("a read result keeps the address shown in the results, so links to either pass the link rules", () => {
     const listed = sourcesFromSearch([], [{ n: 1, title: "Bags", url: "https://leafpackage.com/", snippet: "" }], [], check);
     const read = sourcesFromSearch(listed, [], [{ n: 1, url: "https://leafpackage.com/collections/bags", title: "Bags", text: "x" }], check);

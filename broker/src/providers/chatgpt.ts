@@ -27,6 +27,7 @@ import {
   type StreamAnswerOptions,
 } from "../model.ts";
 import { account, accessToken, chatGptApiBase, forceRefresh, sessionExpired } from "../chatgpt-auth.ts";
+import { sanitizeLogValue } from "../logging.ts";
 import { readSseLines } from "./openai-compat.ts";
 import type { Availability, Catalog, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG, type Lang, type MessageCode } from "../messages.ts";
@@ -69,8 +70,9 @@ function classifyError(
 ): Error {
   const { code, param } = err;
   if (code.includes("route_not_supported") || code.startsWith("chatpass_")) {
-    console.error(`coati-broker: chatgpt refused the request: ${code} (request id ${ctx.requestId ?? "unknown"})`);
-    return new Error(`ChatGPT refused the request (${code})`);
+    const shown = sanitizeLogValue(code);
+    console.error(`coati-broker: chatgpt refused the request: ${shown} (request id ${sanitizeLogValue(ctx.requestId ?? "unknown")})`);
+    return new Error(`ChatGPT refused the request (${shown})`);
   }
   if (code.includes("usage_limit_exceeded")) return new QuotaExceededError(t("provider.chatgpt.usageLimit", ctx.lang));
   if (code.includes("user_not_eligible") || status === 403) return new AuthRequiredError(t("auth.chatgpt.notEligible", ctx.lang));

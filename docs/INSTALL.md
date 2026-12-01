@@ -49,6 +49,13 @@ curl -fsSL https://getcoati.com/install.sh | sh
 To read the script first: `curl -fsSLO https://getcoati.com/install.sh`, read it, then `sh install.sh`.
 
 Set `COATI_VERSION` for a specific release: `curl -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh`.
+To take the script and the program from the same release, fetch the script from that release's tag and pass the same tag:
+
+```sh
+TAG=v0.1.6
+curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/CARL-Bouvet/coati/$TAG/site/install.sh" | COATI_VERSION=$TAG sh
+```
+
 Extra arguments go to the program: `curl -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run`
 prints what would change.
 

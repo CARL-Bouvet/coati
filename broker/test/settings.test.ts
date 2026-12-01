@@ -886,14 +886,41 @@ describe("oauth.start + /oauth/callback", () => {
   test("unknown or expired state gets the generic error page and no exchange", async () => {
     const { server } = bootOAuth();
     const ws = await connectAndAuth(server);
-    const pushed = nextMessage(ws);
     expect((await callback(server, "code=c&state=nope")).status).toBe(400);
-    expect(((await pushed) as unknown as { reason: string }).reason).toBe("expired");
     const url = await start(ws);
     setSystemTime(Date.now() + 11 * 60 * 1000);
     expect((await callback(server, `code=c&state=${url.searchParams.get("state")}`)).status).toBe(400);
     expect(exchanges).toHaveLength(0);
     ws.close();
+  });
+
+  test("a hit with no pending attempt or a wrong state is silent and keeps the attempt; an expired one is cleared", async () => {
+    const { server } = bootOAuth();
+    const ws = await connectAndAuth(server);
+    const lines: string[] = [];
+    const spy = spyOn(console, "error").mockImplementation((...a: unknown[]) => void lines.push(a.join(" ")));
+    const messages: unknown[] = [];
+    ws.addEventListener("message", (e) => messages.push(JSON.parse(String(e.data))));
+    expect((await callback(server, "code=c&state=nope")).status).toBe(400);
+    const url = await start(ws);
+    expect((await callback(server, "code=c&state=nope")).status).toBe(400);
+    expect((await callback(server, "code=c&state=nope")).status).toBe(400);
+    expect(lines.filter((l) => l.includes("sign-in failed"))).toEqual([]);
+    expect(lines.filter((l) => l.includes("sign-in callback ignored"))).toEqual(["coati-broker: openrouter sign-in callback ignored: no pending attempt"]);
+    expect(messages.filter((m) => (m as { type: string }).type === "oauth.failed")).toEqual([]);
+    expect((await callback(server, `code=c&state=${url.searchParams.get("state")}`)).status).toBe(200);
+    spy.mockRestore();
+    ws.close();
+  });
+
+  test("an expired attempt is not pending and a hit clears it", () => {
+    const flow = createOAuthFlow();
+    flow.start("openrouter", 8787, "en");
+    expect(flow.hasPending()).toBe(true);
+    setSystemTime(Date.now() + 11 * 60 * 1000);
+    expect(flow.hasPending()).toBe(false);
+    void flow.complete(new URLSearchParams("state=nope"), () => {}, () => {});
+    expect(flow.hasPending()).toBe(false);
   });
 
   test("a refused exchange logs one line and pushes oauth.failed to the clients", async () => {
@@ -921,11 +948,12 @@ describe("oauth.start + /oauth/callback", () => {
 });
 
 // --- ChatGPT sign-in (docs/PROTOCOL.md "ChatGPT sign-in") -------------------
-import { statSync } from "node:fs";
+import { chmodSync, statSync } from "node:fs";
 import { spyOn } from "bun:test";
 import { t } from "../src/messages.ts";
+import { createOAuthFlow } from "../src/oauth.ts";
 import { chatgptProvider } from "../src/providers/chatgpt.ts";
-import { account, accessToken, forceRefresh, hasPlanUsage, sessionExpired, setWelcomed, signOut } from "../src/chatgpt-auth.ts";
+import { account, accessToken, forceRefresh, hasPlanUsage, initChatGptAuth, sessionExpired, setWelcomed, signOut } from "../src/chatgpt-auth.ts";
 
 describe("oauth.start chatgpt + /auth/callback", () => {
   const PLAN = "chatgpt.tokens.use.direct";
@@ -1152,9 +1180,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
   test("expired state and unknown state: failure page, no exchange", async () => {
     const { server } = await bootChatGpt();
     const ws = await connectAndAuth(server);
-    const pushed = nextMessage(ws);
     expect((await callback(server, "code=c&state=nope")).status).toBe(400);
-    expect(((await pushed) as unknown as { reason: string }).reason).toBe("expired");
     const url = await start(ws);
     setSystemTime(Date.now() + 11 * 60 * 1000);
     expect((await callback(server, ok(url))).status).toBe(400);
@@ -1258,9 +1284,6 @@ describe("oauth.start chatgpt + /auth/callback", () => {
       return url.searchParams.get("state")!;
     };
 
-    await failed("code=CODE-SECRET&state=x", "no pending attempt", "expired");
-    await begin();
-    await failed("code=CODE-SECRET&state=wrong", "state mismatch", "expired");
     let st = await begin();
     setSystemTime(Date.now() + 11 * 60 * 1000);
     await failed(`code=CODE-SECRET&state=${st}&client_id=${CLIENT}`, "attempt expired", "expired");
@@ -1394,6 +1417,39 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     expect(stored.refreshToken).toBeUndefined();
     expect(stored).toMatchObject({ clientId: CLIENT, subject: "sub-123", email: "me@example.com" });
     expect(stored.hostId).toMatch(/^urn:uuid:/);
+    ws.close();
+  });
+
+  test("sign-out waits for a refresh in flight and revokes the rotated token; a refresh answered after the session changed is dropped", async () => {
+    const { configDir, ws } = await firstSignInShort();
+    fake.refreshDelayMs = 80;
+    const pending = accessToken();
+    await Bun.sleep(20);
+    expect(await signOut()).toEqual({ revokeConfirmed: true });
+    await pending;
+    expect(calls.revocations[0]!.get("token")).toBe("RT-R1");
+    expect(account().signedIn).toBe(false);
+
+    await firstSignInShort();
+    const inFlight = accessToken();
+    await Bun.sleep(20);
+    initChatGptAuth(configDir);
+    await inFlight;
+    expect(await accessToken()).toBeUndefined();
+    ws.close();
+  });
+
+  test("the identity token is not stored, an old file holding one still loads, and the file is re-chmodded", async () => {
+    const { configDir, ws } = await firstSignIn();
+    const file = join(configDir, "chatgpt-auth.json");
+    expect(readFileSync(file, "utf8")).not.toContain("idToken");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), idToken: "OLD-ID-TOKEN" }));
+    if (process.platform !== "win32") chmodSync(file, 0o644);
+    initChatGptAuth(configDir);
+    expect(account()).toMatchObject({ signedIn: true, email: "me@example.com" });
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+    setWelcomed();
+    expect(readFileSync(file, "utf8")).not.toContain("OLD-ID-TOKEN");
     ws.close();
   });
 

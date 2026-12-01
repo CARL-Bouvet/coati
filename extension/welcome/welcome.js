@@ -35,7 +35,7 @@ function link(className, text, href, external) {
   a.href = href;
   if (external) {
     a.target = "_blank";
-    a.rel = "noopener";
+    a.rel = "noopener noreferrer";
   } else a.download = "";
   return a;
 }

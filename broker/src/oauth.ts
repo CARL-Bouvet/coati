@@ -58,33 +58,43 @@ interface Pending {
   clientId?: string;
 }
 
-type Failure = { why: string; reason: OAuthFailReason; lang: Lang };
+/** `silent`: a hit that proves nothing about the attempt (no pending one, or a wrong state): static page only. */
+type Failure = { why: string; reason: OAuthFailReason; lang: Lang; silent?: true };
 
 export function createOAuthFlow() {
   let pending: Pending | null = null;
+  let lastIgnoredLog = 0;
 
-  /** Consumes the pending attempt (single use) when `state` matches in constant time, the attempt is live and is for `service`. */
+  /** Consumes the pending attempt (single use) when `state` matches in constant time, the attempt is live and is for `service`.
+   * An expired attempt is cleared whatever the state; a hit with another state leaves a live attempt untouched. */
   function take(params: URLSearchParams, service: OAuthService): Pending | Failure {
     const attempt = pending;
-    if (!attempt) return { why: "no pending attempt", reason: "expired", lang: "en" };
+    if (!attempt) return { why: "no pending attempt", reason: "expired", lang: "en", silent: true };
+    const expired = Date.now() > attempt.expiresAt;
+    if (expired) pending = null;
     const stateBuf = Buffer.from(params.get("state") ?? "");
     const expectedBuf = Buffer.from(attempt.state);
-    if (stateBuf.length !== expectedBuf.length || !timingSafeEqual(stateBuf, expectedBuf)) return { why: "state mismatch", reason: "expired", lang: attempt.lang };
+    if (stateBuf.length !== expectedBuf.length || !timingSafeEqual(stateBuf, expectedBuf)) return { why: "state mismatch", reason: "expired", lang: attempt.lang, silent: true };
     pending = null;
-    if (Date.now() > attempt.expiresAt) return { why: "attempt expired", reason: "expired", lang: attempt.lang };
+    if (expired) return { why: "attempt expired", reason: "expired", lang: attempt.lang };
     if (attempt.service !== service) return { why: "pending attempt is for the other service", reason: "invalid", lang: attempt.lang };
     return attempt;
   }
 
   /** The one log line of a failed callback (never a code, verifier, state, token or URL), the push to the clients and the failure page. */
   function fail(service: OAuthService, f: Failure, onFailed: OnFailed, code?: MessageCode): Response {
-    console.error(`coati-broker: ${service} sign-in failed: ${f.why}`);
-    onFailed(f.reason);
+    if (!f.silent) {
+      console.error(`coati-broker: ${service} sign-in failed: ${f.why}`);
+      onFailed(f.reason);
+    } else if (Date.now() - lastIgnoredLog >= 60_000) {
+      lastIgnoredLog = Date.now();
+      console.error(`coati-broker: ${service} sign-in callback ignored: ${f.why}`);
+    }
     return page(false, f.lang, code);
   }
 
   return {
-    hasPending: (): boolean => pending !== null,
+    hasPending: (): boolean => pending !== null && Date.now() <= pending.expiresAt,
 
     /** Starts an attempt (replacing any previous one) and returns the URL to open. */
     start(service: OAuthService, port: number, lang: Lang, consent = false): string {

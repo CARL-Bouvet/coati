@@ -95,7 +95,7 @@ function buildServiceRow(entry, settings) {
         if (details.open) openServiceDetails.add(entry.key);
         else openServiceDetails.delete(entry.key);
       });
-      const keyInput = keyInputFor(entry.id);
+      const keyInput = keyInputFor(entry.id, entry.baseUrl);
       keyInput.update(entry.id === "openai-compat" ? { ...entry, configured: entry.hasKey } : entry);
       const body = el("div", "fold-body");
       body.append(keyInput.element);
@@ -150,17 +150,19 @@ function removeService(entry) {
   sendClientMessage(patch);
 }
 
-/** The shared key component (lib/key-input.js) for `providerId`. The
- * monthly spending cap is the side's own block ("Spending cap"), not
- * repeated under the field. */
-function keyInputFor(providerId) {
-  let keyInput = keyInputs.get(providerId);
+/** The shared key component (lib/key-input.js) for `providerId`; an OpenAI-compatible service
+ * has its own, bound to its address when built, so a key typed for one never leaves with another's
+ * address. The monthly spending cap is the side's own block ("Spending cap"), not repeated under
+ * the field. */
+function keyInputFor(providerId, baseUrl) {
+  const cacheKey = providerId === "openai-compat" ? `${providerId} ${baseUrl}` : providerId;
+  let keyInput = keyInputs.get(cacheKey);
   if (!keyInput) {
     keyInput = createKeyInput({
       provider: providerId,
       send: sendClientMessage,
       newId,
-      getBaseUrl: () => lastSettings?.baseUrl,
+      getBaseUrl: () => baseUrl,
       placeholder:
         providerId === "openai-compat" ? t("options_apikey_placeholder_optional") : t("options_apikey_placeholder_anthropic"),
       // Key accepted on the service in use: choosing its model comes next.
@@ -169,7 +171,7 @@ function keyInputFor(providerId) {
       },
     });
     keyInput.setConnected(status === "connected");
-    keyInputs.set(providerId, keyInput);
+    keyInputs.set(cacheKey, keyInput);
   }
   return keyInput;
 }

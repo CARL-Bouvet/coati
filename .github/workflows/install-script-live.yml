@@ -1,0 +1,33 @@
+name: install script live
+
+# Guards getcoati.com/install.sh: the served file must be byte-identical to
+# site/install.sh at the latest non-prerelease release tag.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Compare the served script with the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/${{ github.repository }}/releases/latest" -q .tag_name)
+          [ -n "$tag" ] || { echo "::error::no latest release tag"; exit 1; }
+          expected=$(git show "$tag:site/install.sh" | sha256sum | cut -d' ' -f1)
+          served=$(curl --proto '=https' --tlsv1.2 -fsSL https://getcoati.com/install.sh | sha256sum | cut -d' ' -f1)
+          if [ "$expected" != "$served" ]; then
+            echo "::error::getcoati.com/install.sh differs from $tag: release $expected, served $served"
+            exit 1
+          fi
+          echo "getcoati.com/install.sh matches $tag ($served)"

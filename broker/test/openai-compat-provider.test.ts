@@ -19,6 +19,7 @@ import {
 import { chatgptProvider } from "../src/providers/chatgpt.ts";
 import { initChatGptAuth } from "../src/chatgpt-auth.ts";
 import { t } from "../src/messages.ts";
+import { bundledPrice } from "../src/provider-data.ts";
 import { makeTmpDir } from "./helpers/tmp-dir.ts";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
@@ -1138,6 +1139,23 @@ describe("chatgpt provider (Responses API)", () => {
       } finally {
         spy.mockRestore();
       }
+    });
+
+    test("an error code cannot forge a journal line", async () => {
+      boot({ "POST /v1/responses": apiError(403, "chatpass_x\ncoati-broker: forged") });
+      const logged: string[] = [];
+      const spy = spyOn(console, "error").mockImplementation((...a: unknown[]) => void logged.push(a.join(" ")));
+      try {
+        await failure();
+        expect(logged.join("\n")).toContain("chatpass_x?coati-broker: forged");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("a model id named like an Object.prototype member has no bundled price", () => {
+      expect(bundledPrice("claude", "claude-fable-5")).toBeDefined();
+      for (const id of ["constructor", "__proto__", "toString"]) expect(bundledPrice("claude", id)).toBeUndefined();
     });
 
     test("a failure after the stream began: response.failed maps like an HTTP error", async () => {

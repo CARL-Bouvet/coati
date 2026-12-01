@@ -132,7 +132,7 @@ All carry an `id` (string) except `hello`/`auth`, which belong to the handshake,
 | `challenge` | `v: 2`, `nonce`, `proof` | Handshake step 2 (see above). |
 | `settings` | `id`, `provider`, `model?`, `available`, `models?`, `catalog?`, `catalogHidden?`, `account?`, `recentModels?`, `baseUrl?`, `services?` | Reply to `settings.get`/`settings.set`. `available` lists every known provider as `{ id, label, available, reason?, configured }`, including unavailable ones; `reason` is a localized sentence, present when `available` is false, and `configured` says the provider has what it needs at all (a stored key, a reachable daemon), whatever the selected model. `models` lists the active provider's installed models when it can enumerate them. `catalog` lists the same models with the facts their online service gives, in the service's order (`claude-api` and `openai-compat`): `{ id, name?, maker?, created?, price?, usdPerToken? }`, `name` the service's display name, `maker` the `author/` prefix of an OpenRouter id, `created` the service's date in Unix seconds, `usdPerToken` `{ prompt, completion }` the rates (OpenRouter's own; for Claude, DeepSeek, Mistral and OpenAI, from the bundled `extension/lib/provider-prices.js`, a LiteLLM table refreshed before each release), `price` `"free"` (both rates 0) or `"paid"`; both absent when the service gives no price or a variable one. Coati reads no model name and orders nothing. The list keeps only the models the service declares able to chat (the service's `catalog.chat` rule in the provider data: OpenRouter output modalities, Mistral capabilities, Gemini `supportedGenerationMethods`); other services are not filtered, except OpenAI models the bundled prices file lists as not chat (embeddings, images, audio...). `catalogHidden` `{ notChat }` counts the entries dropped that way; absent when none were. `account` is sent while OpenRouter is the active service with a key, from its free `GET /api/v1/key`: `{ boughtCredit?, freeRequests? }`, `boughtCredit` false while the account has never bought credit (`is_free_tier`) or the key's own credit cap is used up (`limit_remaining` ≤ 0): only free models answer, `freeRequests` `{ used, limit, remaining }` the free-model requests of the current UTC day; absent when the call fails. While `chatgpt` is the active provider, `account` is instead `{ signedIn, email?, planUsage, welcomed, revokeUnconfirmed? }`: `planUsage` is true only when the granted scopes include `chatgpt.tokens.use.direct`, `welcomed` is false until `settings.set { welcomed: true }`; no token ever crosses the WebSocket. `recentModels` lists the last 5 model ids picked through `settings.set` on the active provider (on the active address for `openai-compat`, each service keeping its own list), most recent first, without duplicates, never a default; a model the service no longer offers may remain; absent when empty. `baseUrl` is the active openai-compat address, sent only while `openai-compat` is the active provider. `services` lists every configured openai-compat service, active or not: `{ baseUrl, model?, hasKey }` (`hasKey` is a boolean; the key is never sent); absent when none. |
 | `oauth.started` | `id`, `url` | Reply to `oauth.start`: the address the client opens in a new tab. |
-| `oauth.failed` | `id: "oauth"`, `service` (`"chatgpt"`\|`"openrouter"`), `reason` | Pushed to every authenticated connection when a sign-in callback fails (the success push is `settings`). `reason`: `denied` (the user refused), `expired` (no pending attempt, unknown `state`, attempt older than 10 minutes), `refused` (the token or key endpoint answered with an error), `unreachable` (the request to it failed), `invalid` (anything else: missing code or client id, ID token check, client id mismatch). Open list: a client shows a generic text for a reason it does not know. A grant without plan usage is not a failure. |
+| `oauth.failed` | `id: "oauth"`, `service` (`"chatgpt"`\|`"openrouter"`), `reason` | Pushed to every authenticated connection when a sign-in callback with the pending attempt's `state` fails (the success push is `settings`; a callback with no pending attempt or another `state` gets the failure page and nothing else). `reason`: `denied` (the user refused), `expired` (attempt older than 10 minutes), `refused` (the token or key endpoint answered with an error), `unreachable` (the request to it failed), `invalid` (anything else: missing code or client id, ID token check, client id mismatch). Open list: a client shows a generic text for a reason it does not know. A grant without plan usage is not a failure. |
 | `settings.test-result` | `id`, `provider`, `ok`, `message`, `code?`, `creditUnchecked?`, `catalog?`, `catalogHidden?`, `account?` | Reply to `settings.test`. Whenever the key works (`ok`, or `model-missing` / `quota-exceeded`), `catalog` (with `catalogHidden`) lists the tested service's models and, for OpenRouter, `account` gives its state, all shaped as in `settings`. For `chatgpt`, whatever the active provider, `account` is always its sign-in state `{ signedIn, email?, planUsage, welcomed, revokeUnconfirmed? }`, and `catalog` its models whenever the session works. `message` is one localized sentence meant for a human. `code` is present only when `ok` is false: `auth-required` (key invalid, revoked or refused: HTTP 401/403), `auth-expired` (ChatGPT sign-in whose refresh was refused as expired), `quota-exceeded` (HTTP 402, or an `insufficient_quota` or `billing_error` body whatever the status), `rate-limited`, `model-unavailable`, `model-missing` or `provider-overloaded`. `creditUnchecked: true` accompanies `ok: true` when the free probe cannot see the account's credit. A chat that ended with `quota-exceeded` is remembered in memory for that provider, address, key and model: until a chat on it succeeds, one of the four changes, or the broker restarts, the check answers `ok: false`, `quota-exceeded` without calling the service (`claude-api` and `openai-compat`). A model needing credits never hides the free ones, and the check names it where the service shows no price (Gemini answers a model outside its free tier with a 429 giving it a quota of 0, classified `quota-exceeded`). |
 | `provider.status-result` | `id`, `provider`, `state` (`"ok"`\|`"ko"`\|`"unknown"`), `reason`, `checkedAt`, `baseUrl?` | Reply to `provider.status`. |
 | `models` | `id`, `current`, `entries`, `sources`, `host` | Reply to `models.list`. `current` is `{ provider, model }`. `sources` is `[{ provider, state }]` with `state` `"ok"`, `"unreachable"` or `"not-configured"`. Ollama is always queried; `openai-compat` lists its models when its address is loopback, otherwise offers its remembered model if a key is stored. `host` is `null` when the machine's capacity can't be read. Each entry carries `provider`, `model`, `local`, and when known `sizeBytes`, `thinks?`, `fit?` (`"gpu"`\|`"shared"`\|`"too-big"`), `gpuPercent?`, `contextTokens?`, `vision?`. `host` reports rounded `ramGb`/`vramGb`/`unifiedMemory?`, read locally, never sent anywhere external. |
@@ -195,7 +195,8 @@ The client opens `url` in a new tab.
 `GET /oauth/callback?code&state` is the OpenRouter return route (the ChatGPT one is below). It is
 a top-level navigation, so it skips the `Origin` check (for this exact path only); `Host` may be
 `127.0.0.1:<port>` or `localhost:<port>`; the peer-UID check applies. An unknown, expired or
-already used `state` gets the generic failure page and no exchange. Otherwise the broker POSTs
+already used `state` gets the generic failure page and no exchange; with no pending attempt or
+another `state` nothing is pushed, one log line a minute at most says the callback was ignored, and a pending attempt stays valid. Otherwise the broker POSTs
 `{ code, code_verifier, code_challenge_method: "S256" }` to
 `https://openrouter.ai/api/v1/auth/keys` (no redirects, bounded time), stores the returned key as
 `settings.set { provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1", apiKey }`
@@ -204,8 +205,8 @@ model is chosen: the user picks one from the service's list. The reply is a stat
 `Content-Security-Policy: default-src 'none'`, `Cache-Control: no-store` and
 `Referrer-Policy: no-referrer`; neither the code nor the key appears in it or in any log.
 
-A failed callback writes one stderr line, `coati-broker: openrouter sign-in failed: <reason>`, with a
-distinct reason (`no pending attempt`, `state mismatch`, `attempt expired`,
+A callback carrying the pending attempt's `state` that fails writes one stderr line,
+`coati-broker: openrouter sign-in failed: <reason>`, with a distinct reason (`attempt expired`,
 `pending attempt is for the other service`, `callback without code`, `exchange unreachable (<error name>)`,
 `exchange rejected (<status>)`, `exchange returned no usable key`, `exchange answer unusable (<error name>)`),
 and pushes `oauth.failed`. A line never carries a code, verifier, state, key or URL.
@@ -231,7 +232,8 @@ a `nonce`; `state` is single-use and compared in constant time. The reply is
 
 `GET /auth/callback?code&state&client_id&scope?` (see "Transport"):
 
-- An unknown, expired or already used `state`: generic failure page, no exchange.
+- An unknown, expired or already used `state`: generic failure page, no exchange; with no pending attempt or
+  another `state` nothing is pushed, one log line a minute at most says the callback was ignored, and a pending attempt stays valid.
 - `error=access_denied`: state checked, nothing exchanged or stored, own page text. Any other
   `error` is a failure with the generic page.
 - No `code`, no `client_id` on a first sign-in, `client_id=dynamic_agent_client`, or a returned
@@ -256,17 +258,17 @@ a `nonce`; `state` is single-use and compared in constant time. The reply is
   `settings.set` picks one of its models (its models: `settings.test { provider: "chatgpt" }`). The reply page has the same headers and the same
   rule as above: no code or token in it or in any log.
 
-Every failed callback writes one stderr line, `coati-broker: chatgpt sign-in failed: <reason>`, and
-pushes `oauth.failed { service: "chatgpt", reason }`. The line's reason is one of `no pending attempt`,
-`state mismatch`, `attempt expired`, `pending attempt is for the other service`,
+Every failed callback carrying the pending attempt's `state` writes one stderr line,
+`coati-broker: chatgpt sign-in failed: <reason>`, and pushes `oauth.failed { service: "chatgpt", reason }`.
+The line's reason is one of `attempt expired`, `pending attempt is for the other service`,
 `callback error=<error> (<error_description>)`, `callback without code`, `callback without client_id`,
 `callback returned dynamic_agent_client`, `client_id mismatch`, or an exchange failure above. It
 never carries a code, verifier, state, nonce, token or URL; `error` and `error_description` from the
 callback are control-stripped and cut to 200 characters.
 
 Storage: `chatgpt-auth.json` in the config directory, mode 0600, written atomically, separate from
-`config.json`. It holds the host id, client id, issuer, subject, email, ID/access/refresh tokens,
-expiry, scopes and `welcomed`; access token, expiry, scopes and refresh token are replaced
+`config.json`. It holds the host id, client id, issuer, subject, email, access and refresh tokens
+(the ID token is checked at sign-in, not stored), expiry, scopes and `welcomed`; access token, expiry, scopes and refresh token are replaced
 together. Refresh is a form POST (`grant_type=refresh_token`, `client_id`, `refresh_token`,
 `resource`, no `scope`) at the token endpoint, single-flight inside the broker, started 5 minutes
 before expiry and never before the server's `earliest_refresh_at`. A terminal refresh error
