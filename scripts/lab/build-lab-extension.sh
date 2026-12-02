@@ -32,26 +32,27 @@ cat >> "$OVERLAY" <<'JS'
 (function () {
   "use strict";
   // Alt+Z or the corner button toggles the zones on every open Coati page (the
-  // others follow through the storage event); hidden zones leave no button behind.
+  // others follow through the storage event).
   var KEY = "coati-lab-zones";
   var btn;
   function shown() {
     return localStorage.getItem(KEY) !== "0";
   }
   function paint() {
-    if (!btn) return;
-    btn.textContent = "Zones (Alt+Z)";
-    btn.style.display = shown() ? "" : "none";
+    if (btn) btn.textContent = "Zones " + (shown() ? "✓" : "✗") + " · Alt+Z";
   }
   function apply() {
     paint();
     window.dispatchEvent(new Event("coati-lab-zones-toggle"));
   }
+  function toggle() {
+    localStorage.setItem(KEY, shown() ? "0" : "1");
+    apply();
+  }
   addEventListener("keydown", function (e) {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.key.toLowerCase() !== "z") return;
     e.preventDefault();
-    localStorage.setItem(KEY, shown() ? "0" : "1");
-    apply();
+    toggle();
   }, true);
   addEventListener("storage", function (e) {
     if (e.key === KEY) apply();
@@ -63,10 +64,7 @@ cat >> "$OVERLAY" <<'JS'
     btn.style.cssText =
       "position:fixed;right:6px;bottom:6px;z-index:2147483647;font:600 11px/16px system-ui,sans-serif;" +
       "padding:2px 8px;border-radius:3px;border:1px solid #666;background:#fff;color:#111;cursor:pointer;opacity:.85;";
-    btn.addEventListener("click", function () {
-      localStorage.setItem(KEY, "0");
-      apply();
-    });
+    btn.addEventListener("click", toggle);
     paint();
     document.documentElement.appendChild(btn);
   }
