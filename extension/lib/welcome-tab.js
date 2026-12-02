@@ -1,14 +1,12 @@
 // The welcome tab is the one place of the first run: every button that sends
 // the client there brings the tab already open to the front, at the right
 // step, instead of opening another one. Finding it by URL needs no "tabs"
-// permission: runtime.getContexts lists the extension's own tabs. "update"
-// is not a step: the program's update alone, for a program older than the
-// extension, without the first run around it.
+// permission: runtime.getContexts lists the extension's own tabs.
 import { api } from "./browser-compat.js";
 
 const WELCOME_PATH = "welcome/welcome.html";
 
-/** @param {"program"|"access"|"first"|"theme"|"update"} step */
+/** @param {"program"|"access"|"first"|"theme"} step */
 export async function openWelcome(step) {
   const base = api.runtime.getURL(WELCOME_PATH);
   const url = `${base}#${step}`;

@@ -43,23 +43,24 @@ export const keyInputs = new Map();
 export const openServiceDetails = new Set();
 
 const speedup = mountOllamaSpeedup();
-// The way to a model; this page's own blocks sit under it (options.html).
-const access = mountAccessBlock({ send: sendClientMessage, newId });
+// The local program line (options/program-step.js).
+const programStep = mountProgramStep({ section: els.setupProgramSection, list: els.setupProgram, onShown: showStatus });
+// The way to a model; this page's own blocks sit under it (options.html). Its « Update » is the line's.
+const access = mountAccessBlock({ send: sendClientMessage, newId, onProgramUpdate: programStep.open });
 els.accessMount.append(access.element);
 els.modelFieldSlotLocal.after(speedup.element);
 
-// "Install the local program" step (options/program-step.js).
-const programStep = mountProgramStep({ section: els.setupProgramSection, list: els.setupProgram });
+/** The page's status (dot and words): the state the program line tells. */
+function showStatus(shown) {
+  const label = CONNECTION_STATUS_LABELS[shown] ?? shown;
+  els.status.className = els.headerStatus.className = `status status--${shown}`;
+  els.statusLabel.textContent = els.headerStatusLabel.textContent = label;
+}
 
 /** `version`: the program's hello-ok.version, to tell an outdated program. */
 export function applyStatus(state, version) {
   status = state;
   const outdated = state === "connected" && programOutdated(version);
-  const label = CONNECTION_STATUS_LABELS[state] ?? state;
-  els.status.className = `status status--${state}`;
-  els.statusLabel.textContent = label;
-  els.headerStatus.className = `status status--${state}`;
-  els.headerStatusLabel.textContent = label;
   access.onStatus(state === "connected", outdated);
   programStep.onStatus(state, outdated);
   for (const keyInput of keyInputs.values()) keyInput.setConnected(state === "connected");
@@ -260,7 +261,6 @@ function renderModelSection({ fromModels = false } = {}) {
 // --- Current model (zone Z2a) -----------------------------------------------
 
 function renderCurrent(settings) {
-  els.modelDisconnected.hidden = status === "connected";
   if (!settings) {
     els.currentModel.hidden = true;
     els.setupIntro.hidden = true;

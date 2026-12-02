@@ -180,7 +180,7 @@ function applyConnectionBanner(state) {
     return;
   }
   if (state === "disconnected") {
-    els.connectionBannerText.textContent = t("prompts_banner_disconnected");
+    els.connectionBannerText.textContent = t("program_stopped");
     els.connectionBanner.hidden = false;
     return;
   }

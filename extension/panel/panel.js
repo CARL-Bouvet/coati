@@ -83,7 +83,6 @@ import {
 } from "./model-status.js";
 import {
   openAccessTutorial,
-  openConnectCoati,
   openProgramTutorial,
   wireHelpButton,
   onReadPageClick,
@@ -154,7 +153,6 @@ async function init() {
   renderAll();
 
   els.openOptions.addEventListener("click", () => api.runtime.openOptionsPage());
-  els.connectCoati.addEventListener("click", openConnectCoati);
   els.installProgram.addEventListener("click", openProgramTutorial);
   els.updateProgram.addEventListener("click", openProgramTutorial);
   els.connectionBannerRetry.addEventListener("click", retryConnection);

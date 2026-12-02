@@ -400,7 +400,6 @@ async function main() {
       .join("\n      ");
     const zoneLinks = [
       ["welcome/welcome.html?state=access-claude-fold", "welcome"],
-      ["welcome/welcome.html?state=update", "welcome #update"],
       ["options.html?state=nominal", "options"],
       ["panel/panel.html?state=conversation", "panel"],
       ["prompts/prompts.html?state=all-sites", "prompts"],

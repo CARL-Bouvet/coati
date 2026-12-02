@@ -1,9 +1,12 @@
 // Direct-download links of the local program's installers, picked for the
 // user's system. The file names carry no version, so "releases/latest/download"
-// stays a stable address (scripts/package.sh builds them).
+// stays a stable address (scripts/package.sh builds them). They install the
+// program, and update an older one.
 
 import { api } from "./browser-compat.js";
 
+// A shell command, not text: it stays out of the locales.
+export const INSTALL_COMMAND = "curl -fsSL https://getcoati.com/install.sh | sh"; // i18n-allow: shell command
 export const RELEASE_DOWNLOAD_BASE = "https://github.com/CARL-Bouvet/coati/releases/latest/download/";
 export const INSTALL_DOC_URL = "https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md#other-systems";
 export const SNAP_DOC_URL = "https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md#flatpak-or-snap";
@@ -42,6 +45,12 @@ export function programOutdated(version) {
     if (diff) return diff < 0;
   }
   return false;
+}
+
+/** Every « Update » of an older program: Settings' local program line (options/program-step.js),
+ * which gives this system's way to update it, in a new tab like the panel's other ways into Settings. */
+export function openProgramUpdate() {
+  api.tabs.create({ url: api.runtime.getURL("options.html#setup-program") });
 }
 
 /** runtime.getPlatformInfo() -> { os: "windows"|"mac"|"linux"|null, arch: "arm"|"x64" }.

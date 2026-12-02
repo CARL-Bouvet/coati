@@ -87,6 +87,12 @@ textarea {
   row-gap: var(--space-1);
 }
 
+/* A long status (a model problem after the service name) wraps instead of being cut. */
+.brand > .status,
+.status-label {
+  min-width: 0;
+}
+
 .model-picker {
   display: inline-flex;
   min-width: 0;
@@ -136,21 +142,6 @@ textarea {
 .model-pill-where {
   flex: none;
   color: var(--muted);
-}
-
-/* Stale-broker pill: its label is a short
- * sentence, not a one-word suffix — let the name wrap onto a second line and
- * grow the pill's height, instead of a single nowrap line clipping (or, for
- * the "where" suffix, overflowing past the border — bug report, 320 px). */
-.model-pill[data-where="stale"] {
-  max-width: 16em;
-  align-items: center;
-}
-
-.model-pill[data-where="stale"] .model-pill-name {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
 }
 
 /* Caret drawn in CSS: no glyph to translate, same colour as the text. */

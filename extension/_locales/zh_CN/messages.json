@@ -36,13 +36,13 @@
     "message": "OpenAI 兼容"
   },
   "common_status_connected": {
-    "message": "已连接"
+    "message": "本地程序已连接"
   },
   "common_status_connecting": {
     "message": "连接中…"
   },
   "common_status_disconnected": {
-    "message": "已断开"
+    "message": "本地程序已停止"
   },
   "common_status_no_token": {
     "message": "无令牌"
@@ -626,8 +626,8 @@
   "panel_status_pairing_retry": {
     "message": "重试中…"
   },
-  "panel_banner_no_host": {
-    "message": "Coati 在这台电脑上找不到本地程序。请安装它，或在使用 Flatpak/Snap 浏览器时改用手动配对。"
+  "panel_status_connected": {
+    "message": "已连接"
   },
   "panel_banner_pairing_retry": {
     "message": "本地程序拒绝了连接。正在重试…"
@@ -637,9 +637,6 @@
   },
   "panel_banner_broker_untrusted": {
     "message": "有另一个程序代替 Coati 的本地程序做出了响应，但无法证明它是可信的，因此未向它发送任何内容。请关闭该程序，或重启 Coati 的本地程序，然后重试。"
-  },
-  "panel_banner_disconnected": {
-    "message": "Coati 本地程序无响应。请在电脑上打开它，然后点击「重试」。"
   },
   "panel_provider_ready": {
     "message": "就绪"
@@ -839,17 +836,8 @@
   "panel_first_run_title": {
     "message": "Coati 入门"
   },
-  "panel_first_run_program_ok": {
-    "message": "本地程序已检测到"
-  },
-  "panel_first_run_program_missing": {
-    "message": "未找到本地程序"
-  },
   "panel_first_run_program_pending": {
     "message": "正在查找本地程序…"
-  },
-  "panel_first_run_program_action": {
-    "message": "下载程序"
   },
   "panel_first_run_model_ok": {
     "message": "模型已连接"
@@ -959,9 +947,6 @@
   },
   "options_model_help": {
     "message": "用于回答请求的模型。此选项由本地程序保存在本机上。"
-  },
-  "options_model_disconnected": {
-    "message": "本地程序无响应：请在电脑上打开它，然后回到此页面查看或更改模型。"
   },
   "options_model_name_label": {
     "message": "模型名称"
@@ -1392,9 +1377,6 @@
   "setup_intro_local_program": {
     "message": "本地程序随 Coati 安装在本电脑上，负责连接您的浏览器和该模型。"
   },
-  "setup_not_connected": {
-    "message": "本地程序无响应：启动后即可继续验证。"
-  },
   "setup_choose": {
     "message": "模型在哪里运行？"
   },
@@ -1785,9 +1767,6 @@
   "prompts_banner_no_token": {
     "message": "本地程序未连接 — 请打开扩展程序设置进行配对。"
   },
-  "prompts_banner_disconnected": {
-    "message": "本地程序无响应 — 请在电脑上打开它，然后回到此页面查看或编辑提示词。"
-  },
   "prompts_all_sites_heading": {
     "message": "在所有网站上"
   },
@@ -1919,15 +1898,6 @@
   },
   "model_pill_none": {
     "message": "未选择模型"
-  },
-  "model_pill_stale_broker": {
-    "message": "需重启本地程序"
-  },
-  "model_pill_stale_broker_label": {
-    "message": "本地程序比扩展版本更旧。打开菜单。"
-  },
-  "model_menu_stale_broker_line": {
-    "message": "本地程序比扩展版本更旧：请重启它以查看和更改模型。"
   },
   "panel_status_action_hint": {
     "message": "点击以更改模型。"
@@ -2210,36 +2180,11 @@
   "panel_search_pages_title": {
     "message": "已打开的页面"
   },
-  "setup_program_line_ok": {
-    "message": "本地程序：已连接"
-  },
-  "setup_program_line_missing": {
-    "message": "本地程序：未找到"
-  },
-  "setup_program_line_outdated": {
-    "message": "本地程序：需要更新"
-  },
   "program_outdated": {
-    "message": "本地程序版本过旧，不适用于此版本的 Coati：请更新它。"
+    "message": "本地程序版本过旧，不适用于此版本的 Coati。"
   },
   "program_update": {
     "message": "更新"
-  },
-  "panel_banner_program_outdated": {
-    "message": "请更新本地程序"
-  },
-  "welcome_update_title": {
-    "message": "更新本地程序"
-  },
-  "welcome_update_done": {
-    "message": "本地程序已是最新版本（版本 $VERSION$）。",
-    "placeholders": { "version": { "content": "$1", "example": "0.1.6" } }
-  },
-  "welcome_update_back": {
-    "message": "返回"
-  },
-  "setup_program_install_link": {
-    "message": "安装程序"
   },
   "setup_program_download_windows": {
     "message": "下载 Windows 版"
@@ -2285,9 +2230,6 @@
   },
   "setup_program_waiting": {
     "message": "正在等待程序……"
-  },
-  "setup_program_ok": {
-    "message": "程序已响应。接下来设置模型。"
   },
   "runlog_title": {
     "message": "Coati · 运行过程"
@@ -2472,5 +2414,32 @@
   },
   "runlog_declined_failed": {
     "message": "执行失败"
+  },
+  "setup_program_updated": {
+    "message": "本地程序已是最新版本并已连接"
+  },
+  "setup_program_update_command": {
+    "message": "要更新本地程序，请将此命令粘贴到终端中，然后按回车键："
+  },
+  "setup_program_update_download": {
+    "message": "要更新本地程序，请下载新版本并打开它："
+  },
+  "common_status_outdated": {
+    "message": "本地程序版本过旧"
+  },
+  "common_status_sandboxed": {
+    "message": "不支持此浏览器"
+  },
+  "program_missing": {
+    "message": "Coati 在这台电脑上找不到它的本地程序。"
+  },
+  "program_stopped": {
+    "message": "本地程序已安装，但没有响应。它随您的会话启动：请注销后重新登录。"
+  },
+  "program_install": {
+    "message": "安装本地程序"
+  },
+  "welcome_program_installed": {
+    "message": "本地程序已安装并已连接"
   }
 }

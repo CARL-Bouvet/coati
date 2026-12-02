@@ -59,6 +59,31 @@
     };
   }
 
+  // The program probe (lib/program-probe.js) never reaches a real program, whatever runs on this
+  // machine: `labProbeReply` is the reply type of the program listening on 127.0.0.1:8787
+  // ("probe-ok": a recent one; another type: an older one that refuses); without it nothing listens.
+  function LabWebSocket() {
+    var ws = this;
+    setTimeout(function () {
+      if (fixture.labProbeReply) return ws.onopen && ws.onopen();
+      if (ws.onerror) ws.onerror(new Event("error"));
+      if (ws.onclose) ws.onclose();
+    }, 0);
+  }
+  LabWebSocket.prototype.send = function () {
+    var ws = this;
+    setTimeout(function () {
+      if (ws.onmessage) ws.onmessage({ data: JSON.stringify({ type: fixture.labProbeReply }) });
+    }, 0);
+  };
+  LabWebSocket.prototype.close = function () {
+    var ws = this;
+    setTimeout(function () {
+      if (ws.onclose) ws.onclose();
+    }, 0);
+  };
+  window.WebSocket = LabWebSocket;
+
   // U2: `labHash` opens the page at an anchor (e.g. "setup" for the options
   // page's guide, options.html#setup) — set before the page script runs.
   if (fixture.labHash && !location.hash) {

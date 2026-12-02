@@ -5,9 +5,7 @@
 // access, ask a first question (pin the icon), and an optional colour theme
 // that recolours this page at once and is kept in storage ("uiTheme").
 // "coati:welcomeStep" (a step id) is only set by the lab, to review each step.
-// #update (lib/welcome-tab.js): a program older than the extension, updated
-// alone: step 1's download under its own title, no other step, nothing stored
-// or set, then « Back » once the program is recent enough.
+// A program older than the extension is updated from Settings, never here.
 
 import { api, IS_GECKO } from "../lib/browser-compat.js";
 import { t, setDocumentLanguage, reloadOnLanguageChange } from "../lib/i18n-page.js";
@@ -16,13 +14,12 @@ import { initTheme, buildThemeMenu } from "../lib/theme-pref.js";
 import { createIcon } from "../lib/icons.js";
 import { commandLine } from "../lib/command-line.js";
 import { mountAccessBlock } from "../lib/access-block.js";
-import { HELP_KEYS, INSTALL_DOC_URL, SNAP_DOC_URL, detectPlatform, programDownloads, programOutdated } from "../lib/program-download.js";
+import { programProbe } from "../lib/program-probe.js";
+import { HELP_KEYS, INSTALL_COMMAND, INSTALL_DOC_URL, SNAP_DOC_URL, detectPlatform, openProgramUpdate, programDownloads, programOutdated } from "../lib/program-download.js";
 
 const STEP_IDS = ["program", "access", "first", "theme"];
-// A shell command, not text: it stays out of the locales.
-const INSTALL_COMMAND = "curl -fsSL https://getcoati.com/install.sh | sh"; // i18n-allow: shell command
 const POLL_MS = 2000;
-const ADVANCE_MS = 1500;
+const ADVANCE_MS = 3000;
 const LATE_MS = 120_000;
 
 function el(tag, className, text) {
@@ -45,19 +42,14 @@ function link(className, text, href, external) {
 // The lab bundles this page as a classic script: no top-level await.
 async function start() {
   await initTheme();
-  // The hash stays: a reload is still the update.
-  const updating = location.hash === "#update";
-  const stored = updating ? {} : await api.storage.local.get("coati:welcomeStep").catch(() => ({}));
+  const stored = await api.storage.local.get("coati:welcomeStep").catch(() => ({}));
 
   setDocumentLanguage();
-  document.title = t(updating ? "welcome_update_title" : "welcome_title");
+  document.title = t("welcome_title");
   mountLanguageSelector(document.getElementById("langSelectorMount"));
-  // An update is titled as one, without the first run's presentation.
-  document.getElementById("welcomeTitle").textContent = t(updating ? "welcome_update_title" : "welcome_title");
+  document.getElementById("welcomeTitle").textContent = t("welcome_title");
   for (const [id, key] of [["welcomeLead", "welcome_lead"], ["welcomeLeadPrivacy", "welcome_lead_privacy"], ["welcomeLeadServer", "welcome_lead_server"]]) {
-    const lead = document.getElementById(id);
-    lead.textContent = t(key);
-    lead.hidden = updating;
+    document.getElementById(id).textContent = t(key);
   }
   document.getElementById("welcomeSource").textContent = t("welcome_source_link");
   document.getElementById("welcomeLicence").textContent = t("welcome_licence");
@@ -72,54 +64,34 @@ async function start() {
   const statusLine = el("p", "welcome-status");
   statusLine.setAttribute("role", "status");
   const statusText = el("span");
-  const spinner = el("span", "welcome-spinner");
-  spinner.setAttribute("aria-hidden", "true");
-  statusLine.append(spinner, statusText);
+  // A spinner while waiting, the green dot once the program answers.
+  const signal = el("span");
+  signal.setAttribute("aria-hidden", "true");
+  statusLine.append(signal, statusText);
   // The system's help (Windows, macOS), and whether two minutes went by without the program.
   let help = null;
   let late = false;
 
   // --- Step 1: the installer for this system, its help, then the live status ---
   const programText = el("p", "welcome-step-text");
+  const get = el("div", "welcome-get");
+  // An older program that answers: Settings updates it.
+  const update = el("a", "c-text-link", t("program_update"));
+  update.href = "#";
+  update.addEventListener("click", (event) => {
+    event.preventDefault();
+    openProgramUpdate();
+  });
   // Linux only: a recent program that listens while the browser cannot start it, even once it has
   // connected this browser, means a sandboxed browser (Snap, Flatpak).
   const sandboxNote = el("p", "welcome-step-text", t("welcome_program_sandbox"));
   sandboxNote.id = "welcomeSandboxNote";
   sandboxNote.hidden = true;
   sandboxNote.append(" ", link("c-text-link", t("welcome_program_snap_link"), SNAP_DOC_URL, true));
-  let probing = false;
-  // After each failed attempt to start the program, the program that listens is asked (docs/PROTOCOL.md
-  // "Handshake `v: 2`"): a recent one answers, an older one refuses. Two answers in a row show the
-  // sandbox note, so a normal install does not flash it.
-  let found = 0;
-  let refused = false;
-  function probeProgram() {
-    if (status !== "no-host" || !sandboxNote.hidden || probing) return;
-    probing = true;
-    const ws = new WebSocket("ws://127.0.0.1:8787/ws");
-    ws.onopen = () => ws.send(JSON.stringify({ type: "probe" }));
-    ws.onmessage = (event) => {
-      ws.close();
-      let reply = null;
-      try {
-        reply = JSON.parse(event.data);
-      } catch {
-        // not a program of ours
-      }
-      refused = reply?.type !== "probe-ok";
-      found = refused ? 0 : found + 1;
-      sandboxNote.hidden = found < 2 || status === "connected";
-      view.render();
-    };
-    ws.onerror = () => {
-      found = 0;
-      refused = false;
-    };
-    ws.onclose = () => (probing = false);
-  }
+  // After each failed attempt to start the program, the program that listens is asked (lib/program-probe.js).
+  const probe = programProbe(() => view.render());
   function programBody() {
     const body = el("div", "welcome-body welcome-program");
-    const get = el("div", "welcome-get");
     body.append(programText, get, statusLine);
     detectPlatform().then(({ os, arch }) => {
       const downloads = programDownloads(os, arch).map(({ label, url }) => link("c-button c-button--primary c-button--large", t(label), url));
@@ -138,6 +110,7 @@ async function start() {
       if (!HELP_KEYS[os]) return;
       // The system's warnings, folded; opened by the download they follow, or after two minutes.
       help = el("details", "welcome-fold");
+      help.hidden = outdated();
       const list = el("ol", "welcome-list-text");
       for (const key of HELP_KEYS[os]) list.append(el("li", null, t(key)));
       help.append(el("summary", null, t("setup_program_help_title")), list);
@@ -147,56 +120,30 @@ async function start() {
     return body;
   }
 
-  /** Step 1's text and status line. An outdated program: the line above the download says it, the
-   * polling goes on silently. */
+  /** Step 1's text and status line. A program too old: the text says it and leads to Settings in
+   * place of the download, the polling goes on silently. A recent one: the download stays in
+   * place, inactive, and the status line turns green. */
   function renderProgram() {
     // Older: it answers the extension (version), or it refuses the probe while the browser cannot start it.
-    const tooOld = outdated() || (status === "no-host" && refused);
-    programText.textContent = t(updating || tooOld ? "program_outdated" : "welcome_step_program_text");
-    statusLine.hidden = tooOld;
-    statusText.textContent = t(
-      status === "connected" ? "setup_program_ok" : !late ? "setup_program_waiting" : help ? "welcome_program_late_help" : "welcome_program_late",
-    );
-    statusLine.dataset.state = status === "connected" ? "ok" : "waiting";
-    if (status === "connected") sandboxNote.hidden = true;
+    const tooOld = outdated() || (status === "no-host" && probe.finding === "outdated");
+    const ok = ready();
+    // A browser that cannot start the program: installing it again would change nothing.
+    const sandboxed = status !== "connected" && probe.finding === "sandboxed";
+    programText.replaceChildren(t(tooOld ? "program_outdated" : "welcome_step_program_text"));
+    if (tooOld) programText.append(" ", update);
+    get.hidden = tooOld || sandboxed;
+    get.inert = ok;
+    get.classList.toggle("is-done", ok);
+    if (help) help.hidden = tooOld || sandboxed;
+    statusLine.hidden = tooOld || sandboxed;
+    statusText.textContent = t(ok ? "welcome_program_installed" : !late ? "setup_program_waiting" : help ? "welcome_program_late_help" : "welcome_program_late");
+    statusLine.dataset.state = ok ? "ok" : "waiting";
+    statusLine.classList.toggle("status-ok", ok);
+    signal.className = ok ? "status-dot" : "welcome-spinner";
+    sandboxNote.hidden = !sandboxed;
   }
 
-  const view = updating ? mountUpdate() : mountSteps();
-
-  // --- #update: step 1 alone, in an open card under the page's title, then its end ---
-  function mountUpdate() {
-    const section = el("section", "welcome-step welcome-update");
-    section.dataset.state = "current";
-    section.setAttribute("aria-labelledby", "welcomeTitle");
-    const program = programBody();
-    const done = el("div", "welcome-body welcome-update-done");
-    const doneText = el("p", "welcome-step-text");
-    doneText.setAttribute("role", "status");
-    const back = el("button", "c-button c-button--primary", t("welcome_update_back"));
-    back.type = "button";
-    back.addEventListener("click", () =>
-      api.tabs
-        .getCurrent()
-        .then((tab) => tab && api.tabs.remove(tab.id))
-        .catch(() => {}),
-    );
-    done.append(doneText, back);
-    const panel = el("div", "welcome-panel");
-    panel.append(program, done);
-    section.append(panel);
-    document.getElementById("welcomeSteps").append(section);
-    // Asked for a step: the first run, from that step.
-    addEventListener("hashchange", () => location.reload());
-    return {
-      render() {
-        renderProgram();
-        program.hidden = ready();
-        done.hidden = !ready();
-        if (ready()) doneText.textContent = t("welcome_update_done", [version]);
-      },
-      onStatus() {},
-    };
-  }
+  const view = mountSteps();
 
   // --- The first run: one accordion ---------------------------------------------
   function mountSteps() {
@@ -293,7 +240,6 @@ async function start() {
     }
 
     addEventListener("hashchange", () => {
-      if (location.hash === "#update") return location.reload();
       const i = takeHashStep();
       if (i < 0) return;
       go(i);
@@ -351,7 +297,7 @@ async function start() {
   api.runtime.onMessage.addListener((message) => {
     if (message?.type !== "coati:status") return;
     setStatus(message.state, message.version);
-    if (message.state === "no-host") probeProgram();
+    if (message.state === "no-host") probe.run();
   });
   // coati:panel-ready makes the worker try to connect: asked at once, then
   // every POLL_MS until a recent enough program answers.

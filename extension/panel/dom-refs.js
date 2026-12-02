@@ -12,7 +12,6 @@ export const els = {
   modelMenu: document.getElementById("modelMenu"),
   connectionBanner: document.getElementById("connectionBanner"),
   connectionBannerText: document.getElementById("connectionBannerText"),
-  connectCoati: document.getElementById("connectCoati"),
   installProgram: document.getElementById("installProgram"),
   updateProgram: document.getElementById("updateProgram"),
   connectionBannerRetry: document.getElementById("connectionBannerRetry"),

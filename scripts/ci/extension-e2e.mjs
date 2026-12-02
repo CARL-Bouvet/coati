@@ -485,7 +485,12 @@ try {
     writeManifests();
     await brokerKeyWritten();
     await waitFor(async () => (await openStep()) === 1, 20_000, "the access step opening by itself").catch(welcomeFailure);
-    pass("program detected with no click: the welcome tab moved on to the access step");
+    const programStep = await welcome.evaluate(() => ({
+      faded: document.querySelector(".welcome-get")?.inert === true,
+      green: document.querySelector(".welcome-status")?.classList.contains("status-ok") === true,
+    }));
+    if (!programStep.faded || !programStep.green) throw new Error(`program step once detected: ${JSON.stringify(programStep)}`);
+    pass("program detected with no click: the command faded under the green line, the welcome tab moved on to the access step");
 
     // Sign in with ChatGPT from the welcome tab: the browser tab is held on a stub (the real site is
     // never reached), the redirect goes to the broker, and the tokens stay in the broker's own file.
@@ -716,9 +721,9 @@ try {
     pass(`no ChatGPT token in chrome.storage.local/session or in ${consoleLines.length} console messages`);
 
     // The older program installed (OLD_RELEASE, its manifest written): the open service says so with
-    // its Update instead of an empty list, and Update opens the welcome tab on the update alone; once
-    // the current program replaces it, the tab says it is up to date and « Back » closes it, nothing
-    // else replayed.
+    // its Update instead of an empty list, and Update leads to Settings' local program line, which
+    // gives the update for this system (Linux here: the install command); once the current program
+    // replaces it, the line says it is connected, no setting changed.
     const CURRENT = JSON.parse(readFileSync(path.join(ROOT, "broker/package.json"), "utf8")).version;
     const installProgram = async (bin) => {
       await stopProgram();
@@ -739,52 +744,59 @@ try {
     await waitFor(() => updateLine.isVisible(), 15_000, "the update line in the open service").catch(blockFailure);
     const choice = await openRouter.locator(".ax-choice").evaluate((node) => ({ shown: !node.hidden, models: node.querySelectorAll(".ax-radio").length }));
     if (choice.shown && choice.models === 0) throw new Error("an empty model list next to the update line");
-    if (!says(await options.locator("#setupProgram").innerText(), "setup_program_line_outdated")) throw new Error("Settings does not say the program needs an update");
+    if (!says(await options.locator("#setupProgram").innerText(), "common_status_outdated")) throw new Error("Settings does not say the program needs an update");
     await waitFor(() => page.locator("#updateProgram").isVisible(), 15_000, "the panel's Update button");
     pass(`${OLD_RELEASE} program installed: the open service shows the update line (no empty list), Settings and the panel say it`);
 
     const savedBefore = JSON.parse(readFileSync(configPath, "utf8"));
-    const findUpdate = () => ctx.pages().find((p) => p.url().endsWith("/welcome/welcome.html#update"));
-    const updateShape = () =>
-      findUpdate()?.evaluate(() => ({
-        title: document.querySelector(".welcome-update") && document.getElementById("welcomeTitle")?.textContent,
-        sections: document.querySelectorAll("#welcomeSteps > *").length,
-        others: document.querySelectorAll(".welcome-list, .welcome-toggle, .ax").length,
-        program: Boolean(document.querySelector(".welcome-update .welcome-program")?.offsetParent),
-        done: document.querySelector(".welcome-update-done")?.offsetParent ? document.querySelector(".welcome-update-done").innerText : null,
-      }));
-    const updateFailure = async (err) => {
-      const text = await findUpdate()?.locator("body").innerText().catch(() => "?");
-      throw new Error(`${err.message}\ntabs: ${ctx.pages().map((p) => p.url()).join(" | ")}\n--- update tab ---\n${(text ?? "none").slice(-600)}\n--- broker log ---\n${brokerLogTail()}`);
+    const findLine = () => ctx.pages().find((p) => p.url().endsWith("/options.html#setup-program"));
+    const lineFailure = (from) => async (err) => {
+      const text = await from()?.locator("#setup-program").innerText().catch(() => "?");
+      throw new Error(`${err.message}\ntabs: ${ctx.pages().map((p) => p.url()).join(" | ")}\n--- program line ---\n${text ?? "none"}\n--- broker log ---\n${brokerLogTail()}`);
     };
-    const updateOnly = (shape) => says(shape?.title, "welcome_update_title", true) && shape.sections === 1 && shape.others === 0;
+    // The line's update in view: the install command, and no install link.
+    const showsUpdate = async (from) => {
+      const shown = await from.evaluate(() => {
+        const section = document.getElementById("setup-program");
+        const box = section.getBoundingClientRect();
+        const command = section.querySelector(".setup-update .setup-command-text");
+        return Boolean(command?.offsetParent) && command.textContent.includes("getcoati.com/install.sh") && box.top < innerHeight && box.bottom > 0;
+      });
+      return shown && !says(await from.locator("#setupProgram").innerText(), "program_install");
+    };
+    const settingsTabs = () => ctx.pages().filter((p) => p.url().includes("/options.html")).length;
+    const tabsBefore = settingsTabs();
     await updateLine.locator("a").click();
-    await waitFor(async () => {
-      const shape = await updateShape().catch(() => null);
-      return updateOnly(shape) && shape.program && shape.done === null;
-    }, 15_000, "the welcome tab on the update alone").catch(updateFailure);
-    const updateTab = findUpdate();
-    const updateErrors = [];
-    updateTab.on("pageerror", (e) => updateErrors.push(String(e)));
-    // The panel's Update brings the same tab back, still on the update.
+    await waitFor(() => showsUpdate(options), 10_000, "Settings scrolled to its program line's update").catch(lineFailure(() => options));
+    if (settingsTabs() !== tabsBefore) throw new Error("the access block's Update in Settings opened another tab");
     await page.locator("#updateProgram").click();
-    await waitFor(async () => updateOnly(await updateShape().catch(() => null)), 10_000, "the panel's Update on the same tab").catch(updateFailure);
-    const welcomeTabs = ctx.pages().filter((p) => p.url().includes("/welcome/welcome.html"));
-    if (welcomeTabs.length !== 1) throw new Error(`Update should reuse the welcome tab, found: ${welcomeTabs.map((p) => p.url()).join(" | ")}`);
-    pass("Update (access block, then panel) opens the one welcome tab on the update alone: its title, the program's download, no other step");
+    await waitFor(async () => Boolean(findLine()) && (await showsUpdate(findLine()).catch(() => false)), 15_000, "the panel's Update on Settings' program line").catch(lineFailure(findLine));
+    const lineTab = findLine();
+    const lineErrors = [];
+    lineTab.on("pageerror", (e) => lineErrors.push(String(e)));
+    pass("Update (access block in Settings, then panel) leads to Settings' program line, which gives the install command to update it");
 
     await installProgram(BINARY);
-    await waitFor(async () => {
-      const shape = await updateShape().catch(() => null);
-      return updateOnly(shape) && !shape.program && shape.done?.includes(CURRENT) && says(shape.done, "welcome_update_back");
-    }, 30_000, "the update tab saying the program is up to date").catch(updateFailure);
+    await waitFor(async () => (await connectedVersion()) === CURRENT, 30_000, `the ${CURRENT} program connected`).catch(lineFailure(() => lineTab));
+    // Its update stays in place, faded and inert, under a green line that says it worked.
+    const updatedLook = () =>
+      lineTab.evaluate(() => {
+        const means = document.querySelector("#setup-program .setup-update");
+        const line = document.querySelector("#setup-program .status-ok");
+        return { faded: Boolean(means?.offsetParent) && means.inert && means.classList.contains("is-done"), line: line?.offsetParent ? line.textContent : "" };
+      });
+    await waitFor(
+      async () => {
+        const look = await updatedLook();
+        return says(await lineTab.locator("#setupProgram").innerText(), "common_status_connected") && look.faded && says(look.line, "setup_program_updated", true);
+      },
+      15_000,
+      "the program line saying it is connected, its update faded under the green line",
+    ).catch(lineFailure(() => lineTab));
     const savedAfter = JSON.parse(readFileSync(configPath, "utf8"));
-    if (["provider", "baseUrl", "model"].some((k) => savedAfter[k] !== savedBefore[k])) throw new Error("the update tab changed a setting");
-    const welcomeStep = await options.evaluate(() => chrome.storage.local.get("coati:welcomeStep"));
-    if ("coati:welcomeStep" in welcomeStep) throw new Error("the update tab stored a welcome step");
-    await Promise.all([updateTab.waitForEvent("close", { timeout: 10_000 }), updateTab.locator(".welcome-update-done button").click()]);
-    if (updateErrors.length) throw new Error(`update tab errors:\n${updateErrors.join("\n")}`);
-    pass(`program back to ${CURRENT}: the tab says it is up to date, no step replayed, no setting written, « Back » closed it`);
+    if (["provider", "baseUrl", "model"].some((k) => savedAfter[k] !== savedBefore[k])) throw new Error("the update changed a setting");
+    if (lineErrors.length) throw new Error(`program line tab errors:\n${lineErrors.join("\n")}`);
+    pass(`program back to ${CURRENT}: the program line says it is connected, its update faded under the green line, no setting changed`);
   }
   console.log("== scripts/ci/extension-e2e.mjs: ALL PASS ==");
 } catch (err) {

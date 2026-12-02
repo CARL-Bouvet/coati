@@ -36,13 +36,13 @@
     "message": "OpenAI-compatible"
   },
   "common_status_connected": {
-    "message": "Connected"
+    "message": "Local program connected"
   },
   "common_status_connecting": {
     "message": "Connecting…"
   },
   "common_status_disconnected": {
-    "message": "Disconnected"
+    "message": "Local program stopped"
   },
   "common_status_no_token": {
     "message": "No token"
@@ -626,8 +626,8 @@
   "panel_status_pairing_retry": {
     "message": "Retrying…"
   },
-  "panel_banner_no_host": {
-    "message": "Coati can't find its local program on this computer. Install it, or use manual pairing if your browser is a Flatpak or a Snap."
+  "panel_status_connected": {
+    "message": "Connected"
   },
   "panel_banner_pairing_retry": {
     "message": "The local program refused the connection. Retrying…"
@@ -637,9 +637,6 @@
   },
   "panel_banner_broker_untrusted": {
     "message": "Another program is answering in place of Coati's own, and couldn't prove it's trustworthy. Nothing was sent to it. Close that program, or restart Coati's local program, then try again."
-  },
-  "panel_banner_disconnected": {
-    "message": "Coati's local program isn't responding. Open it on your computer, then click Retry."
   },
   "panel_provider_ready": {
     "message": "ready"
@@ -839,17 +836,8 @@
   "panel_first_run_title": {
     "message": "Getting started with Coati"
   },
-  "panel_first_run_program_ok": {
-    "message": "Local program detected"
-  },
-  "panel_first_run_program_missing": {
-    "message": "Local program not found"
-  },
   "panel_first_run_program_pending": {
     "message": "Looking for the local program…"
-  },
-  "panel_first_run_program_action": {
-    "message": "Download the program"
   },
   "panel_first_run_model_ok": {
     "message": "Model connected"
@@ -959,9 +947,6 @@
   },
   "options_model_help": {
     "message": "The model that answers your requests. This choice is saved by the local program, on this machine."
-  },
-  "options_model_disconnected": {
-    "message": "The local program isn't responding: open it on your computer, then come back to this page to see or change the model."
   },
   "options_model_name_label": {
     "message": "Model name"
@@ -1392,9 +1377,6 @@
   "setup_intro_local_program": {
     "message": "The local program, installed with Coati on this computer, connects your browser to that model."
   },
-  "setup_not_connected": {
-    "message": "The local program isn't responding: the checks will work again as soon as it is running."
-  },
   "setup_choose": {
     "message": "Where should the model run?"
   },
@@ -1785,9 +1767,6 @@
   "prompts_banner_no_token": {
     "message": "Local program not connected — open the extension's settings to pair it."
   },
-  "prompts_banner_disconnected": {
-    "message": "The local program isn't responding — open it on your computer, then come back to this page to see or edit your prompts."
-  },
   "prompts_all_sites_heading": {
     "message": "On all sites"
   },
@@ -1919,15 +1898,6 @@
   },
   "model_pill_none": {
     "message": "No model"
-  },
-  "model_pill_stale_broker": {
-    "message": "Restart the local program"
-  },
-  "model_pill_stale_broker_label": {
-    "message": "Local program older than the extension. Open the menu."
-  },
-  "model_menu_stale_broker_line": {
-    "message": "The local program is older than the extension: restart it to see and change the model."
   },
   "panel_status_action_hint": {
     "message": "Click to change model."
@@ -2210,36 +2180,11 @@
   "panel_search_pages_title": {
     "message": "Pages opened"
   },
-  "setup_program_line_ok": {
-    "message": "Local program: connected"
-  },
-  "setup_program_line_missing": {
-    "message": "Local program: not found"
-  },
-  "setup_program_line_outdated": {
-    "message": "Local program: needs an update"
-  },
   "program_outdated": {
-    "message": "The local program is too old for this version of Coati: update it."
+    "message": "The local program is too old for this version of Coati."
   },
   "program_update": {
     "message": "Update"
-  },
-  "panel_banner_program_outdated": {
-    "message": "Update the local program"
-  },
-  "welcome_update_title": {
-    "message": "Update the local program"
-  },
-  "welcome_update_done": {
-    "message": "The local program is up to date (version $VERSION$).",
-    "placeholders": { "version": { "content": "$1", "example": "0.1.6" } }
-  },
-  "welcome_update_back": {
-    "message": "Back"
-  },
-  "setup_program_install_link": {
-    "message": "Install the program"
   },
   "setup_program_download_windows": {
     "message": "Download for Windows"
@@ -2285,9 +2230,6 @@
   },
   "setup_program_waiting": {
     "message": "Waiting for the program…"
-  },
-  "setup_program_ok": {
-    "message": "The program answers. Next, the model."
   },
   "runlog_title": {
     "message": "Coati · run"
@@ -2472,5 +2414,32 @@
   },
   "runlog_declined_failed": {
     "message": "It failed"
+  },
+  "setup_program_updated": {
+    "message": "Local program up to date and connected"
+  },
+  "setup_program_update_command": {
+    "message": "To update the local program, paste this command into a terminal, then press Enter:"
+  },
+  "setup_program_update_download": {
+    "message": "To update the local program, download the new version and open it:"
+  },
+  "common_status_outdated": {
+    "message": "Local program too old"
+  },
+  "common_status_sandboxed": {
+    "message": "Browser not supported"
+  },
+  "program_missing": {
+    "message": "Coati cannot find its local program on this computer."
+  },
+  "program_stopped": {
+    "message": "The local program is installed but does not answer. It starts with your session: log out, then log back in."
+  },
+  "program_install": {
+    "message": "Install the local program"
+  },
+  "welcome_program_installed": {
+    "message": "Local program installed and connected"
   }
 }

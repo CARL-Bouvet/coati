@@ -6,6 +6,11 @@
 (function () {
   "use strict";
 
+  // Two failed starts of the program (two "no-host" pushes), each followed by the probe (lib/program-probe.js).
+  var PROBE_STEPS = [
+    { type: "broker-message", message: { type: "coati:status", state: "no-host" }, delayMs: 100 },
+    { type: "broker-message", message: { type: "coati:status", state: "no-host" }, delayMs: 400 },
+  ];
   var OLLAMA_UP = { provider: "ollama", state: "ok" };
   var ollamaModels = {
     current: { provider: "ollama", model: null },
@@ -248,11 +253,15 @@
     "linux-firefox": welcome({ platform: LINUX, gecko: true }),
     other: welcome({ platform: null }),
     connected: welcome({ status: "connected", step: "program" }),
-    // The program answers without a version (older than the extension): the step stays to do.
+    // The program just installed (Linux), its step still open: the command stays, faded, under the green line.
+    "program-installed": welcome({ status: "connected", step: "program", platform: LINUX }),
+    // The program answers without a version (older than the extension): the step stays to do and
+    // leads to Settings' update.
     "program-outdated": Object.assign(welcome({ status: "connected", step: "program" }), { programVersion: null }),
-    // #update (the Update buttons): the older program's update alone, then its end once it is current.
-    update: Object.assign(welcome({ status: "connected", platform: LINUX }), { programVersion: "0.0.1", labHash: "update" }),
-    "update-done": Object.assign(welcome({ status: "connected", platform: LINUX }), { labHash: "update" }),
+    // A program listens that this browser cannot start (Linux): it answers the probe (a Snap or Flatpak
+    // browser, the sandbox note) or refuses it (0.1.5, too old).
+    "program-sandboxed": Object.assign(welcome({ platform: LINUX }), { labProbeReply: "probe-ok", autoAction: { steps: PROBE_STEPS } }),
+    "program-outdated-refused": Object.assign(welcome({ platform: LINUX }), { labProbeReply: "error", autoAction: { steps: PROBE_STEPS } }),
     "connected-next": welcome({ status: "connected" }),
     first: welcome({ status: "connected", step: "first" }),
     theme: welcome({ status: "connected", step: "theme" }),

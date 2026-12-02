@@ -93,8 +93,17 @@ describe("firstRunChecks (T51)", () => {
   });
 
   test("still connecting: program pending", () => {
-    for (const s of ["connecting", "disconnected", "unknown", "handshake-timeout"]) {
+    for (const s of ["connecting", "unknown", "handshake-timeout"]) {
       expect(firstRunChecks({ ...facts, connState: s }).program).toBe("pending");
+    }
+  });
+
+  test("stopped, too old, or a browser that cannot start it: told, not done", () => {
+    for (const [s, told] of [["disconnected", "stopped"], ["outdated", "outdated"], ["sandboxed", "sandboxed"]]) {
+      const c = firstRunChecks({ ...facts, connState: s });
+      expect(c.program).toBe(told);
+      expect(markFor(c.program)).toBe("missing");
+      expect(c.model).toBe("waiting");
     }
   });
 

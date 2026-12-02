@@ -18,7 +18,7 @@ import { groupModels, readHost, sameModel, shortModelName } from "./model-list.j
 import { accessFamilies, formatUsdRange, localChoice, onlineChoice, serviceRange, serviceState } from "./model-choice.js";
 import { createModelChoice } from "./model-chooser.js";
 import { OLLAMA, ONLINE_PROVIDERS, keyStoredFor, serviceText } from "./setup-data.js";
-import { openWelcome } from "./welcome-tab.js";
+import { openProgramUpdate } from "./program-download.js";
 
 // A failed check of a saved key or session, by settings.test `code` or provider.status `reason`.
 const CHECK_STATE = {
@@ -92,11 +92,12 @@ function catalogOf(source) {
  * @param {(payload: object) => void} opts.send   one client message to the local program
  * @param {() => string} opts.newId
  * @param {boolean} [opts.titled]  the block's own title (false: the page's heading already says it)
+ * @param {() => void} [opts.onProgramUpdate]  an older program's « Update » (default: Settings' local program line, in a new tab)
  * @returns {{ element: HTMLElement, onStatus(connected: boolean, outdated?: boolean): void, onBrokerMessage(reply: object): void,
  *   openFamily(id: "local"|"free"|"paid"): void, pickedForUser(model: string): boolean }}
  *   `pickedForUser`: the block chose that model itself (a fresh install's only one that fits)
  */
-export function mountAccessBlock({ send, newId, titled = true }) {
+export function mountAccessBlock({ send, newId, titled = true, onProgramUpdate = openProgramUpdate }) {
   let connected = false;
   // The program answers but is older than this extension: ChatGPT's sign-in can only fail, and a
   // service's models may not come.
@@ -502,7 +503,7 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     });
   }
 
-  /** An older program: the way to update it (the welcome tab's update), one per open service. */
+  /** An older program: the way to update it (onProgramUpdate), one per open service. */
   function programUpdateLine() {
     if (view.update) return view.update;
     view.update = el("p", "ax-conn-note ax-update", t("program_outdated"));
@@ -510,7 +511,7 @@ export function mountAccessBlock({ send, newId, titled = true }) {
     update.href = "#";
     update.addEventListener("click", (event) => {
       event.preventDefault();
-      openWelcome("update");
+      onProgramUpdate();
     });
     view.update.append(" ", update);
     return view.update;

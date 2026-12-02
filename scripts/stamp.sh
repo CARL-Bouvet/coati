@@ -55,6 +55,7 @@ FILES=(
   "lib/oauth-sign-in.js"
   "lib/open-guard.js"
   "lib/program-download.js"
+  "lib/program-probe.js"
   "lib/provider-data.js"
   "lib/provider-prices.js"
   "lib/search-results.js"

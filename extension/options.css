@@ -376,17 +376,20 @@ kbd {
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
-/* --- "Speed up Ollama" (options-setup.js) and the "needs a model" lines -- */
+/* --- "Speed up Ollama" (options-setup.js), the program's update
+ * (options/program-step.js) and the "needs a model" lines -- */
 
 .setup-intro,
-.setup-speedup-os {
+.setup-speedup-os,
+.setup-update {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
 }
 
-.setup-speedup-os { gap: var(--space-2); }
+.setup-speedup-os,
+.setup-update { gap: var(--space-2); }
 
 .setup-links,
 .setup-env-row {

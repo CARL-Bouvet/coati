@@ -13,6 +13,7 @@
 // lib/browser-compat.js) so this file works unmodified on both.
 
 import { api } from "../lib/browser-compat.js";
+import { PROGRAM_ANSWERED_KEY } from "../lib/program-probe.js";
 import { requestBrokerKeyFromHost } from "../lib/native-host.js";
 import { t } from "../lib/i18n.js";
 import { SUPPORTED_LANGS, UI_LANG_AUTO, UI_LANG_STORAGE_KEY } from "../lib/ui-lang.js";
@@ -294,6 +295,8 @@ let lastHelloVersion = null;
 
 function setState(next) {
   wsState = next;
+  // A fact for every page (lib/program-probe.js programState()): a program that answered once is stopped, not missing.
+  if (next === "connected") Promise.resolve().then(() => api.storage.local.set({ [PROGRAM_ANSWERED_KEY]: true })).catch(() => {});
   if (wsState !== "connected") {
     lastHelloFeatures = [];
     lastHelloVersion = null;

@@ -16,6 +16,11 @@
     return out.join(" ");
   }
 
+  // Two failed starts of the program (two "no-host" pushes), each followed by the probe (lib/program-probe.js).
+  var PROBE_STEPS = [
+    { type: "broker-message", message: { type: "coati:status", state: "no-host" }, delayMs: 100 },
+    { type: "broker-message", message: { type: "coati:status", state: "no-host" }, delayMs: 400 },
+  ];
   var EXTREME_PARAGRAPH =
     "Le programme local reste local et n'expose jamais votre historique à un tiers, ce qui signifie que " +
     "chaque échange demeure sur cette machine, chiffré nulle part sur le disque mais jamais " +
@@ -1176,6 +1181,38 @@
       faviconUrl: FAVICON,
       storageLocal: { "coati:conversation": [], "coati:attachPage": null },
       prompts: [],
+    },
+
+    // Programme local arrêté : il a déjà répondu (premiers pas faits), il ne répond plus.
+    "program-stopped": {
+      status: "disconnected",
+      tab: null,
+      faviconUrl: FAVICON,
+      storageLocal: { "coati:conversation": [], "coati:attachPage": null, "coati:firstRunDone": true, "coati:modelEverAnswered": true },
+      prompts: [],
+    },
+
+    // Navigateur non pris en charge (Snap, Flatpak) : le programme répond à la sonde, ce
+    // navigateur ne peut pas le lancer ; deux échecs de lancement, deux réponses.
+    "program-sandboxed": {
+      status: "no-host",
+      labProbeReply: "probe-ok",
+      tab: null,
+      faviconUrl: FAVICON,
+      storageLocal: { "coati:conversation": [], "coati:attachPage": null },
+      prompts: [],
+      autoAction: { steps: PROBE_STEPS },
+    },
+
+    // Programme 0.1.5 que ce navigateur ne peut pas lancer : il refuse la sonde, donc trop ancien.
+    "program-outdated-refused": {
+      status: "no-host",
+      labProbeReply: "error",
+      tab: null,
+      faviconUrl: FAVICON,
+      storageLocal: { "coati:conversation": [], "coati:attachPage": null },
+      prompts: [],
+      autoAction: { steps: PROBE_STEPS },
     },
 
     // Extrême : nom de site (hôte) de 60 caractères, réponse ~2500 mots, URL

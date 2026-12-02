@@ -29,6 +29,11 @@
 
   // Common ground for every guide state: page opened at #setup, a Windows
   // machine whose browser reports 8 GB, settings.set echoed like the broker.
+  // Two failed starts of the program (two "no-host" pushes), each followed by the probe (lib/program-probe.js).
+  var PROBE_STEPS = [
+    { type: "broker-message", message: { type: "coati:status", state: "no-host" }, delayMs: 100 },
+    { type: "broker-message", message: { type: "coati:status", state: "no-host" }, delayMs: 400 },
+  ];
   function guide(extra) {
     return Object.assign(
       {
@@ -234,8 +239,30 @@
     // Program line of the Settings page (options.html#setup-program).
     "setup-program-missing": guide({ status: "no-host", labHash: "setup-program" }),
     "setup-program-connected": guide({ status: "connected", labHash: "setup-program" }),
-    // hello-ok without a version: a program older than the extension.
-    "setup-program-outdated": guide({ status: "connected", labHash: "setup-program", programVersion: null }),
+    // Installed (it answered this browser before), not answering: the line and why, under it.
+    "setup-program-stopped": guide({ status: "disconnected", labHash: "setup-program", storageLocal: { "coati:retentionDays": 30, "coati:programAnswered": true } }),
+    // A program listens that this browser cannot start: it answers the probe (a Snap or Flatpak
+    // browser) or refuses it (0.1.5, too old: the update, as for "setup-program-outdated").
+    "setup-program-sandboxed": guide({ status: "no-host", labHash: "setup-program", labProbeReply: "probe-ok", autoAction: { steps: PROBE_STEPS } }),
+    "setup-program-outdated-refused": guide({
+      status: "no-host",
+      labHash: "setup-program",
+      labProbeReply: "error",
+      labPlatformInfo: { os: "linux", arch: "x86-64" },
+      autoAction: { steps: PROBE_STEPS },
+    }),
+    // hello-ok without a version: a program older than the extension, and the way to update it
+    // (Linux: the install command; Windows: the installer).
+    "setup-program-outdated": guide({ status: "connected", labHash: "setup-program", programVersion: null, labPlatformInfo: { os: "linux", arch: "x86-64" } }),
+    "setup-program-outdated-windows": guide({ status: "connected", labHash: "setup-program", programVersion: null, labPlatformInfo: { os: "win", arch: "x86-64" } }),
+    // Updated while the page is open (a recent version answers): the command stays, faded, under the green line.
+    "setup-program-updated": guide({
+      status: "connected",
+      labHash: "setup-program",
+      programVersion: null,
+      labPlatformInfo: { os: "linux", arch: "x86-64" },
+      autoAction: steps({ type: "broker-message", message: { type: "coati:status", state: "connected", version: "0.1.0-lab" }, delayMs: 300 }),
+    }),
 
     // First screen, nothing set up: both sides idle, half and half.
     "setup-first": guide({}),

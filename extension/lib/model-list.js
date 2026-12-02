@@ -461,13 +461,13 @@ export function renderModelList(container, reply, opts) {
 export function renderStaleBrokerMenu(container, { t, onOpenSettings }) {
   container.replaceChildren();
 
-  const note = el("button", "model-list-note", t("model_menu_stale_broker_line"));
+  const note = el("button", "model-list-note", t("program_outdated"));
   note.type = "button";
   note.setAttribute("role", "menuitem");
   note.setAttribute("aria-disabled", "true");
   note.tabIndex = -1;
 
-  const settingsButton = el("button", "c-row model-item model-item--add", t("panel_open_settings"));
+  const settingsButton = el("button", "c-row model-item model-item--add", t("program_update"));
   settingsButton.type = "button";
   settingsButton.setAttribute("role", "menuitem");
   settingsButton.tabIndex = -1;

@@ -36,13 +36,13 @@
     "message": "Compatible OpenAI"
   },
   "common_status_connected": {
-    "message": "Connecté"
+    "message": "Programme local connecté"
   },
   "common_status_connecting": {
     "message": "Connexion…"
   },
   "common_status_disconnected": {
-    "message": "Déconnecté"
+    "message": "Programme local arrêté"
   },
   "common_status_no_token": {
     "message": "Pas de jeton"
@@ -626,8 +626,8 @@
   "panel_status_pairing_retry": {
     "message": "Nouvelle tentative en cours…"
   },
-  "panel_banner_no_host": {
-    "message": "Coati ne trouve pas son programme local sur cet ordinateur. Installez-le, ou utilisez l'appairage manuel si votre navigateur est un Flatpak ou un Snap."
+  "panel_status_connected": {
+    "message": "Connecté"
   },
   "panel_banner_pairing_retry": {
     "message": "Le programme local a refusé la connexion. Nouvelle tentative en cours…"
@@ -637,9 +637,6 @@
   },
   "panel_banner_broker_untrusted": {
     "message": "Un autre programme répond à la place de celui de Coati, sans prouver qu'il est fiable. Rien ne lui a été envoyé. Fermez ce programme, ou redémarrez celui de Coati, puis réessayez."
-  },
-  "panel_banner_disconnected": {
-    "message": "Le programme local de Coati ne répond pas. Ouvrez-le sur votre ordinateur, puis cliquez sur Réessayer."
   },
   "panel_provider_ready": {
     "message": "prêt"
@@ -839,17 +836,8 @@
   "panel_first_run_title": {
     "message": "Premiers pas avec Coati"
   },
-  "panel_first_run_program_ok": {
-    "message": "Programme local détecté"
-  },
-  "panel_first_run_program_missing": {
-    "message": "Programme local introuvable"
-  },
   "panel_first_run_program_pending": {
     "message": "Recherche du programme local…"
-  },
-  "panel_first_run_program_action": {
-    "message": "Télécharger le programme"
   },
   "panel_first_run_model_ok": {
     "message": "Modèle connecté"
@@ -959,9 +947,6 @@
   },
   "options_model_help": {
     "message": "Le modèle qui répond à vos demandes. Ce choix est enregistré par le programme local, sur cette machine."
-  },
-  "options_model_disconnected": {
-    "message": "Le programme local ne répond pas : ouvrez-le sur votre ordinateur, puis revenez sur cette page pour voir ou changer le modèle."
   },
   "options_model_name_label": {
     "message": "Nom du modèle"
@@ -1392,9 +1377,6 @@
   "setup_intro_local_program": {
     "message": "Le programme local, installé avec Coati sur cet ordinateur, fait le lien entre votre navigateur et ce modèle."
   },
-  "setup_not_connected": {
-    "message": "Le programme local ne répond pas : les vérifications reprendront dès qu'il sera lancé."
-  },
   "setup_choose": {
     "message": "Où le modèle doit-il tourner ?"
   },
@@ -1785,9 +1767,6 @@
   "prompts_banner_no_token": {
     "message": "Programme local non connecté — ouvrez les réglages de l'extension pour l'appairer."
   },
-  "prompts_banner_disconnected": {
-    "message": "Le programme local ne répond pas — ouvrez-le sur votre ordinateur, puis revenez sur cette page pour voir ou modifier vos prompts."
-  },
   "prompts_all_sites_heading": {
     "message": "Sur tous les sites"
   },
@@ -1919,15 +1898,6 @@
   },
   "model_pill_none": {
     "message": "Aucun modèle"
-  },
-  "model_pill_stale_broker": {
-    "message": "Programme local à redémarrer"
-  },
-  "model_pill_stale_broker_label": {
-    "message": "Programme local plus ancien que l'extension. Ouvrir le menu."
-  },
-  "model_menu_stale_broker_line": {
-    "message": "Le programme local est plus ancien que l'extension : redémarrez-le pour voir et changer le modèle."
   },
   "panel_status_action_hint": {
     "message": "Cliquer pour changer de modèle."
@@ -2210,36 +2180,11 @@
   "panel_search_pages_title": {
     "message": "Pages ouvertes"
   },
-  "setup_program_line_ok": {
-    "message": "Programme local : connecté"
-  },
-  "setup_program_line_missing": {
-    "message": "Programme local : introuvable"
-  },
-  "setup_program_line_outdated": {
-    "message": "Programme local : à mettre à jour"
-  },
   "program_outdated": {
-    "message": "Le programme local est trop ancien pour cette version de Coati : mettez-le à jour."
+    "message": "Le programme local est trop ancien pour cette version de Coati."
   },
   "program_update": {
     "message": "Mettre à jour"
-  },
-  "panel_banner_program_outdated": {
-    "message": "Mettez à jour le programme local"
-  },
-  "welcome_update_title": {
-    "message": "Mettre à jour le programme local"
-  },
-  "welcome_update_done": {
-    "message": "Le programme local est à jour (version $VERSION$).",
-    "placeholders": { "version": { "content": "$1", "example": "0.1.6" } }
-  },
-  "welcome_update_back": {
-    "message": "Retour"
-  },
-  "setup_program_install_link": {
-    "message": "Installer le programme"
   },
   "setup_program_download_windows": {
     "message": "Télécharger pour Windows"
@@ -2285,9 +2230,6 @@
   },
   "setup_program_waiting": {
     "message": "En attente du programme…"
-  },
-  "setup_program_ok": {
-    "message": "Le programme répond. Place au modèle."
   },
   "runlog_title": {
     "message": "Coati · déroulé"
@@ -2472,5 +2414,32 @@
   },
   "runlog_declined_failed": {
     "message": "Cela a échoué"
+  },
+  "setup_program_updated": {
+    "message": "Programme local à jour et connecté"
+  },
+  "setup_program_update_command": {
+    "message": "Pour mettre à jour le programme local, collez cette commande dans un terminal, puis appuyez sur Entrée :"
+  },
+  "setup_program_update_download": {
+    "message": "Pour mettre à jour le programme local, téléchargez la nouvelle version et ouvrez-la :"
+  },
+  "common_status_outdated": {
+    "message": "Programme local trop ancien"
+  },
+  "common_status_sandboxed": {
+    "message": "Navigateur non pris en charge"
+  },
+  "program_missing": {
+    "message": "Coati ne trouve pas son programme local sur cet ordinateur."
+  },
+  "program_stopped": {
+    "message": "Le programme local est installé mais ne répond pas. Il démarre avec votre session : fermez-la puis rouvrez-la."
+  },
+  "program_install": {
+    "message": "Installer le programme local"
+  },
+  "welcome_program_installed": {
+    "message": "Programme local installé et connecté"
   }
 }

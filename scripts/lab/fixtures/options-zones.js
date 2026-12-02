@@ -5,6 +5,8 @@ window.__COATI_LAB_ZONE_MAP__ = [
   { selector: ".page-head", zone: "R0", name: "Bandeau de titre", rank: "tertiary" },
   { selector: "#headerStatus", zone: "R0a", name: "Pastille d'état", rank: "secondary" },
   { selector: "#setup-program", zone: "R1", name: "Ligne du programme local", rank: "secondary" },
+  { selector: "#setup-program .setup-update", zone: "R1a", name: "Mise à jour du programme", rank: "primary" },
+  { selector: "#setup-program .status-ok:not(:empty)", zone: "R1b", name: "Programme à jour", rank: "secondary" },
   { selector: "#modelSection", zone: "R2", name: "Accès au modèle", rank: "primary" },
   { selector: "#accessMount .ax-menu", zone: "R2a", name: "Familles", rank: "secondary" },
   { selector: "#accessMount .ax-fam:not([inert])", zone: "R2b", name: "Services de la famille", rank: "primary" },

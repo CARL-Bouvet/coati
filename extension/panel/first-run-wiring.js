@@ -8,6 +8,7 @@ import { getUiLangState } from "../lib/i18n-page.js";
 import { currentLanguageName } from "../lib/language-selector.js";
 import { api } from "../lib/browser-compat.js";
 import { openWelcome } from "../lib/welcome-tab.js";
+import { openProgramUpdate } from "../lib/program-download.js";
 import { els } from "./dom-refs.js";
 import { panelState } from "./panel-state.js";
 import { suggestionsFor, siteKeyFor } from "../lib/suggestions.js";
@@ -28,7 +29,7 @@ import {
   MODEL_EVER_ANSWERED_KEY,
   MODEL_TUTORIAL_PATH,
 } from "./first-run.js";
-import { currentConnState, headerState, programIsOutdated, providerState } from "./model-status.js";
+import { currentConnState, programState, providerState } from "./model-status.js";
 import { AUTH_REQUIRED_TEXT } from "./recovery-blocks.js";
 import { currentTabId, langSelector } from "./panel.js";
 import { knownOrigin, currentPageUrl, currentFavIconUrl, redetectTab } from "./page-detect.js";
@@ -80,20 +81,15 @@ export function openModelTutorial() {
 }
 
 /** The first-run card's "program" step and the connection banner: the welcome tab's program step,
- * or its update while an older program answers. */
+ * or Settings' local program line while an older program answers. */
 export function openProgramTutorial() {
-  openWelcome(programIsOutdated ? "update" : "program");
+  if (programState(currentConnState) === "outdated") openProgramUpdate();
+  else openWelcome("program");
 }
 
 /** The first-run card's "model" step and the never-connected notice: the welcome tab's access step. */
 export function openAccessTutorial() {
   openWelcome("access");
-}
-
-/** The banner's "connect Coati": the welcome tab during the first run, Settings afterwards. */
-export function openConnectCoati() {
-  if (firstRunDone || panelState.modelEverAnswered) api.runtime.openOptionsPage();
-  else openWelcome("program");
 }
 
 /** Standalone notice shown while Coati has never gotten a real answer from a
@@ -234,7 +230,7 @@ export function renderFirstRun() {
     return;
   }
   const checks = firstRunChecks({
-    connState: headerState(currentConnState), // a program that never answered counts as missing
+    connState: programState(currentConnState), // a program that never answered counts as missing
     providerState,
     modelAnswered: panelState.modelAnswered,
   });
@@ -314,12 +310,14 @@ function firstRunStep(check, value, onAction) {
   label.append(statusName, text[value] ?? text[status]);
   body.appendChild(label);
 
-  if (status === "missing") {
+  // Stopped (the banner's Retry) or a browser that cannot start it: nothing to click here.
+  const actionText = value === "missing" ? text.action : value === "outdated" ? text.outdatedAction : null;
+  if (actionText) {
     const action = document.createElement("button");
     action.type = "button";
     // Installing the program comes before anything else: its button leads.
     action.className = `c-button c-button--small${check === "program" ? " c-button--primary" : ""} first-run-action`;
-    action.textContent = text.action;
+    action.textContent = actionText;
     action.addEventListener("click", onAction);
     body.appendChild(action);
   }

@@ -25,7 +25,6 @@ export const els = {
   setupProgram: document.getElementById("setupProgram"),
   // "Model"
   modelSection: document.getElementById("modelSection"),
-  modelDisconnected: document.getElementById("modelDisconnected"),
   setupIntro: document.getElementById("setupIntro"),
   currentModel: document.getElementById("currentModel"),
   currentModelName: document.getElementById("currentModelName"),
