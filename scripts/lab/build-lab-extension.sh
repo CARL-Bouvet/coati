@@ -31,21 +31,41 @@ cat >> "$OVERLAY" <<'JS'
 
 (function () {
   "use strict";
+  // Alt+Z or the corner button toggles the zones on every open Coati page (the
+  // others follow through the storage event); hidden zones leave no button behind.
+  var KEY = "coati-lab-zones";
+  var btn;
+  function shown() {
+    return localStorage.getItem(KEY) !== "0";
+  }
+  function paint() {
+    if (!btn) return;
+    btn.textContent = "Zones (Alt+Z)";
+    btn.style.display = shown() ? "" : "none";
+  }
+  function apply() {
+    paint();
+    window.dispatchEvent(new Event("coati-lab-zones-toggle"));
+  }
+  addEventListener("keydown", function (e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.key.toLowerCase() !== "z") return;
+    e.preventDefault();
+    localStorage.setItem(KEY, shown() ? "0" : "1");
+    apply();
+  }, true);
+  addEventListener("storage", function (e) {
+    if (e.key === KEY) apply();
+  });
   function mount() {
-    var btn = document.createElement("button");
+    btn = document.createElement("button");
     btn.type = "button";
     btn.id = "coati-lab-zones-toggle";
     btn.style.cssText =
       "position:fixed;right:6px;bottom:6px;z-index:2147483647;font:600 11px/16px system-ui,sans-serif;" +
       "padding:2px 8px;border-radius:3px;border:1px solid #666;background:#fff;color:#111;cursor:pointer;opacity:.85;";
-    function paint() {
-      btn.textContent = "Zones " + (localStorage.getItem("coati-lab-zones") !== "0" ? "✓" : "✗");
-    }
     btn.addEventListener("click", function () {
-      var on = localStorage.getItem("coati-lab-zones") === "0";
-      localStorage.setItem("coati-lab-zones", on ? "1" : "0");
-      paint();
-      window.dispatchEvent(new Event("coati-lab-zones-toggle"));
+      localStorage.setItem(KEY, "0");
+      apply();
     });
     paint();
     document.documentElement.appendChild(btn);
