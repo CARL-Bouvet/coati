@@ -704,7 +704,7 @@ describe("settings.test — model check", () => {
     await test_(true);
     await done;
     const file = join(dir, "model-checks.json");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readFileSync(file, "utf8")).not.toContain(key);
     expect(Object.keys(JSON.parse(readFileSync(file, "utf8"))[base].models).sort()).toEqual(["gem-busy", "gem-gone", "gem-inband", "gem-limited", "gem-quota", "gem-text"]);
 
