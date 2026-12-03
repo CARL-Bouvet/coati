@@ -1,7 +1,7 @@
 // Coati options page — connection status, the way to a model (lib/access-block.js),
-// deep links (#setup, #provider-<id>), settings.get/models.list, and the "Model"
-// section's current-model rendering (split of options.js). Owns the shared
-// connection/model state that model-services.js and provider-tests.js only ever read.
+// deep links (#setup, #provider-<id>), settings.get/models.list, and the services the
+// block does not list (split of options.js). Owns the shared connection/model state that
+// model-services.js and provider-tests.js only ever read.
 
 import { providerLabel, CONNECTION_STATUS_LABELS } from "../lib/labels.js";
 import { t } from "../lib/i18n-page.js";
@@ -9,11 +9,11 @@ import { mountAccessBlock } from "../lib/access-block.js";
 import { mountOllamaSpeedup } from "../options-setup.js";
 import { mountProgramStep } from "./program-step.js";
 import { programOutdated } from "../lib/program-download.js";
-import { fitNoteKey, groupModels, moduleLabelsFrom, providerDisplayName, shortModelName } from "../lib/model-list.js";
-import { ONLINE_PROVIDERS } from "../lib/setup-data.js";
+import { moduleLabelsFrom, providerDisplayName } from "../lib/model-list.js";
+import { ONLINE_PROVIDERS, serviceFor } from "../lib/setup-data.js";
 import { els } from "./dom-refs.js";
 import { newId, sendClientMessage } from "./dom-helpers.js";
-import { testTargets, registerTestTarget, testProvider, applyTestResult } from "./provider-tests.js";
+import { testProvider, applyTestResult } from "./provider-tests.js";
 import {
   renderServices,
   placeModelField,
@@ -45,8 +45,9 @@ export const openServiceDetails = new Set();
 const speedup = mountOllamaSpeedup();
 // The local program line (options/program-step.js).
 const programStep = mountProgramStep({ section: els.setupProgramSection, list: els.setupProgram, onShown: showStatus });
-// The way to a model; this page's own blocks sit under it (options.html). Its « Update » is the line's.
-const access = mountAccessBlock({ send: sendClientMessage, newId, onProgramUpdate: programStep.open });
+// The way to a model, under the page's own heading; this page's own blocks sit under it
+// (options.html). Its « Update » is the line's.
+const access = mountAccessBlock({ send: sendClientMessage, newId, titled: false, onProgramUpdate: programStep.open });
 els.accessMount.append(access.element);
 els.modelFieldSlotLocal.after(speedup.element);
 
@@ -80,54 +81,51 @@ export function applyStatus(state, version) {
 
 // --- Deep links: #setup, #setup-program, #setup-ollama-speedup, #provider-<id> ------------------
 
+// A model link (lib/welcome-tab.js openModelSetup) is read then dropped, as welcome/welcome.js does:
+// given again to this tab, reused by the panel, it changes the hash again and fires hashchange.
+// #setup-program always comes in a new tab (lib/program-download.js) and stays.
 export function setupOpenOnHash() {
   const openIfAsked = () => {
-    if (location.hash === "#setup") els.accessMount.scrollIntoView?.({ block: "start" });
-    else if (location.hash === "#setup-program") programStep.open();
+    const hash = location.hash;
+    if (!/^#(setup(-program|-ollama-speedup)?|provider-.+)$/.test(hash)) return;
+    if (hash !== "#setup-program") history.replaceState(null, "", location.pathname + location.search);
+    if (hash === "#setup") els.accessMount.scrollIntoView?.({ block: "start" });
+    else if (hash === "#setup-program") programStep.open();
     // The panel's slow-answer tip.
-    else if (location.hash === "#setup-ollama-speedup") {
+    else if (hash === "#setup-ollama-speedup") {
       access.openFamily("local");
       speedup.open();
-    } else applyProviderHash();
+    } else {
+      providerAsked = hash.slice("#provider-".length);
+      applyProviderAsked();
+    }
   };
   openIfAsked();
   window.addEventListener("hashchange", openIfAsked);
 }
 
-// Deep link from the panel's error banner ("model failure flow"): options.html#provider-<id> shows
-// that provider (its service row, or the current-model line for a local
-// one), focuses its most relevant control, and auto-runs the FREE
-// settings.test once — never replayed on a later re-render of the same
-// target, and never on a provider the broker hasn't reported yet.
-let lastAutoTestedHash = null;
+// The provider a deep link (the panel's buttons) asked for, until the program's `settings` can
+// place it.
+let providerAsked = null;
 
-function applyProviderHash() {
-  const match = /^#provider-(.+)$/.exec(location.hash);
-  if (!match) {
-    lastAutoTestedHash = null;
+/** Opens the asked provider: a service of the access block, its row (its saved key checked as on
+ * any opening); another one on its own row below the block, opened, with its free settings.test. */
+function applyProviderAsked() {
+  const id = providerAsked;
+  if (!id || !lastSettings) return;
+  providerAsked = null;
+  if (id === "ollama" || ONLINE_PROVIDERS.some((service) => service.id === id)) {
+    access.openService(id);
     return;
   }
-  const settings = lastSettings;
-  if (!settings || lastAutoTestedHash === location.hash) return;
-  const providerId = match[1];
-  if (!settings.available?.some((entry) => entry?.id === providerId)) return;
-  lastAutoTestedHash = location.hash;
-
-  if (isLocalProvider(providerId, settings)) {
-    access.openFamily("local");
-    els.currentModel.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    els.currentTest.focus({ preventScroll: true });
-    if (providerId === settings.provider) testProvider(providerId, "current");
-    return;
-  }
-
-  const row = document.getElementById(`provider-${providerId}`);
+  const row = document.getElementById(`provider-${id}`);
   if (!row) {
-    // Not configured and not active: the way in is the block's service list.
+    // A local server the block does not list (LM Studio…), or a provider not set up: the block.
+    if (isLocalProvider(id, lastSettings)) access.openFamily("local");
     els.accessMount.scrollIntoView?.({ block: "start" });
     return;
   }
-  openServiceDetails.add(providerId);
+  openServiceDetails.add(id);
   const details = row.querySelector(".service-details");
   if (details) details.open = true;
   row.scrollIntoView?.({ behavior: "smooth", block: "start" });
@@ -138,7 +136,7 @@ function applyProviderHash() {
   // Free (settings.test never bills the model) — safe to run without
   // asking, and does not replay whatever the panel request that surfaced
   // the error actually was.
-  testProvider(providerId, "row");
+  testProvider(id);
 }
 
 // --- Model provider section (broker/src/providers/, docs/PROTOCOL.md
@@ -182,15 +180,10 @@ export function isLocalProvider(providerId, settings) {
   return entries.length > 0 && entries.every((entry) => entry.local === true);
 }
 
-export function providerEntry(settings, providerId) {
-  return (settings?.available ?? []).find((entry) => entry?.id === providerId) ?? null;
-}
-
 /** Human name of a provider: the service (OpenRouter, Mistral…) when
  * openai-compat's address is known, the built-in label, a module's own
  * label — never the raw id unless nothing else exists. */
 export function serviceName(providerId, settings, baseUrl = settings?.provider === providerId ? settings.baseUrl : undefined) {
-  if (providerId === "ollama") return "Ollama"; // i18n-allow: product name
   return providerDisplayName(providerId, {
     providerLabel,
     moduleLabels: moduleLabelsFrom(settings),
@@ -203,38 +196,33 @@ export function serviceName(providerId, settings, baseUrl = settings?.provider =
  * `reason` (English diagnostic; bug "unavailability detail in English").
  * `tone`: "ok" | "todo". */
 export function serviceState(entry) {
-  // A configured openai-compat service that is not the active one: only its stored key is known.
+  // A configured address that is not the active one: only its stored key is known.
   if (entry.id === "openai-compat" && entry.active === false) {
     return entry.hasKey ? { text: t("options_state_key_saved"), tone: "ok" } : { text: t("options_state_ready"), tone: "ok" };
   }
-  if (entry.id === "claude-api" && !entry.configured) return { text: t("options_state_key_missing"), tone: "todo" };
   if (entry.id === "openai-compat" && !entry.configured) return { text: t("options_state_address_missing"), tone: "todo" };
-  if (entry.id === "ollama" && !entry.available) return { text: t("model_list_ollama_unreachable"), tone: "todo" };
   if (!entry.available) return { text: t("options_state_check"), tone: "todo" };
-  if (entry.id === "claude-api") return { text: t("options_state_key_saved"), tone: "ok" };
   return { text: t("options_state_ready"), tone: "ok" };
 }
 
-/** Online services shown as rows, active first: every one set up. Each openai-compat service
- * (OpenRouter, Mistral, another address…) is its own row, `{ ...entry, key, active, baseUrl,
- * hasKey }`. A service still waiting for its key (Claude, or a known service such as OpenRouter)
- * is not listed, even when active — the access block finishes it (decision 4). */
+/** The services shown as rows, active first: only those the access block cannot show, an address no
+ * service of lib/provider-data.js has and an external module (claude-cli…). Each address is its own
+ * row, `{ ...entry, key, active, baseUrl, hasKey }`. */
 export function onlineServices(settings) {
   const rows = [];
   for (const entry of settings?.available ?? []) {
     if (!entry || typeof entry.id !== "string" || entry.id === "ollama") continue;
     if (entry.id === "openai-compat") {
       for (const svc of settings.services ?? []) {
-        if (isLoopbackUrl(svc.baseUrl)) continue;
-        if (!svc.hasKey && ONLINE_PROVIDERS.some((p) => p.baseUrl === svc.baseUrl)) continue;
+        if (isLoopbackUrl(svc.baseUrl) || serviceFor(entry.id, svc.baseUrl)) continue;
         const active = settings.provider === entry.id && settings.baseUrl === svc.baseUrl;
         rows.push({ ...entry, key: `${entry.id}|${svc.baseUrl}`, active, baseUrl: svc.baseUrl, hasKey: svc.hasKey });
       }
       continue;
     }
     const active = entry.id === settings.provider;
-    if (isLocalProvider(entry.id, settings)) continue;
-    if (entry.id === "claude-api" ? !entry.configured : !(active || entry.configured || entry.available)) continue;
+    if (serviceFor(entry.id) || isLocalProvider(entry.id, settings)) continue;
+    if (!(active || entry.configured || entry.available)) continue;
     rows.push({ ...entry, key: entry.id, active });
   }
   return rows.sort((a, b) => Number(b.active) - Number(a.active));
@@ -247,7 +235,6 @@ let lastServicesSignature = null;
  * (a rebuild re-parents the key field, which would drop the user's focus). */
 function renderModelSection({ fromModels = false } = {}) {
   const settings = status === "connected" ? lastSettings : null;
-  renderCurrent(settings);
   const signature = settings
     ? `${settings.provider}|${onlineServices(settings).map((e) => `${e.key}:${e.active}:${e.hasKey}`).join(",")}`
     : "";
@@ -255,66 +242,7 @@ function renderModelSection({ fromModels = false } = {}) {
   lastServicesSignature = signature;
   placeModelField(settings);
   renderAddService(settings);
-  if (settings) applyProviderHash();
 }
-
-// --- Current model (zone Z2a) -----------------------------------------------
-
-function renderCurrent(settings) {
-  if (!settings) {
-    els.currentModel.hidden = true;
-    els.setupIntro.hidden = true;
-    return;
-  }
-  const entry = providerEntry(settings, settings.provider);
-  const local = isLocalProvider(settings.provider, settings);
-  const grouped = modelsReply
-    ? groupModels({ ...modelsReply, current: { provider: settings.provider, model: settings.model ?? null } })
-    : null;
-  // Nothing answers anywhere yet: the one-line "why" with the coati icon.
-  const anyModel = grouped && grouped.local.length + grouped.online.length > 0;
-  els.setupIntro.hidden = Boolean(entry?.available || anyModel);
-
-  els.currentModel.hidden = false;
-  // No model named: a local server has none chosen yet; an online service
-  // answers with its own default.
-  const noModel = local ? t("options_current_no_model") : t("options_current_default_model");
-  // The card's background (options.css): a pale "?" until a model answers.
-  els.currentModel.dataset.model = entry?.available && (settings.model || !local) ? "set" : "none";
-  els.currentModelName.textContent = settings.model ? shortModelName(settings.model) : noModel;
-  els.currentModelName.title = settings.model ?? "";
-  fitCurrentName();
-  const where = [t(local ? "model_list_local" : "model_list_online"), serviceName(settings.provider, settings)];
-  const current = grouped?.currentEntry;
-  const fitKey = local && current ? fitNoteKey(current) : null;
-  if (fitKey) where.push(fitKey === "model_fit_loaded_percent" ? t(fitKey, [String(current.gpuPercent)]) : t(fitKey));
-  els.currentModelWhere.textContent = where.filter(Boolean).join(" · ");
-
-  const state = entry && !entry.available ? serviceState(entry) : null;
-  els.currentModelState.hidden = !state;
-  els.currentModelState.textContent = state?.text ?? "";
-  els.currentModelState.dataset.tone = state?.tone ?? "";
-
-  for (const key of [...testTargets.keys()]) if (key.startsWith("current:")) testTargets.delete(key);
-  registerTestTarget("current", settings.provider, els.currentTest, els.currentTestResult);
-}
-
-/** The model id stays on one line — never broken at its hyphens — unless
- * it is wider than the line: only then may it wrap (options.css,
- * .current-name--wrap). Re-checked when the card's width changes. */
-function fitCurrentName() {
-  const name = els.currentModelName;
-  name.classList.remove("current-name--wrap");
-  if (name.scrollWidth > name.clientWidth + 1) name.classList.add("current-name--wrap");
-}
-
-let currentModelWidth = 0;
-new ResizeObserver(([entry]) => {
-  const width = Math.round(entry.contentRect.width);
-  if (width === currentModelWidth) return;
-  currentModelWidth = width;
-  fitCurrentName();
-}).observe(els.currentModel);
 
 // --- Broker message dispatch + wiring (called once from options.js) --------
 
@@ -338,13 +266,11 @@ export function handleBrokerMessage(reply) {
   }
   if (reply?.type === "settings.test-result") applyTestResult(reply);
   access.onBrokerMessage(reply);
+  applyProviderAsked();
 }
 
 /** "Model" section wiring, called once from options.js's init(). */
 export function wireModelSettings() {
-  els.currentTest.addEventListener("click", () => {
-    if (lastSettings) testProvider(lastSettings.provider, "current");
-  });
   wireModelPicker((model) => setProvider(undefined, model));
   els.modelSave.addEventListener("click", () => setProvider(undefined, els.modelInput.value.trim()));
   els.otherAddressBody.append(baseUrlField.element);

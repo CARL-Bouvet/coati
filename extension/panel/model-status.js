@@ -13,20 +13,21 @@ import {
   groupModels,
   isCurrentLocal,
   moduleLabelsFrom,
-  renderModelList,
-  renderStaleBrokerMenu,
+  providerDisplayName,
   isSlowLocalModel,
   sameModel,
   shortModelName,
 } from "../lib/model-list.js";
-import { isSlowFirstWord, slowTipFor, sharedModelNoticeText, OLLAMA_SPEEDUP_PATH } from "./model-advice.js";
+import { createModelMenu } from "./model-menu.js";
+import { isSlowFirstWord, slowTipFor, sharedModelNoticeText, OLLAMA_SPEEDUP_HASH } from "./model-advice.js";
 import { getProviderLinks } from "../lib/setup-data.js";
 import { openProgramUpdate, programOutdated } from "../lib/program-download.js";
 import { programProbe, programState as toldState, readProgramAnswered, unreached } from "../lib/program-probe.js";
 import { setStreamingUi } from "./request-watch.js";
 import { addMessage } from "./message-render.js";
 import { persistConversation } from "./conversation-store.js";
-import { renderFirstRun, renderNeverConnected, openModelTutorial } from "./first-run-wiring.js";
+import { renderFirstRun } from "./first-run-wiring.js";
+import { openModelSetup } from "../lib/welcome-tab.js";
 import { updateDevModeUi } from "./dev-mode.js";
 
 // "Montrer du doigt".
@@ -351,9 +352,6 @@ let modelsRequestId = null;
 export let modelsReply = null;
 let modelsRequestedAt = 0;
 let modelSwitchRequestId = null;
-let modelMenuItems = [];
-// Provider groups the user opened/folded by hand (key -> open); see renderModelList().
-const modelGroupState = new Map();
 // True once an older local program has answered
 // `error` to models.list — the pill then shows a calm "update the local
 // program" state (renderStaleBrokerPill()) instead of hiding.
@@ -365,6 +363,17 @@ let lastSettingsModel = null;
 // Module labels from the last `settings` (moduleLabelsFrom), for the menu.
 let modelProviderLabels = {};
 const MODELS_REFRESH_MIN_MS = 10_000;
+
+const modelMenu = createModelMenu(els.modelMenu, {
+  onPick: pickModel,
+  onConnect: (target) => {
+    closeModelMenu(false);
+    openModelSetup(target);
+  },
+});
+/** The name of a provider the provider data does not know: a module's own, else the address' service. */
+const labelOf = (provider) =>
+  providerDisplayName(provider, { providerLabel, moduleLabels: modelProviderLabels, baseUrl: currentProviderBaseUrl, fallback: t("model_list_provider_online") });
 
 // --- Ollama: warm-up and slow-model advice ---
 //
@@ -428,7 +437,7 @@ export function maybeShowSharedNotice(entry) {
 }
 
 export function openOllamaSpeedup() {
-  api.tabs.create({ url: api.runtime.getURL(OLLAMA_SPEEDUP_PATH) });
+  openModelSetup(OLLAMA_SPEEDUP_HASH);
 }
 
 export function requestModels() {
@@ -480,12 +489,9 @@ export function renderStaleBrokerPill() {
   els.modelPill.title = model ?? "";
   els.modelPill.removeAttribute("aria-label");
 
-  modelMenuItems = renderStaleBrokerMenu(els.modelMenu, {
-    t,
-    onOpenSettings: () => {
-      closeModelMenu(false);
-      openProgramUpdate();
-    },
+  modelMenu.showOutdated(() => {
+    closeModelMenu(false);
+    openProgramUpdate();
   });
   els.modelPicker.hidden = !model;
 }
@@ -512,58 +518,35 @@ export function renderModelPicker() {
   if (model) els.modelPill.setAttribute("aria-label", t("model_pill_label", [model, where]));
   else els.modelPill.removeAttribute("aria-label");
 
-  // Re-rendered while open (a fresh reply): keep focus on the same item.
-  const focused = els.modelMenu.contains(document.activeElement) ? document.activeElement : null;
-  const focusedKey = focused ? `${focused.dataset.group}\n${focused.dataset.provider}\n${focused.dataset.model}\n${focused.className}` : null;
-  modelMenuItems = renderModelList(els.modelMenu, modelsReply, {
-    t,
-    providerLabel,
-    moduleLabels: modelProviderLabels,
-    baseUrl: currentProviderBaseUrl,
-    mode: "menu",
-    idPrefix: "modelMenu",
-    groupState: modelGroupState,
-    onToggleGroup: renderModelPicker,
-    onPick: pickModel,
-    onAdd: () => {
-      closeModelMenu(false);
-      openModelTutorial();
-    },
-  });
-  if (focusedKey) {
-    const same = modelMenuItems.find(
-      (item) => `${item.dataset.group}\n${item.dataset.provider}\n${item.dataset.model}\n${item.className}` === focusedKey,
-    );
-    (same ?? modelMenuItems[0])?.focus();
-  }
+  modelMenu.update(modelsReply, labelOf);
   els.modelPicker.hidden = false;
 }
 
-export function pickModel(entry) {
+function pickModel({ provider, baseUrl, model }) {
   closeModelMenu(true);
-  if (entry.current) return;
   const id = newId();
   modelSwitchRequestId = id;
   // Immediate: the pill and the checkmark follow the click; the local
   // program's `settings` reply then triggers afterModelChange().
-  modelsReply = { ...modelsReply, current: { provider: entry.provider, model: entry.model } };
+  const services = modelsReply.services?.map((s) => {
+    const picked = s.provider === provider && s.baseUrl === baseUrl;
+    return { ...s, active: picked, ...(picked ? { model } : {}) };
+  });
+  modelsReply = { ...modelsReply, current: { provider, model }, ...(services ? { services } : {}) };
   renderModelPicker();
   api.runtime.sendMessage({
     type: "coati:client-message",
-    payload: { type: "settings.set", id, provider: entry.provider, model: entry.model },
+    payload: { type: "settings.set", id, provider, model, ...(baseUrl ? { baseUrl } : {}) },
   });
-  maybeShowSharedNotice(entry);
+  const entry = groupModels(modelsReply).currentEntry;
+  if (entry) maybeShowSharedNotice(entry);
 }
 
-export function openModelMenu(which = "current") {
-  if (modelMenuItems.length === 0) return;
+export function openModelMenu() {
+  if (els.modelPicker.hidden) return;
   els.modelMenu.hidden = false;
   els.modelPill.setAttribute("aria-expanded", "true");
-  const target =
-    which === "last"
-      ? modelMenuItems[modelMenuItems.length - 1]
-      : (els.modelMenu.querySelector('[aria-checked="true"]') ?? modelMenuItems[0]);
-  target?.focus();
+  modelMenu.focusChecked();
   document.addEventListener("click", onModelMenuOutsideClick, true);
 }
 
@@ -576,7 +559,7 @@ export function closeModelMenu(refocus) {
 }
 
 function onModelMenuOutsideClick(event) {
-  if (!els.modelPicker.contains(event.target)) closeModelMenu(false);
+  if (!els.modelPicker.contains(event.target) && !els.modelMenu.contains(event.target)) closeModelMenu(false);
 }
 
 /** The status text next to the dot is a button only while
@@ -601,34 +584,13 @@ export function wireModelPicker() {
     if (els.modelMenu.hidden) openModelMenu();
     else closeModelMenu(false);
   });
-  els.modelPill.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      openModelMenu(event.key === "ArrowUp" ? "last" : "current");
-    }
-  });
-  els.modelMenu.addEventListener("keydown", (event) => {
-    const items = modelMenuItems;
-    const index = items.indexOf(document.activeElement);
-    let next = null;
-    if (event.key === "Escape") {
+  for (const node of [els.modelPill, els.modelMenu]) {
+    node.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || els.modelMenu.hidden) return;
       event.preventDefault();
       closeModelMenu(true);
-      return;
-    }
-    if (event.key === "Tab") {
-      closeModelMenu(false);
-      return;
-    }
-    if (event.key === "ArrowDown") next = items[(index + 1) % items.length];
-    else if (event.key === "ArrowUp") next = items[(index - 1 + items.length) % items.length];
-    else if (event.key === "Home") next = items[0];
-    else if (event.key === "End") next = items[items.length - 1];
-    if (next) {
-      event.preventDefault();
-      next.focus();
-    }
-  });
+    });
+  }
 }
 export const SESSION_AUTH_PROVIDERS = new Set(["claude-cli"]);
 // Provider id from the last provider.status-result, null until one arrives.
@@ -648,15 +610,10 @@ export function currentProviderLinks() {
   return currentProvider ? getProviderLinks(currentProvider, currentProviderBaseUrl) : undefined;
 }
 
-/** Opens the options page scrolled to `providerId`'s own card, which also
- * auto-runs its FREE settings.test (options.js's applyProviderHash()) — the
- * provider-aware equivalent of openModelTutorial() for every error that
- * names a specific provider. Falls
- * back to the generic tutorial when the provider isn't known yet (no
- * provider.status-result received this session). */
+/** Opens Settings on `providerId`'s row, whose free check runs as on any opening; on the access
+ * block when the provider isn't known yet (no provider.status-result received this session). */
 export function openProviderSettings(providerId) {
-  if (!providerId) return openModelTutorial();
-  api.tabs.create({ url: api.runtime.getURL(`options.html#provider-${providerId}`) });
+  openModelSetup(providerId ? { provider: providerId, baseUrl: currentProviderBaseUrl } : undefined);
 }
 
 // --- handleBrokerMessage sub-handlers (dispatch) --------------------

@@ -387,6 +387,22 @@ export interface ModelSource {
   state: "ok" | "unreachable" | "not-configured";
 }
 
+/** One configured online service of a `models` reply: `model` the one remembered for it (the current one
+ * when `active`), `catalog` to `account` as in `settings`, `error` instead of `catalog` when its list cannot
+ * be read (the `settings.test-result` codes). */
+export interface ModelsService {
+  provider: "claude-api" | "chatgpt" | "openai-compat";
+  baseUrl?: string;
+  model?: string;
+  active?: true;
+  catalog?: CatalogModel[];
+  catalogHidden?: CatalogHidden;
+  modelsCheckedAt?: number;
+  modelsCheckable?: true;
+  account?: OpenRouterAccount | ChatGptAccount;
+  error?: TestConnectionCode;
+}
+
 /** Reply to `models.list`. */
 export interface ModelsMessage {
   type: "models";
@@ -396,6 +412,8 @@ export interface ModelsMessage {
   sources: ModelSource[];
   /** Machine capacity. null when host.ts fails. */
   host: HostCapacity | null;
+  /** Every configured online service other than Ollama, active or not. Absent when none. */
+  services?: ModelsService[];
 }
 
 // Result of a `model.warmup` request.

@@ -86,6 +86,17 @@ export type TestConnectionCode =
   | "model-missing"
   | "provider-overloaded";
 
+/** The code of a free request that failed: its HTTP `status` (`quota` when the body says the quota is
+ * spent), none for a network failure, a timeout or an unreadable answer. */
+export function testCodeOf(err: unknown): TestConnectionCode {
+  const { status, quota } = (err ?? {}) as { status?: number; quota?: true };
+  if (quota || status === 402) return "quota-exceeded";
+  if (status === 401 || status === 403) return "auth-required";
+  if (status === 429) return "rate-limited";
+  if (status === 502 || status === 503 || status === 529) return "provider-overloaded";
+  return "model-unavailable";
+}
+
 /** Result of a provider's FREE connection probe (docs/PROTOCOL.md
  * "settings.test") — unlike the old
  * streamAnswer-based probe it replaces for built-in providers, this must

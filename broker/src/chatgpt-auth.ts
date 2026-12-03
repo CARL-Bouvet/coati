@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteFileSync, hardenDir } from "./fs-atomic.ts";
-import { sanitizeLogValue } from "./logging.ts";
+import { loggedFetch, sanitizeLogValue } from "./logging.ts";
 import type { OAuthFailReason } from "./protocol/server-messages.ts";
 
 export const CHATGPT_ISSUER = "https://auth.openai.com";
@@ -127,12 +127,14 @@ async function readBody(res: Response): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+const fetchLogged = loggedFetch();
+
 /** One bounded request; a fetch or read that throws becomes `<what> unreachable (<error name>)`. */
 async function request(url: string, what: string, form?: URLSearchParams): Promise<{ status: number; json: Record<string, unknown> }> {
   let text: string;
   let status: number;
   try {
-    const res = await fetch(url, {
+    const res = await fetchLogged(url, {
       method: form ? "POST" : "GET",
       headers: form ? { "content-type": "application/x-www-form-urlencoded", accept: "application/json" } : undefined,
       body: form,

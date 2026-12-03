@@ -16,7 +16,6 @@
  * Chip         .c-chip  + --active      Badge  .c-badge
  * Titles       .c-title  .c-section-title
  * List row     .c-row  (active: aria-selected, aria-current or a checked input)
- * Model list   lib/model-list.js rows
  * Tooltip      .c-tooltip  (shows its own aria-label)
  * Page band    .page-head > .page-head-inner  (the pages' dark top band)
  * Command     .setup-command > .setup-command-text + .setup-copy  (lib/command-line.js)
@@ -402,48 +401,12 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
   outline-offset: -2px;
 }
 
-/* --- Model list (lib/model-list.js): the panel's model menu and the
- * options page's installed models. The current model: ✓ and a caramel name. */
-.model-item,
-.model-list-note {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  width: 100%;
-}
-
+/* --- Model mark (options/model-services.js): ✓ before the service in use. */
 .model-item-check {
   flex: none;
   width: 1em;
   color: var(--accent-mark);
   font-weight: 600;
-}
-
-.model-item-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.model-item-name {
-  overflow-wrap: anywhere;
-}
-
-.model-item--current .model-item-name {
-  font-weight: 600;
-  color: var(--accent-mark);
-}
-
-/* Too big for this machine: still selectable, only muted; the words say why. */
-.model-item--too-big .model-item-name,
-.model-item-detail,
-.model-item-note {
-  color: var(--muted);
-}
-
-.model-item-detail,
-.model-item-note {
-  font-size: var(--text-s);
 }
 
 /* --- Connection status: a coloured dot and a short label. ---------------- */
@@ -888,18 +851,21 @@ html.mode-dev .c-card .c-button:not(.c-button--primary, .c-button--danger, .is-a
   font-size: var(--text-l);
   line-height: var(--axb-lh-l);
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .ax-fam-link-short {
   line-height: var(--axb-lh-m);
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 /* At 320 px a card is 90 px wide: its longest word needs the room. */
 @media (max-width: 479px) {
   .ax-fam-link { padding-inline: var(--space-1); }
+  .ax-fam-link-name { font-size: var(--text-m); }
 }
 
 /* The band of .c-row would hide the keyboard focus. */

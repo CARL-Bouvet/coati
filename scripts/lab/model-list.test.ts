@@ -6,8 +6,6 @@ import {
   currentModelVision,
   FIT_CONSTANTS,
   fitLimitsGb,
-  fitNoteKey,
-  groupByProvider,
   groupModels,
   isCurrentLocal,
   isSlowLocalModel,
@@ -24,6 +22,7 @@ import {
   formatUsd,
   formatUsdRange,
   localChoice,
+  menuGroups,
   onlineChoice,
   priceLabel,
   serviceRange,
@@ -92,14 +91,6 @@ describe("machine capacity (lot 4) — copy of the local program's rule", () => 
     expect(fitLimitsGb(MAC_16)).toEqual({ gpu: 10.5, shared: 10.5 });
     expect(fitLimitsGb(NO_VRAM_16)).toEqual({ gpu: 0, shared: 6.5 });
     expect(fitLimitsGb({ ramGb: 2, vramGb: null, unifiedMemory: false })).toEqual({ gpu: 0, shared: 0 });
-  });
-
-  test("fitNoteKey: measured gpuPercent wins over the estimate", () => {
-    expect(fitNoteKey({ fit: "shared", gpuPercent: 62 })).toBe("model_fit_loaded_percent");
-    expect(fitNoteKey({ fit: "gpu" })).toBe("model_fit_gpu");
-    expect(fitNoteKey({ fit: "shared" })).toBe("model_fit_shared");
-    expect(fitNoteKey({ fit: "too-big" })).toBe("model_fit_too_big");
-    expect(fitNoteKey({})).toBeNull();
   });
 
   test("groupModels keeps fit / gpuPercent / host, drops invalid values", () => {
@@ -251,22 +242,6 @@ describe("slow model advice (plan-ollama-rapide-07-10.md, points 4 and 6)", () =
   test("contextTokens is kept on Ollama entries", () => {
     expect(groupModels(reply).currentEntry?.contextTokens).toBe(8192);
     expect(groupModels(reply).local[1].contextTokens).toBeUndefined();
-  });
-
-  test("groupByProvider: each service flat, newest first by date, else in its own order", () => {
-    const e = (provider: string, model: string, created?: number) => ({ provider, model, created });
-    const groups = groupByProvider(
-      [
-        e("claude-api", "b", 100),
-        e("claude-api", "undated"),
-        e("claude-api", "a", 300),
-        e("ollama", "qwen3:8b"),
-        e("ollama", "gemma3:12b"),
-      ],
-      (entry) => (entry.provider === "ollama" ? "Ollama" : "Claude"),
-    );
-    expect(groups.map((g) => g.label)).toEqual(["Claude", "Ollama"]);
-    expect(groups.map((g) => g.entries.map((x) => x.model))).toEqual([["a", "b", "undated"], ["qwen3:8b", "gemma3:12b"]]);
   });
 });
 
@@ -437,5 +412,74 @@ describe("access view data (lib/model-choice.js) — what does not work is hidde
     expect(localChoice([local("a", "gpu"), local("b")], { current: fresh }).preselect).toBeNull();
     expect(localChoice([local("a")], { current: fresh }).preselect).toBeNull();
     expect(localChoice([local("big:70b", "too-big")], { current: fresh })).toMatchObject({ preselect: null, checked: null });
+  });
+});
+
+describe("the panel's model menu (menuGroups) — the access block's choices, from one `models` reply", () => {
+  const openrouter = ONLINE_PROVIDERS.find((s: { name: string }) => s.name === "OpenRouter");
+  const ids = (models: { id: string }[]) => models.map((m) => m.id);
+  const claude = ONLINE_PROVIDERS.find((s: { provider: string }) => s.provider === "claude-api");
+  const labelOf = (provider: string) => (provider === "claude-cli" ? "Claude (abonnement)" : provider === "ollama" ? "Ollama" : provider);
+  const catalog = [
+    { id: "a/free:free", name: "A: Free (free)", maker: "a", created: 300, price: "free" },
+    { id: "b/paid", name: "B: Paid", maker: "b", created: 200, price: "paid", usdPerToken: { prompt: 1e-6, completion: 2e-6 } },
+    { id: "c/busy:free", name: "C: Busy (free)", maker: "c", created: 100, price: "free", check: "busy" },
+  ];
+  const reply = (over = {}) => ({
+    current: { provider: "openai-compat", model: "a/free:free" },
+    entries: [{ provider: "ollama", model: "qwen3:4b", local: true, sizeBytes: 2.6e9, fit: "gpu" }],
+    sources: [{ provider: "ollama", state: "ok" }],
+    services: [
+      { provider: "claude-api", model: "claude-sonnet-4-5", catalog: [{ id: "claude-sonnet-4-5" }] },
+      { provider: "openai-compat", baseUrl: openrouter.baseUrl, model: "a/free:free", active: true, catalog, account: { boughtCredit: false }, catalogHidden: { notChat: 2 } },
+    ],
+    ...over,
+  });
+
+  test("Ollama first, then each service: the block's own choice, the service in use checked", () => {
+    const groups = menuGroups(reply(), labelOf);
+    expect(groups.map((g) => g.name)).toEqual(["Ollama", claude.name, "OpenRouter"]);
+    const [ollama, anthropic, router] = groups;
+    expect(ollama.choice).toEqual(localChoice([{ model: "qwen3:4b", sizeBytes: 2.6e9, fit: "gpu" }], {}));
+    expect([ollama.current, anthropic.current, router.current]).toEqual([false, false, true]);
+    expect([ollama.selected, anthropic.selected, router.selected]).toEqual([null, null, "a/free:free"]);
+    expect(router.choice).toEqual(onlineChoice(catalog, { account: { boughtCredit: false }, catalogHidden: { notChat: 2 }, current: "a/free:free" }));
+    expect(ids(router.choice.models)).toEqual(["a/free:free", "c/busy:free"]);
+    expect(router.choice.hidden.map((h: { reason: string }) => h.reason)).toEqual(["needs-credit", "not-chat"]);
+    expect(router.baseUrl).toBe(openrouter.baseUrl);
+  });
+
+  test("a service that cannot be read says why, in the block's words where it has them", () => {
+    const line = (provider: string, error: string) => menuGroups(reply({ services: [{ provider, error }] }), labelOf)[1].line;
+    expect(line("claude-api", "auth-required")).toBe("access_key_refused");
+    expect(line("chatgpt", "auth-required")).toBe("access_chatgpt_expired");
+    expect(line("claude-api", "quota-exceeded")).toBe("access_no_credit");
+    expect(line("claude-api", "rate-limited")).toBe("common_error_rate_limited");
+    const down = menuGroups(reply({ sources: [{ provider: "ollama", state: "unreachable" }] }), labelOf)[0];
+    expect(down.line).toBe("access_ollama_unreachable");
+  });
+
+  test("an address no service has is named by its host, LM Studio by its name", () => {
+    const names = (baseUrl: string) => menuGroups(reply({ services: [{ provider: "openai-compat", baseUrl }] }), labelOf)[1].name;
+    expect(names("https://llm.example.org/v1")).toBe("llm.example.org");
+    expect(names("http://localhost:1234/v1")).toBe("LM Studio");
+  });
+
+  test("an empty catalog offers nothing, not the remembered model; a service without catalog offers it", () => {
+    const models = (service: object) => menuGroups(reply({ services: [{ provider: "claude-api", model: "claude-x", ...service }] }), labelOf)[1].choice.models;
+    expect(models({ catalog: [] })).toEqual([]);
+    expect(ids(models({}))).toEqual(["claude-x"]);
+  });
+
+  test("a program without `services`: bare ids, a module named by its label; a fresh install checks nothing", () => {
+    const old = reply({
+      current: { provider: "claude-cli", model: "sonnet" },
+      entries: [{ provider: "claude-cli", model: "sonnet", local: false }, { provider: "claude-cli", model: "opus", local: false }],
+      services: undefined,
+    });
+    const [, module] = menuGroups(old, labelOf);
+    expect([module.name, module.current, module.selected, ids(module.choice.models)]).toEqual(["Claude (abonnement)", true, "sonnet", ["sonnet", "opus"]]);
+    const fresh = reply({ current: { provider: "ollama" }, services: undefined });
+    expect(menuGroups(fresh, labelOf)[0]).toMatchObject({ selected: null, current: true });
   });
 });

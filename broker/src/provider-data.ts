@@ -34,6 +34,7 @@ export interface ServiceData {
   keyPrefix?: string;
   rejectPrefix?: string;
   catalog?: CatalogSpec;
+  notChatId?: string;
   [field: string]: unknown;
 }
 
@@ -74,7 +75,11 @@ export function bundledPrice(serviceId: string | undefined, modelId: string): { 
   return { usdPerToken: { prompt, completion }, price: prompt === 0 && completion === 0 ? "free" : "paid" };
 }
 
-/** True when the bundled data lists the model as one the service offers but that cannot chat. */
+const NOT_CHAT_IDS = new Map(current.services.flatMap((s) => (s.notChatId ? [[s.id, new RegExp(s.notChatId, "i")] as const] : [])));
+
+/** True when the model is one the service offers but that cannot chat: the bundled data lists it, or its
+ * id says so (the service's `notChatId`). */
 export function bundledNotChat(serviceId: string | undefined, modelId: string): boolean {
-  return Boolean(serviceId && BUNDLED_PRICES[serviceId]?.notChat?.includes(modelId));
+  if (!serviceId) return false;
+  return Boolean(BUNDLED_PRICES[serviceId]?.notChat?.includes(modelId) || NOT_CHAT_IDS.get(serviceId)?.test(modelId));
 }

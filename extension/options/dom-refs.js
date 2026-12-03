@@ -25,13 +25,6 @@ export const els = {
   setupProgram: document.getElementById("setupProgram"),
   // "Model"
   modelSection: document.getElementById("modelSection"),
-  setupIntro: document.getElementById("setupIntro"),
-  currentModel: document.getElementById("currentModel"),
-  currentModelName: document.getElementById("currentModelName"),
-  currentModelWhere: document.getElementById("currentModelWhere"),
-  currentModelState: document.getElementById("currentModelState"),
-  currentTest: document.getElementById("currentTest"),
-  currentTestResult: document.getElementById("currentTestResult"),
   accessMount: document.getElementById("accessMount"),
   modelFieldSlotLocal: document.getElementById("modelFieldSlotLocal"),
   servicesBlock: document.getElementById("servicesBlock"),

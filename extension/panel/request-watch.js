@@ -146,7 +146,7 @@ export function buildAuthRecoveryBlock(msg) {
     block.appendChild(settingsBtn);
   } else {
     // API key (or unknown provider): the key lives in the broker, set from
-    // the options page's own provider card — deep-linked directly rather than the generic tutorial.
+    // the provider's own row in Settings.
     const settingsBtn = document.createElement("button");
     settingsBtn.type = "button";
     settingsBtn.className = "recovery-copy";

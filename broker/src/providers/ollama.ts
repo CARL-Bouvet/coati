@@ -26,17 +26,18 @@ import { readHostCapacity } from "../host.ts";
 import type { HostCapacity } from "../protocol.ts";
 import type { Availability, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
+import { loggedFetch } from "../logging.ts";
 
 // Testing seam: production code always drives the real global `fetch`. Tests
 // substitute a fake here so the NDJSON-parsing and availability paths can be
 // exercised without a running Ollama daemon. Not part of the public API —
 // only broker/test/*.test.ts should call the two functions below.
-let fetchImpl: typeof fetch = fetch;
+let fetchImpl: typeof fetch = loggedFetch();
 export function __setFetchImplForTests(fn: typeof fetch): void {
-  fetchImpl = fn;
+  fetchImpl = loggedFetch(fn);
 }
 export function __resetFetchImplForTests(): void {
-  fetchImpl = fetch;
+  fetchImpl = loggedFetch();
 }
 
 // Short: this only pings a local daemon that, if present, answers instantly.

@@ -146,6 +146,9 @@
   "panel_open_settings": {
     "message": "打开设置"
   },
+  "panel_choose_model": {
+    "message": "选择模型"
+  },
   "panel_my_prompts": {
     "message": "我的提示词 ↗"
   },
@@ -540,10 +543,10 @@
     "message": "⚠ Claude 会话已过期。"
   },
   "panel_auth_key_refused": {
-    "message": "⚠ 提供商拒绝了该密钥：请在设置中检查。"
+    "message": "⚠ 服务拒绝了该 API 密钥：请在设置中检查。"
   },
   "panel_auth_key_refused_named": {
-    "message": "⚠ $NAME$ 拒绝了密钥。",
+    "message": "⚠ $NAME$ 拒绝了 API 密钥。",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -561,7 +564,7 @@
     }
   },
   "panel_create_key_at": {
-    "message": "在 $NAME$ 创建密钥",
+    "message": "在 $NAME$ 创建 API 密钥",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -570,7 +573,7 @@
     }
   },
   "panel_auth_unknown": {
-    "message": "⚠ 提供商拒绝了访问（会话已过期或密钥被拒）：请检查设置。"
+    "message": "⚠ 提供商拒绝了访问（会话已过期或 API 密钥被拒）：请检查设置。"
   },
   "panel_copy": {
     "message": "复制"
@@ -879,13 +882,13 @@
     "message": "尚未连接 AI 模型"
   },
   "neverConnectedBody": {
-    "message": "Coati 通过 AI 模型来回答，模型可以装在您的电脑上，也可以在线使用。向导会帮您连接一个。"
+    "message": "Coati 通过 AI 模型来回答，模型可以装在您的电脑上，也可以在线使用。Coati 的设置会帮您连接一个。"
   },
   "neverConnectedAction": {
     "message": "连接一个模型"
   },
   "panelHelpButtonLabel": {
-    "message": "帮助：连接模型"
+    "message": "帮助：面板导览"
   },
   "panel_tour_title": { "message": "导览" },
   "panel_tour_next": { "message": "下一步" },
@@ -1053,9 +1056,6 @@
   "options_sites_help_chrome": {
     "message": "在这些网站上，Chrome 允许 Coati 检测当前网站：面板将立即提供相应按钮。"
   },
-  "options_provider_desc_claude_api": {
-    "message": "您自己的 Anthropic 密钥，费用计入您的账户。"
-  },
   "options_provider_desc_ollama": {
     "message": "在本机运行的模型：数据不离开本机。"
   },
@@ -1092,23 +1092,14 @@
   "options_test_failed": {
     "message": "连接失败。"
   },
-  "options_key_saved": {
-    "message": "密钥已保存"
-  },
   "options_configured": {
     "message": "已配置"
   },
   "options_apikey_placeholder_optional": {
     "message": "API 密钥（可选，取决于服务器）"
   },
-  "options_apikey_placeholder_anthropic": {
-    "message": "Anthropic API 密钥（sk-ant-…）"
-  },
   "options_save": {
     "message": "保存"
-  },
-  "options_apikey_clear": {
-    "message": "清除密钥"
   },
   "options_apikey_clear_confirm": {
     "message": "确认清除"
@@ -1194,7 +1185,7 @@
     "placeholders": { "time": { "content": "$1", "example": "21:40" } }
   },
   "model_check_again": {
-    "message": "重新检查"
+    "message": "重新检查模型"
   },
   "model_check_first": {
     "message": "检查哪些模型可以回答"
@@ -1206,7 +1197,7 @@
     "message": "已达到限额，请稍后再试"
   },
   "model_empty_online": {
-    "message": "该服务没有可用此密钥对话的模型。"
+    "message": "该服务没有可用此 API 密钥对话的模型。"
   },
   "model_empty_local": {
     "message": "Ollama 中尚未安装任何模型。"
@@ -1294,10 +1285,10 @@
     "message": "API 密钥"
   },
   "keyInput_placeholder": {
-    "message": "在此粘贴密钥"
+    "message": "在此粘贴 API 密钥"
   },
   "keyInput_placeholder_replace": {
-    "message": "粘贴新密钥"
+    "message": "粘贴新的 API 密钥"
   },
   "keyInput_show": {
     "message": "显示"
@@ -1309,52 +1300,49 @@
     "message": "正在发送到本地程序…"
   },
   "keyInput_saved": {
-    "message": "密钥已保存"
+    "message": "API 密钥已保存"
   },
   "keyInput_verifying": {
-    "message": "密钥已保存，正在向服务验证…"
-  },
-  "keyInput_accepted": {
-    "message": "密钥已被接受"
+    "message": "API 密钥已保存，正在向服务验证…"
   },
   "keyInput_refused": {
-    "message": "服务拒绝了此密钥：请确认已完整复制，或在其网站上新建一个。"
+    "message": "服务拒绝了此 API 密钥：请确认已完整复制，或在其网站上新建一个。"
   },
   "keyInput_fail_credit": {
     "message": "此模型需要额度：请在该服务的网站充值后重试。"
   },
   "keyInput_fail_busy": {
-    "message": "该服务当前请求过多：请等待一分钟，然后点击“重新验证”。"
+    "message": "该服务当前请求过多：请等待一分钟，然后点击“重新验证 API 密钥”。"
   },
   "keyInput_bad_format": {
-    "message": "这看起来不是该服务的 API 密钥：请确认粘贴的是密钥本身，没有多余文字。"
+    "message": "这看起来不是该服务的 API 密钥：请确认粘贴的是 API 密钥本身，没有多余文字。"
   },
   "keyInput_subscription_token": {
     "message": "这是 Claude Code 订阅令牌（claude setup-token），不是 API 密钥：Anthropic 只允许在 Claude Code 中使用。请在 Claude Console 创建 API 密钥；Max 套餐每月的 API 额度可用于支付。"
   },
   "keyInput_test_failed": {
-    "message": "密钥验证失败。"
+    "message": "API 密钥验证失败。"
   },
   "keyInput_save_failed": {
-    "message": "密钥未保存。"
+    "message": "API 密钥未保存。"
   },
   "keyInput_retry": {
-    "message": "重新验证"
+    "message": "重新验证 API 密钥"
   },
   "keyInput_delete": {
-    "message": "删除密钥"
+    "message": "删除 API 密钥"
   },
   "keyInput_delete_confirm": {
     "message": "确认删除"
   },
   "keyInput_deleted": {
-    "message": "密钥已从本电脑删除。"
+    "message": "API 密钥已从本电脑删除。"
   },
   "keyInput_not_connected": {
-    "message": "本地程序无响应：暂时无法保存密钥。"
+    "message": "本地程序无响应：暂时无法保存 API 密钥。"
   },
   "keyInput_note_storage": {
-    "message": "密钥以明文形式保存在本电脑上，存放在只有您的账户能读取的文件中。"
+    "message": "API 密钥以明文形式保存在本电脑上，存放在只有您的账户能读取的文件中。"
   },
   "keyInput_note_never_share": {
     "message": "切勿把它粘贴到其他地方（聊天、Discord、电子邮件）：Coati 永远不会向您索要。"
@@ -1370,12 +1358,6 @@
   },
   "setup_open_link": {
     "message": "需要帮助？按分步指南操作"
-  },
-  "setup_intro_need": {
-    "message": "Coati 需要一个 AI 模型才能回答您。"
-  },
-  "setup_intro_local_program": {
-    "message": "本地程序随 Coati 安装在本电脑上，负责连接您的浏览器和该模型。"
   },
   "setup_choose": {
     "message": "模型在哪里运行？"
@@ -1471,10 +1453,10 @@
     "message": "正在等待您在新标签页中完成登录…"
   },
   "setup_oauth_failed": {
-    "message": "无法启动登录。请改为在下方粘贴密钥。"
+    "message": "无法启动登录。请改为在下方粘贴 API 密钥。"
   },
   "setup_oauth_failed_reported": {
-    "message": "登录未能完成。请重试，或在下方粘贴密钥。"
+    "message": "登录未能完成。请重试，或在下方粘贴 API 密钥。"
   },
   "setup_oauth_chatgpt_failed": {
     "message": "未能完成 ChatGPT 登录。"
@@ -1507,7 +1489,7 @@
     "message": "已在此处退出登录，但 ChatGPT 未确认。您也可以在 ChatGPT 账户设置中移除 Coati。"
   },
   "setup_online_have_key": {
-    "message": "我已有密钥"
+    "message": "我已有 API 密钥"
   },
   "welcome_title": {
     "message": "欢迎使用 Coati"
@@ -1516,10 +1498,10 @@
     "message": "Coati 是一个开源扩展（AGPL-3.0）。接入您选择的 AI 模型：它会回答您关于正在阅读的页面的问题，还能在网上搜索，并给出来源。"
   },
   "access_get_key": {
-    "message": "获取我的密钥"
+    "message": "获取我的 API 密钥"
   },
   "access_change_key": {
-    "message": "更换密钥"
+    "message": "更换 API 密钥"
   },
   "access_use_service": {
     "message": "使用 $NAME$",
@@ -1588,7 +1570,7 @@
     "message": "按用量购买额度"
   },
   "access_key_ok": {
-    "message": "密钥已保存 · 已通过验证"
+    "message": "API 密钥已保存 · 已通过验证"
   },
   "access_ollama_ok": {
     "message": "Ollama 正在这台电脑上运行"
@@ -1621,7 +1603,7 @@
     "message": "充值"
   },
   "access_key_refused": {
-    "message": "该服务拒绝了此密钥。"
+    "message": "该服务拒绝了此 API 密钥。"
   },
   "access_ollama_unreachable": {
     "message": "Ollama 在这台电脑上没有响应。"
@@ -1642,7 +1624,7 @@
     "message": "免费 · 速度取决于电脑"
   },
   "keyInput_fail_expired": {
-    "message": "此密钥已过期：请在该服务的网站上创建新的密钥。"
+    "message": "此 API 密钥已过期：请在该服务的网站上创建新的 API 密钥。"
   },
   "welcome_lead_privacy": {
     "message": "使用在您电脑上运行的模型（例如 Ollama）时，您与它的对话只留在您这里。使用在线服务（OpenRouter、ChatGPT、Anthropic……）时，您的问题以及 Coati 为回答而读取的页面会发送给该服务。"
@@ -1660,7 +1642,7 @@
     "message": "安装本地程序"
   },
   "welcome_step_program_text": {
-    "message": "它把您的浏览器连接到您的 AI 模型，并把登录密钥保存在这台电脑上。"
+    "message": "它把您的浏览器连接到您的 AI 模型，并把 API 密钥和登录信息保存在这台电脑上。"
   },
   "welcome_program_linux_command": {
     "message": "将此命令粘贴到终端中，然后按回车键："
@@ -1855,13 +1837,10 @@
     "message": "总结此帖子的内容：主流观点和讨论最多的话题。"
   },
   "model_list_title": {
-    "message": "可用模型"
+    "message": "模型"
   },
   "model_list_local": {
     "message": "在这台电脑上"
-  },
-  "model_list_online": {
-    "message": "在线"
   },
   "model_list_size_gb": {
     "message": "$GB$ GB",
@@ -1872,17 +1851,11 @@
       }
     }
   },
-  "model_list_thinks": {
-    "message": "回答前会先思考，速度较慢"
-  },
-  "model_list_ollama_unreachable": {
-    "message": "Ollama 没有响应"
-  },
-  "model_list_no_local": {
-    "message": "尚未安装任何模型"
-  },
   "model_list_add": {
-    "message": "添加模型…"
+    "message": "连接一个模型"
+  },
+  "model_menu_service_down": {
+    "message": "该服务暂时没有响应。"
   },
   "model_list_unavailable": {
     "message": "本地程序无法列出模型。"
@@ -1915,35 +1888,8 @@
       }
     }
   },
-  "model_fit_gpu": {
-    "message": "可完全放入显卡"
-  },
-  "model_fit_shared": {
-    "message": "与处理器共用内存，速度较慢"
-  },
-  "model_fit_too_big": {
-    "message": "对这台电脑来说太大"
-  },
-  "model_fit_loaded_percent": {
-    "message": "已有 $PERCENT$% 加载到显卡中",
-    "placeholders": {
-      "percent": {
-        "content": "$1",
-        "example": "100"
-      }
-    }
-  },
-  "model_list_provider_local": {
-    "message": "在这台电脑上"
-  },
   "model_list_provider_online": {
     "message": "在线服务"
-  },
-  "options_current_label": {
-    "message": "当前模型"
-  },
-  "options_current_no_model": {
-    "message": "尚未选择模型"
   },
   "options_test_short": {
     "message": "测试"
@@ -1960,9 +1906,6 @@
   "options_cap_text": {
     "message": "付费服务按用量计费。请在其网站上设置每月上限："
   },
-  "options_state_key_missing": {
-    "message": "需要密钥"
-  },
   "options_state_address_missing": {
     "message": "需要地址"
   },
@@ -1970,7 +1913,7 @@
     "message": "需要检查：请点击“测试”"
   },
   "options_state_key_saved": {
-    "message": "密钥已保存"
+    "message": "API 密钥已保存"
   },
   "options_state_ready": {
     "message": "就绪"
@@ -1982,7 +1925,7 @@
     "message": "使用"
   },
   "options_service_keys_link": {
-    "message": "您的 $NAME$ 密钥",
+    "message": "您的 $NAME$ API 密钥",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -2000,10 +1943,7 @@
     "message": "确认移除"
   },
   "options_service_key": {
-    "message": "密钥"
-  },
-  "options_current_default_model": {
-    "message": "服务的默认模型"
+    "message": "API 密钥"
   },
   "panel_access_denied_sent": {
     "message": "⚠ Coati 无法访问此页面，问题将在不附带页面的情况下发送。$HINT$",

@@ -146,6 +146,9 @@
   "panel_open_settings": {
     "message": "Ouvrir les réglages"
   },
+  "panel_choose_model": {
+    "message": "Choisir un modèle"
+  },
   "panel_my_prompts": {
     "message": "Mes prompts ↗"
   },
@@ -540,10 +543,10 @@
     "message": "⚠ La session Claude a expiré."
   },
   "panel_auth_key_refused": {
-    "message": "⚠ Clé refusée par le fournisseur : vérifiez-la dans les réglages."
+    "message": "⚠ Clé API refusée par le service : vérifiez-la dans les réglages."
   },
   "panel_auth_key_refused_named": {
-    "message": "⚠ $NAME$ refuse la clé.",
+    "message": "⚠ $NAME$ refuse la clé API.",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -561,7 +564,7 @@
     }
   },
   "panel_create_key_at": {
-    "message": "Créer une clé chez $NAME$",
+    "message": "Créer une clé API chez $NAME$",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -570,7 +573,7 @@
     }
   },
   "panel_auth_unknown": {
-    "message": "⚠ Le fournisseur a refusé l'accès (session expirée ou clé refusée) : vérifiez les réglages."
+    "message": "⚠ Le fournisseur a refusé l'accès (session expirée ou clé API refusée) : vérifiez les réglages."
   },
   "panel_copy": {
     "message": "Copier"
@@ -879,13 +882,13 @@
     "message": "Aucun modèle d'IA n'est encore connecté"
   },
   "neverConnectedBody": {
-    "message": "Coati répond grâce à un modèle d'IA, installé sur votre ordinateur ou en ligne. Le guide vous aide à en connecter un."
+    "message": "Coati répond grâce à un modèle d'IA, installé sur votre ordinateur ou en ligne. Les réglages de Coati vous aident à en connecter un."
   },
   "neverConnectedAction": {
     "message": "Connecter un modèle"
   },
   "panelHelpButtonLabel": {
-    "message": "Aide : connecter un modèle"
+    "message": "Aide : visite du panneau"
   },
   "panel_tour_title": { "message": "Visite guidée" },
   "panel_tour_next": { "message": "Suivant" },
@@ -1053,9 +1056,6 @@
   "options_sites_help_chrome": {
     "message": "Sur ces sites, Chrome laisse Coati voir quel site est ouvert : le panneau propose tout de suite les bons boutons."
   },
-  "options_provider_desc_claude_api": {
-    "message": "Votre propre clé Anthropic, facturée sur votre compte."
-  },
   "options_provider_desc_ollama": {
     "message": "Un modèle qui tourne sur votre machine : rien n'en sort."
   },
@@ -1092,23 +1092,14 @@
   "options_test_failed": {
     "message": "La connexion a échoué."
   },
-  "options_key_saved": {
-    "message": "clé enregistrée"
-  },
   "options_configured": {
     "message": "configuré"
   },
   "options_apikey_placeholder_optional": {
     "message": "Clé API (facultative selon le serveur)"
   },
-  "options_apikey_placeholder_anthropic": {
-    "message": "Clé API Anthropic (sk-ant-…)"
-  },
   "options_save": {
     "message": "Enregistrer"
-  },
-  "options_apikey_clear": {
-    "message": "Effacer la clé"
   },
   "options_apikey_clear_confirm": {
     "message": "Confirmer l'effacement"
@@ -1194,7 +1185,7 @@
     "placeholders": { "time": { "content": "$1", "example": "21:40" } }
   },
   "model_check_again": {
-    "message": "Vérifier à nouveau"
+    "message": "Revérifier les modèles"
   },
   "model_check_first": {
     "message": "Vérifier quels modèles répondent"
@@ -1206,7 +1197,7 @@
     "message": "Limite atteinte, réessayez plus tard"
   },
   "model_empty_online": {
-    "message": "Aucun modèle de ce service ne sait converser avec cette clé."
+    "message": "Aucun modèle de ce service ne sait converser avec cette clé API."
   },
   "model_empty_local": {
     "message": "Aucun modèle installé dans Ollama pour l'instant."
@@ -1294,10 +1285,10 @@
     "message": "Clé API"
   },
   "keyInput_placeholder": {
-    "message": "Collez la clé ici"
+    "message": "Collez la clé API ici"
   },
   "keyInput_placeholder_replace": {
-    "message": "Collez la nouvelle clé"
+    "message": "Collez la nouvelle clé API"
   },
   "keyInput_show": {
     "message": "Afficher"
@@ -1309,52 +1300,49 @@
     "message": "Envoi au programme local…"
   },
   "keyInput_saved": {
-    "message": "Clé enregistrée"
+    "message": "Clé API enregistrée"
   },
   "keyInput_verifying": {
-    "message": "Clé enregistrée, vérification auprès du service…"
-  },
-  "keyInput_accepted": {
-    "message": "Clé acceptée"
+    "message": "Clé API enregistrée, vérification auprès du service…"
   },
   "keyInput_refused": {
-    "message": "Clé refusée par le service : vérifiez qu'elle a été copiée en entier, ou créez-en une nouvelle sur son site."
+    "message": "Clé API refusée par le service : vérifiez qu'elle a été copiée en entier, ou créez-en une nouvelle sur son site."
   },
   "keyInput_fail_credit": {
     "message": "Ce modèle demande des crédits : ajoutez-en sur le site du service, puis réessayez."
   },
   "keyInput_fail_busy": {
-    "message": "Le service reçoit trop de requêtes : attendez une minute, puis cliquez sur « Vérifier à nouveau »."
+    "message": "Le service reçoit trop de requêtes : attendez une minute, puis cliquez sur « Vérifier la clé API »."
   },
   "keyInput_bad_format": {
-    "message": "Ce texte ne ressemble pas à une clé API de ce service : vérifiez que vous avez collé la clé elle-même, sans texte en plus."
+    "message": "Ce texte ne ressemble pas à une clé API de ce service : vérifiez que vous avez collé la clé API elle-même, sans texte en plus."
   },
   "keyInput_subscription_token": {
     "message": "Ceci est un jeton d'abonnement Claude Code (claude setup-token), pas une clé API : Anthropic ne l'autorise que dans Claude Code. Créez une clé API sur la console Claude ; avec Max, le crédit API mensuel de l'abonnement la paie."
   },
   "keyInput_test_failed": {
-    "message": "La vérification de la clé a échoué."
+    "message": "La vérification de la clé API a échoué."
   },
   "keyInput_save_failed": {
-    "message": "La clé n'a pas été enregistrée."
+    "message": "La clé API n'a pas été enregistrée."
   },
   "keyInput_retry": {
-    "message": "Vérifier à nouveau"
+    "message": "Vérifier la clé API"
   },
   "keyInput_delete": {
-    "message": "Supprimer la clé"
+    "message": "Supprimer la clé API"
   },
   "keyInput_delete_confirm": {
     "message": "Confirmer la suppression"
   },
   "keyInput_deleted": {
-    "message": "Clé supprimée de cet ordinateur."
+    "message": "Clé API supprimée de cet ordinateur."
   },
   "keyInput_not_connected": {
-    "message": "Le programme local ne répond pas : impossible d'enregistrer une clé pour l'instant."
+    "message": "Le programme local ne répond pas : impossible d'enregistrer une clé API pour l'instant."
   },
   "keyInput_note_storage": {
-    "message": "La clé est rangée en clair sur cet ordinateur, dans un fichier que seul votre compte peut lire."
+    "message": "La clé API est rangée en clair sur cet ordinateur, dans un fichier que seul votre compte peut lire."
   },
   "keyInput_note_never_share": {
     "message": "Ne la collez jamais ailleurs (chat, Discord, courriel) : Coati ne vous la demandera jamais."
@@ -1370,12 +1358,6 @@
   },
   "setup_open_link": {
     "message": "Besoin d'aide ? Suivre le guide pas à pas"
-  },
-  "setup_intro_need": {
-    "message": "Pour vous répondre, Coati a besoin d'un modèle d'IA."
-  },
-  "setup_intro_local_program": {
-    "message": "Le programme local, installé avec Coati sur cet ordinateur, fait le lien entre votre navigateur et ce modèle."
   },
   "setup_choose": {
     "message": "Où le modèle doit-il tourner ?"
@@ -1471,10 +1453,10 @@
     "message": "En attente de votre connexion dans le nouvel onglet…"
   },
   "setup_oauth_failed": {
-    "message": "La connexion n'a pas pu démarrer. Collez plutôt une clé ci-dessous."
+    "message": "La connexion n'a pas pu démarrer. Collez plutôt une clé API ci-dessous."
   },
   "setup_oauth_failed_reported": {
-    "message": "La connexion n'a pas abouti. Réessayez, ou collez une clé ci-dessous."
+    "message": "La connexion n'a pas abouti. Réessayez, ou collez une clé API ci-dessous."
   },
   "setup_oauth_chatgpt_failed": {
     "message": "La connexion à ChatGPT n'a pas abouti."
@@ -1507,7 +1489,7 @@
     "message": "Déconnecté ici, mais ChatGPT ne l'a pas confirmé. Vous pouvez aussi retirer Coati dans les réglages de votre compte ChatGPT."
   },
   "setup_online_have_key": {
-    "message": "J'ai déjà une clé"
+    "message": "J'ai déjà une clé API"
   },
   "welcome_title": {
     "message": "Bienvenue dans Coati"
@@ -1516,10 +1498,10 @@
     "message": "Coati est une extension open source (AGPL-3.0). Branchez-y le modèle d'IA de votre choix : il répond à vos questions sur la page que vous lisez, et mène des recherches sur le web, sources à l'appui."
   },
   "access_get_key": {
-    "message": "Obtenir ma clé"
+    "message": "Obtenir ma clé API"
   },
   "access_change_key": {
-    "message": "Changer la clé"
+    "message": "Changer la clé API"
   },
   "access_use_service": {
     "message": "Utiliser $NAME$",
@@ -1588,7 +1570,7 @@
     "message": "Crédits payés à l'usage"
   },
   "access_key_ok": {
-    "message": "Clé enregistrée · acceptée"
+    "message": "Clé API enregistrée · acceptée"
   },
   "access_ollama_ok": {
     "message": "Ollama répond sur cet ordinateur"
@@ -1621,7 +1603,7 @@
     "message": "Ajouter du crédit"
   },
   "access_key_refused": {
-    "message": "Le service refuse cette clé."
+    "message": "Le service refuse cette clé API."
   },
   "access_ollama_unreachable": {
     "message": "Ollama ne répond pas sur cet ordinateur."
@@ -1642,7 +1624,7 @@
     "message": "Gratuit · la vitesse dépend de l'ordinateur"
   },
   "keyInput_fail_expired": {
-    "message": "Cette clé a expiré : créez-en une nouvelle sur le site du service."
+    "message": "Cette clé API a expiré : créez-en une nouvelle sur le site du service."
   },
   "welcome_lead_privacy": {
     "message": "Avec un modèle qui tourne sur votre ordinateur (Ollama, par exemple), vos échanges avec lui restent chez vous. Avec un service en ligne (OpenRouter, ChatGPT, Anthropic…), vos questions et les pages que Coati lit pour y répondre sont envoyées à ce service."
@@ -1660,7 +1642,7 @@
     "message": "Installer le programme local"
   },
   "welcome_step_program_text": {
-    "message": "Il relie votre navigateur à votre modèle d'IA et garde vos clés de connexion sur cet ordinateur."
+    "message": "Il relie votre navigateur à votre modèle d'IA et garde vos clés API et vos connexions sur cet ordinateur."
   },
   "welcome_program_linux_command": {
     "message": "Collez cette commande dans un terminal, puis appuyez sur Entrée :"
@@ -1855,13 +1837,10 @@
     "message": "Résume ce que dit ce fil : l'opinion qui domine et les points les plus commentés."
   },
   "model_list_title": {
-    "message": "Modèles disponibles"
+    "message": "Modèles"
   },
   "model_list_local": {
     "message": "Sur cet ordinateur"
-  },
-  "model_list_online": {
-    "message": "En ligne"
   },
   "model_list_size_gb": {
     "message": "$GB$ Go",
@@ -1872,17 +1851,11 @@
       }
     }
   },
-  "model_list_thinks": {
-    "message": "réfléchit avant de répondre, plus lent"
-  },
-  "model_list_ollama_unreachable": {
-    "message": "Ollama ne répond pas"
-  },
-  "model_list_no_local": {
-    "message": "Aucun modèle installé"
-  },
   "model_list_add": {
-    "message": "Ajouter un modèle…"
+    "message": "Connecter un modèle"
+  },
+  "model_menu_service_down": {
+    "message": "Ce service ne répond pas pour l'instant."
   },
   "model_list_unavailable": {
     "message": "Le programme local n'a pas pu donner la liste des modèles."
@@ -1915,35 +1888,8 @@
       }
     }
   },
-  "model_fit_gpu": {
-    "message": "tient dans la carte graphique"
-  },
-  "model_fit_shared": {
-    "message": "partagé avec le processeur, plus lent"
-  },
-  "model_fit_too_big": {
-    "message": "trop gros pour cet ordinateur"
-  },
-  "model_fit_loaded_percent": {
-    "message": "chargé à $PERCENT$ % dans la carte graphique",
-    "placeholders": {
-      "percent": {
-        "content": "$1",
-        "example": "100"
-      }
-    }
-  },
-  "model_list_provider_local": {
-    "message": "sur cet ordinateur"
-  },
   "model_list_provider_online": {
     "message": "service en ligne"
-  },
-  "options_current_label": {
-    "message": "Modèle actuel"
-  },
-  "options_current_no_model": {
-    "message": "Aucun modèle choisi"
   },
   "options_test_short": {
     "message": "Tester"
@@ -1960,9 +1906,6 @@
   "options_cap_text": {
     "message": "Les services payants facturent à l'usage. Fixez un plafond mensuel sur leur site :"
   },
-  "options_state_key_missing": {
-    "message": "Clé à saisir"
-  },
   "options_state_address_missing": {
     "message": "Adresse à saisir"
   },
@@ -1970,7 +1913,7 @@
     "message": "À vérifier : cliquez sur Tester"
   },
   "options_state_key_saved": {
-    "message": "Clé enregistrée"
+    "message": "Clé API enregistrée"
   },
   "options_state_ready": {
     "message": "Prêt"
@@ -1982,7 +1925,7 @@
     "message": "Utiliser"
   },
   "options_service_keys_link": {
-    "message": "Vos clés $NAME$",
+    "message": "Vos clés API $NAME$",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -2000,10 +1943,7 @@
     "message": "Confirmer le retrait"
   },
   "options_service_key": {
-    "message": "Clé"
-  },
-  "options_current_default_model": {
-    "message": "Modèle par défaut du service"
+    "message": "Clé API"
   },
   "panel_access_denied_sent": {
     "message": "⚠ Coati n'a pas accès à cette page : la question part sans elle. $HINT$",
@@ -2044,7 +1984,7 @@
     "message": "Annuler"
   },
   "sensitive_kind_api_key": {
-    "message": "clé d'API"
+    "message": "clé API"
   },
   "sensitive_kind_card": {
     "message": "carte"

@@ -2,9 +2,8 @@
 // options.js.
 //
 // "settings.test" is fire-and-forget per provider; its reply does not itself
-// re-render anything. Two places can start one: the current-model line
-// ("current") and a service row ("row"). The result shows where the click
-// was, and is repainted after a re-render.
+// re-render anything. The result shows in the service row that started it, and is repainted after a
+// re-render.
 
 import { t } from "../lib/i18n-page.js";
 import { status } from "./model-core.js";
@@ -16,26 +15,26 @@ import { newId, el, buttonEl, clearChildren, sendClientMessage } from "./dom-hel
 // apart from each other.
 const CLAUDE_CLI_LOGIN_COMMAND = "claude auth login --claudeai";
 
-export const testTargets = new Map(); // `${kind}:${provider}` -> { button, result }
-const testsInFlight = new Map(); // provider -> kind that started the test
-const lastTestResults = new Map(); // `${kind}:${provider}` -> settings.test-result
+export const testTargets = new Map(); // provider -> { button, result }
+const testsInFlight = new Set(); // providers
+const lastTestResults = new Map(); // provider -> settings.test-result
 // Ids of the settings.test requests sent by the "Test" buttons — a key
 // component's own verification (lib/key-input.js) also sends settings.test,
 // and shows its result itself.
 const testRequestIds = new Set();
 
-export function registerTestTarget(kind, providerId, button, result) {
-  testTargets.set(`${kind}:${providerId}`, { button, result });
-  paintTestTarget(kind, providerId);
+export function registerTestTarget(providerId, button, result) {
+  testTargets.set(providerId, { button, result });
+  paintTestTarget(providerId);
 }
 
-function paintTestTarget(kind, providerId) {
-  const target = testTargets.get(`${kind}:${providerId}`);
+function paintTestTarget(providerId) {
+  const target = testTargets.get(providerId);
   if (!target) return;
-  const runningKind = testsInFlight.get(providerId);
-  target.button.disabled = Boolean(runningKind) || status !== "connected";
-  target.button.textContent = runningKind === kind ? t("options_test_in_progress") : t("options_test_short");
-  const last = lastTestResults.get(`${kind}:${providerId}`);
+  const running = testsInFlight.has(providerId);
+  target.button.disabled = running || status !== "connected";
+  target.button.textContent = running ? t("options_test_in_progress") : t("options_test_short");
+  const last = lastTestResults.get(providerId);
   if (last) renderTestResult(target.result, last);
   else {
     clearChildren(target.result);
@@ -43,26 +42,23 @@ function paintTestTarget(kind, providerId) {
   }
 }
 
-export function testProvider(providerId, kind) {
+export function testProvider(providerId, baseUrl) {
   if (testsInFlight.has(providerId) || status !== "connected") return;
-  testsInFlight.set(providerId, kind);
-  lastTestResults.delete(`${kind}:${providerId}`);
-  paintTestTarget("current", providerId);
-  paintTestTarget("row", providerId);
+  testsInFlight.add(providerId);
+  lastTestResults.delete(providerId);
+  paintTestTarget(providerId);
   const id = newId();
   testRequestIds.add(id);
-  sendClientMessage({ type: "settings.test", id, provider: providerId });
+  sendClientMessage({ type: "settings.test", id, provider: providerId, ...(baseUrl ? { baseUrl } : {}) });
 }
 
 export function applyTestResult(message) {
   // A key component's own verification: it shows its result itself.
   if (message.id && !testRequestIds.has(message.id)) return;
   testRequestIds.delete(message.id);
-  const kind = testsInFlight.get(message.provider) ?? "row";
   testsInFlight.delete(message.provider);
-  lastTestResults.set(`${kind}:${message.provider}`, message);
-  paintTestTarget("current", message.provider);
-  paintTestTarget("row", message.provider);
+  lastTestResults.set(message.provider, message);
+  paintTestTarget(message.provider);
 }
 
 /**

@@ -3,9 +3,11 @@
 // content, or the pairing token in either line (journalctl only had the handshake/listen lines, nothing to diagnose a hung
 // or failed request from). Driven against the ollama provider's fake fetch.
 
-import { describe, expect, test, afterEach, mock } from "bun:test";
+import { describe, expect, test, afterEach, mock, spyOn } from "bun:test";
 import { startServer } from "../src/server.ts";
 import { __setFetchImplForTests, __resetFetchImplForTests } from "../src/providers/ollama.ts";
+import { __setFetchImplForTests as setOpenAiFetch, __resetFetchImplForTests as resetOpenAiFetch, openaiCompatProvider } from "../src/providers/openai-compat.ts";
+import { loggedFetch } from "../src/logging.ts";
 import type { ServerMessage } from "../src/protocol.ts";
 import { timelineStart, timelineCall, timelineFinish, formatTimeline, runBegin, runReasoning, runGet } from "../src/request-timeline.ts";
 import { makeTmpDir } from "./helpers/tmp-dir.ts";
@@ -68,6 +70,28 @@ describe("run log recorder", () => {
     const step = runGet("rl1")!.steps[0]!;
     expect(step.reasoning).toBe("H".repeat(50_000) + "T".repeat(50_000));
     expect(step.reasoningCut).toBe(true);
+  });
+});
+
+describe("one journal line per request sent to a service", () => {
+  test("method, host and path only: never the query, a header, the body or the key", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    const inner = (async () => Response.json({ data: [] })) as unknown as typeof fetch;
+    try {
+      await loggedFetch(inner)("https://user:pw@api.example.test:8443/v1/chat/completions?key=AIza-secret#top", { method: "post", headers: { authorization: "Bearer sk-secret" }, body: "sk-secret" });
+      await loggedFetch(inner)(new URL("https://api.example.test/v1/models"));
+      setOpenAiFetch(inner);
+      await openaiCompatProvider.listCatalog!({ baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "AIza-secret" });
+    } finally {
+      resetOpenAiFetch();
+    }
+    const lines = log.mock.calls.map((c) => String(c[0]));
+    log.mockRestore();
+    expect(lines).toEqual([
+      "coati-broker: outgoing POST api.example.test:8443/v1/chat/completions",
+      "coati-broker: outgoing GET api.example.test/v1/models",
+      "coati-broker: outgoing GET generativelanguage.googleapis.com/v1beta/models",
+    ]);
   });
 });
 

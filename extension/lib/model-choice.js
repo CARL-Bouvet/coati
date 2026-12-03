@@ -6,9 +6,9 @@
 // that fits is. Every text is a locale key the view looks up. Pure: no DOM, no chrome.* (tested
 // under bun).
 
-import { newestFirst, sameModel, shortModelName, sizeInGb } from "./model-list.js";
+import { groupModels, newestFirst, sameModel, shortModelName, sizeInGb } from "./model-list.js";
 import { PROVIDER_PRICES } from "./provider-prices.js";
-import { expensivePer100, ONLINE_PROVIDERS, pricePer100 } from "./setup-data.js";
+import { expensivePer100, LM_STUDIO, ONLINE_PROVIDERS, pricePer100, serviceFor } from "./setup-data.js";
 
 /** A list this long or shorter shows every row; a longer one shows SHOW_FIRST, then « Show all N ». */
 const SHOW_ALL_UP_TO = 6;
@@ -170,6 +170,89 @@ export function localChoice(entries, { current } = {}) {
   const preselect = lone && fresh ? { id: lone.id, reason: "model_preselect_only_fit" } : null;
   const inUse = current?.provider === "ollama" ? models.find((m) => sameModel(m.id, current.model)) : undefined;
   return choiceOf(models, { preselect, checked: inUse?.id ?? preselect?.id ?? null });
+}
+
+// --- The panel's model menu -------------------------------------------------------------------
+
+/** What a service's `error` (the `settings.test-result` codes) says about its key or account. */
+const SERVICE_PROBLEMS = { "auth-required": "invalid", "quota-exceeded": "no-credit" };
+
+/** The locale key of the line a service's `error` earns: the access block's own for a refused key, a
+ * signed-out ChatGPT or an account with no credit, « too many requests » when rate-limited, else « not
+ * answering ». */
+function errorLine(entry, code) {
+  if (code === "rate-limited") return "common_error_rate_limited";
+  const problem = code === "auth-required" && entry?.billing === "plan" ? "expired" : SERVICE_PROBLEMS[code];
+  const { error, notice } = serviceState(entry, { problem });
+  return (error ?? notice)?.key ?? "model_menu_service_down";
+}
+
+/** A service's name: the provider data's, « LM Studio » for its address, else the address' host. */
+function serviceName(provider, baseUrl, labelOf) {
+  if (baseUrl && baseUrl === LM_STUDIO.baseUrl) return "LM Studio";
+  const entry = serviceFor(provider, baseUrl);
+  if (entry) return entry.name;
+  if (!baseUrl) return labelOf(provider);
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+}
+
+/**
+ * The panel's model menu as data, from a `models` reply: Ollama's installed models, then one group
+ * per online service, each made as the access block makes its own. A program too old to send
+ * `services`, or a module it does not list, gives bare ids.
+ * @param {object} reply  the `models` message (docs/PROTOCOL.md)
+ * @param {(provider: string) => string} labelOf  the name of a provider the provider data does not know
+ * @returns {{ key: string, provider: string, baseUrl?: string, name: string, local: boolean, current: boolean,
+ *   choice: object, selected: string|null, line: string|null }[]}  `key` is safe in an id; `choice`
+ *   localChoice() or onlineChoice(); `selected` the model in use; `line` the locale key of the state
+ *   that replaces the list (Ollama unreachable, a service whose list cannot be read), else null
+ */
+export function menuGroups(reply, labelOf) {
+  const grouped = groupModels(reply);
+  const { current } = grouped;
+  const services = (Array.isArray(reply?.services) ? reply.services : []).filter((s) => typeof s?.provider === "string");
+  // A fresh install's only model that fits is the block's to pick: nothing is checked before the user's pick.
+  const ollama = localChoice(grouped.local.filter((entry) => entry.provider === "ollama"), { current: current.model ? current : undefined });
+  const groups = [
+    {
+      key: "ollama",
+      provider: "ollama",
+      name: labelOf("ollama"),
+      local: true,
+      current: current.provider === "ollama",
+      choice: ollama,
+      selected: ollama.checked,
+      line: grouped.ollamaUnreachable ? serviceState(null, { problem: "unreachable" }).error.key : null,
+    },
+  ];
+  for (const { provider, baseUrl, model, active, error, ...facts } of services) {
+    const entry = serviceFor(provider, baseUrl);
+    const bare = model ? [{ id: model }] : [];
+    const choice = onlineChoice(facts.catalog ?? bare, {
+      plan: entry?.billing === "plan",
+      account: facts.account,
+      catalogHidden: facts.catalogHidden,
+      current: active ? model : null,
+    });
+    const key = `${provider}${baseUrl ? `-${baseUrl.replace(/[^a-z0-9]+/gi, "-")}` : ""}`;
+    groups.push({ key, provider, baseUrl, name: serviceName(provider, baseUrl, labelOf), local: false, current: active === true, choice, selected: choice.checked, line: error ? errorLine(entry, error) : null });
+  }
+  // Every other flat entry: a module, or a service of a program that does not send `services`.
+  const covered = new Set(["ollama", ...services.map((s) => s.provider)]);
+  const flat = [...grouped.local, ...grouped.online].filter((entry) => !covered.has(entry.provider));
+  for (const provider of new Set(flat.map((entry) => entry.provider))) {
+    const own = current.provider === provider;
+    const choice = onlineChoice(flat.filter((entry) => entry.provider === provider).map((entry) => ({ id: entry.model })), {
+      plan: serviceFor(provider)?.billing === "plan",
+      current: own ? current.model : null,
+    });
+    groups.push({ key: provider, provider, name: labelOf(provider), local: false, current: own, choice, selected: choice.checked, line: null });
+  }
+  return groups;
 }
 
 const normalize = (text) => text.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

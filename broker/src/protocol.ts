@@ -153,6 +153,7 @@ export {
   type ModelEntry,
   type ModelSource,
   type ModelsMessage,
+  type ModelsService,
   type ModelWarmupResultMessage,
   type ProgressMessage,
   type ChallengeMessage,

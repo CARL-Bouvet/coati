@@ -149,6 +149,31 @@ export function logRequestCompleted(id: string, outcome: string, elapsedMs: numb
   }
 }
 
+// One journal line per request the program sends to a model service, before it leaves: method, host
+// and path. Never the query, a header, the body or a key — the line is the proof of what was (and was
+// not) sent, and must stay safe to paste into a bug report.
+export function logOutgoingRequest(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): void {
+  const request = typeof input === "string" || input instanceof URL ? undefined : input;
+  let target = "(unreadable address)";
+  try {
+    const url = new URL(request ? request.url : String(input));
+    target = `${url.host}${url.pathname}`;
+  } catch {
+    // the placeholder stays
+  }
+  const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
+  console.error(`coati-broker: outgoing ${sanitizeLogValue(method)} ${sanitizeLogValue(target)}`);
+}
+
+/** `fetch` that journals each request it sends (logOutgoingRequest). `inner` defaults to the global
+ * `fetch`, read at each call. Every module that talks to a service builds its sender with this. */
+export function loggedFetch(inner?: typeof fetch): typeof fetch {
+  return ((input, init) => {
+    logOutgoingRequest(input, init);
+    return (inner ?? fetch)(input, init);
+  }) as typeof fetch;
+}
+
 // --- A1: systemd unit drift detection -------------------------------------
 //
 // Example: the installed unit (~/.config/systemd/user/coati-broker.service)

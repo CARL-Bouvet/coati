@@ -1,4 +1,4 @@
-// The model choice, in the access block and on the Settings page: its title and the line under it
+// The model choice, in the access block, on the Settings page and in the panel's model menu: its title and the line under it
 // (« Pick a model. », why a model was preselected, or the model chosen), then, as the list needs
 // them, a search, the sort, the models as radio rows in columns every row shares (name, maker,
 // price for 100 questions; locally size, fit and thinking), « Show all N », the dearer models
@@ -60,9 +60,10 @@ function factsOf(model, priced) {
 }
 
 /**
- * @param {{ onPick: (id: string) => void, onRecheck?: () => void, prefix: string }} opts  `onPick`
- *   gets the model the user checked (never the one already checked); `onRecheck` asks the models;
- *   `prefix` keeps this choice's ids unique in its page
+ * @param {{ onPick: (id: string) => void, onRecheck?: () => void, prefix: string, compact?: boolean }} opts
+ *   `onPick` gets the model the user checked (never the one already checked); `onRecheck` asks the
+ *   models; `prefix` keeps this choice's ids unique in its page; `compact` (the panel's menu): no
+ *   title, line under it or sort, the rest as it is
  * @returns {{ element: HTMLElement, update(state: { choice: object, loading?: boolean, local?: boolean,
  *   checking?: boolean, checkedAt?: number, checkable?: boolean, notice?: { key: string, action: string|null, href?: string } | null,
  *   selected?: string|null, reason?: string|null }): void }}  `choice` lib/model-choice.js
@@ -72,7 +73,7 @@ function factsOf(model, priced) {
  *   `selected` the checked model; `reason` the locale key of why it was preselected. The search,
  *   the sort, « Show all » and the fold stay as the user left them.
  */
-export function createModelChoice({ onPick, onRecheck, prefix }) {
+export function createModelChoice({ onPick, onRecheck, prefix, compact = false }) {
   let state = null;
   let query = "";
   let sort = "newest";
@@ -91,6 +92,8 @@ export function createModelChoice({ onPick, onRecheck, prefix }) {
   const sentence = el("p", "ax-presel");
   sentence.setAttribute("aria-live", "polite");
   head.append(title, sentence);
+  // Still the list's accessible name.
+  head.hidden = compact;
   const status = el("p", "ax-state");
   status.setAttribute("role", "status");
   const spinner = el("span", "ax-spinner");
@@ -282,8 +285,9 @@ export function createModelChoice({ onPick, onRecheck, prefix }) {
     }
     if (!listed) return;
 
-    sortBox.hidden = !view.sort;
-    tools.hidden = !choice.search && !view.sort;
+    const sortable = view.sort && !compact;
+    sortBox.hidden = !sortable;
+    tools.hidden = !choice.search && !sortable;
     searchLabel.hidden = !choice.search;
     for (const segment of sortButtons) segment.setAttribute("aria-pressed", String(segment.dataset.sort === sort));
     caption.hidden = !choice.caption;

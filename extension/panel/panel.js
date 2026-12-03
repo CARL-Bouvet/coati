@@ -64,6 +64,7 @@ import { computeCodeFingerprint } from "../lib/build-fingerprint.js";
 import { t, applyI18n, reloadOnLanguageChange } from "../lib/i18n-page.js";
 import { initTheme } from "../lib/theme-pref.js";
 import { mountLanguageSelector } from "../lib/language-selector.js";
+import { openModelSetup } from "../lib/welcome-tab.js";
 import { els } from "./dom-refs.js";
 import { panelState, STORAGE_KEY, ownRequests, mergeStoredConversation } from "./panel-state.js";
 import { loadConversation, persistConversation, storable } from "./conversation-store.js";
@@ -83,7 +84,6 @@ import {
   onProviderStatusResult,
 } from "./model-status.js";
 import {
-  openAccessTutorial,
   openProgramTutorial,
   wireHelpButton,
   onReadPageClick,
@@ -157,7 +157,7 @@ async function init() {
   els.installProgram.addEventListener("click", openProgramTutorial);
   els.updateProgram.addEventListener("click", openProgramTutorial);
   els.connectionBannerRetry.addEventListener("click", retryFromBanner);
-  els.neverConnectedAction.addEventListener("click", openAccessTutorial);
+  els.neverConnectedAction.addEventListener("click", () => openModelSetup());
   wireHelpButton();
   els.readPage.addEventListener("click", onReadPageClick);
   // Same Brave favicon bug as the site card's own icon below: fall back to

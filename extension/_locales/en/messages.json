@@ -146,6 +146,9 @@
   "panel_open_settings": {
     "message": "Open settings"
   },
+  "panel_choose_model": {
+    "message": "Choose a model"
+  },
   "panel_my_prompts": {
     "message": "My prompts ↗"
   },
@@ -540,10 +543,10 @@
     "message": "⚠ The Claude session has expired."
   },
   "panel_auth_key_refused": {
-    "message": "⚠ Key refused by the provider: check it in settings."
+    "message": "⚠ API key refused by the service: check it in settings."
   },
   "panel_auth_key_refused_named": {
-    "message": "⚠ $NAME$ refused the key.",
+    "message": "⚠ $NAME$ refused the API key.",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -561,7 +564,7 @@
     }
   },
   "panel_create_key_at": {
-    "message": "Create a key at $NAME$",
+    "message": "Create an API key at $NAME$",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -570,7 +573,7 @@
     }
   },
   "panel_auth_unknown": {
-    "message": "⚠ The provider refused access (expired session or refused key): check settings."
+    "message": "⚠ The provider refused access (expired session or refused API key): check settings."
   },
   "panel_copy": {
     "message": "Copy"
@@ -879,13 +882,13 @@
     "message": "No AI model connected yet"
   },
   "neverConnectedBody": {
-    "message": "Coati answers through an AI model, installed on your computer or online. The guide helps you connect one."
+    "message": "Coati answers through an AI model, installed on your computer or online. Coati's settings help you connect one."
   },
   "neverConnectedAction": {
     "message": "Connect a model"
   },
   "panelHelpButtonLabel": {
-    "message": "Help: connect a model"
+    "message": "Help: panel tour"
   },
   "panel_tour_title": { "message": "Guided tour" },
   "panel_tour_next": { "message": "Next" },
@@ -1053,9 +1056,6 @@
   "options_sites_help_chrome": {
     "message": "On these sites, Chrome lets Coati see which site is open: the panel immediately offers the right buttons."
   },
-  "options_provider_desc_claude_api": {
-    "message": "Your own Anthropic key, billed to your account."
-  },
   "options_provider_desc_ollama": {
     "message": "A model that runs on your machine: nothing leaves it."
   },
@@ -1092,23 +1092,14 @@
   "options_test_failed": {
     "message": "The connection failed."
   },
-  "options_key_saved": {
-    "message": "key saved"
-  },
   "options_configured": {
     "message": "configured"
   },
   "options_apikey_placeholder_optional": {
     "message": "API key (optional, depends on the server)"
   },
-  "options_apikey_placeholder_anthropic": {
-    "message": "Anthropic API key (sk-ant-…)"
-  },
   "options_save": {
     "message": "Save"
-  },
-  "options_apikey_clear": {
-    "message": "Clear the key"
   },
   "options_apikey_clear_confirm": {
     "message": "Confirm erase"
@@ -1194,7 +1185,7 @@
     "placeholders": { "time": { "content": "$1", "example": "9:40 PM" } }
   },
   "model_check_again": {
-    "message": "Check again"
+    "message": "Check the models again"
   },
   "model_check_first": {
     "message": "Check which models answer"
@@ -1206,7 +1197,7 @@
     "message": "Limit reached, try later"
   },
   "model_empty_online": {
-    "message": "No model of this service can chat with this key."
+    "message": "No model of this service can chat with this API key."
   },
   "model_empty_local": {
     "message": "No model installed in Ollama yet."
@@ -1294,10 +1285,10 @@
     "message": "API key"
   },
   "keyInput_placeholder": {
-    "message": "Paste the key here"
+    "message": "Paste the API key here"
   },
   "keyInput_placeholder_replace": {
-    "message": "Paste the new key"
+    "message": "Paste the new API key"
   },
   "keyInput_show": {
     "message": "Show"
@@ -1309,52 +1300,49 @@
     "message": "Sending to the local program…"
   },
   "keyInput_saved": {
-    "message": "Key saved"
+    "message": "API key saved"
   },
   "keyInput_verifying": {
-    "message": "Key saved, checking with the service…"
-  },
-  "keyInput_accepted": {
-    "message": "Key accepted"
+    "message": "API key saved, checking with the service…"
   },
   "keyInput_refused": {
-    "message": "The service refused this key: check that it was copied in full, or create a new one on its website."
+    "message": "The service refused this API key: check that it was copied in full, or create a new one on its website."
   },
   "keyInput_fail_credit": {
     "message": "This model needs credits: add some on the service's website, then try again."
   },
   "keyInput_fail_busy": {
-    "message": "The service is getting too many requests: wait a minute, then click “Check again”."
+    "message": "The service is getting too many requests: wait a minute, then click “Check the API key”."
   },
   "keyInput_bad_format": {
-    "message": "This does not look like an API key for this service: check that you pasted the key itself, with no extra text."
+    "message": "This does not look like an API key for this service: check that you pasted the API key itself, with no extra text."
   },
   "keyInput_subscription_token": {
     "message": "This is a Claude Code subscription token (claude setup-token), not an API key: Anthropic allows it only inside Claude Code. Create an API key in the Claude Console; with Max, your plan's monthly API credit pays for it."
   },
   "keyInput_test_failed": {
-    "message": "The key check failed."
+    "message": "The API key check failed."
   },
   "keyInput_save_failed": {
-    "message": "The key was not saved."
+    "message": "The API key was not saved."
   },
   "keyInput_retry": {
-    "message": "Check again"
+    "message": "Check the API key"
   },
   "keyInput_delete": {
-    "message": "Delete the key"
+    "message": "Delete the API key"
   },
   "keyInput_delete_confirm": {
     "message": "Confirm deletion"
   },
   "keyInput_deleted": {
-    "message": "Key deleted from this computer."
+    "message": "API key deleted from this computer."
   },
   "keyInput_not_connected": {
-    "message": "The local program isn't responding: a key can't be saved right now."
+    "message": "The local program isn't responding: an API key can't be saved right now."
   },
   "keyInput_note_storage": {
-    "message": "The key is stored unencrypted on this computer, in a file only your user account can read."
+    "message": "The API key is stored unencrypted on this computer, in a file only your user account can read."
   },
   "keyInput_note_never_share": {
     "message": "Never paste it anywhere else (chat, Discord, email): Coati will never ask you for it."
@@ -1370,12 +1358,6 @@
   },
   "setup_open_link": {
     "message": "Need help? Follow the step-by-step guide"
-  },
-  "setup_intro_need": {
-    "message": "To answer you, Coati needs an AI model."
-  },
-  "setup_intro_local_program": {
-    "message": "The local program, installed with Coati on this computer, connects your browser to that model."
   },
   "setup_choose": {
     "message": "Where should the model run?"
@@ -1471,10 +1453,10 @@
     "message": "Waiting for you in the new tab…"
   },
   "setup_oauth_failed": {
-    "message": "The sign-in could not start. Paste a key below instead."
+    "message": "The sign-in could not start. Paste an API key below instead."
   },
   "setup_oauth_failed_reported": {
-    "message": "The sign-in did not go through. Try again, or paste a key below."
+    "message": "The sign-in did not go through. Try again, or paste an API key below."
   },
   "setup_oauth_chatgpt_failed": {
     "message": "The sign-in to ChatGPT did not go through."
@@ -1507,7 +1489,7 @@
     "message": "Signed out here, but ChatGPT did not confirm it. You can also remove Coati from your ChatGPT account settings."
   },
   "setup_online_have_key": {
-    "message": "I already have a key"
+    "message": "I already have an API key"
   },
   "welcome_title": {
     "message": "Welcome to Coati"
@@ -1516,10 +1498,10 @@
     "message": "Coati is an open source extension (AGPL-3.0). Plug in the AI model of your choice: it answers your questions about the page you are reading, and runs web searches, with its sources."
   },
   "access_get_key": {
-    "message": "Get my key"
+    "message": "Get my API key"
   },
   "access_change_key": {
-    "message": "Change key"
+    "message": "Change API key"
   },
   "access_use_service": {
     "message": "Use $NAME$",
@@ -1588,7 +1570,7 @@
     "message": "Credits paid by usage"
   },
   "access_key_ok": {
-    "message": "Key saved · accepted"
+    "message": "API key saved · accepted"
   },
   "access_ollama_ok": {
     "message": "Ollama is answering on this computer"
@@ -1621,7 +1603,7 @@
     "message": "Add credit"
   },
   "access_key_refused": {
-    "message": "The service refuses this key."
+    "message": "The service refuses this API key."
   },
   "access_ollama_unreachable": {
     "message": "Ollama is not answering on this computer."
@@ -1642,7 +1624,7 @@
     "message": "Free · speed depends on the computer"
   },
   "keyInput_fail_expired": {
-    "message": "This key has expired: create a new one on the service's site."
+    "message": "This API key has expired: create a new one on the service's site."
   },
   "welcome_lead_privacy": {
     "message": "With a model running on your computer (Ollama, for example), your conversations with it stay with you. With an online service (OpenRouter, ChatGPT, Anthropic…), your questions and the pages Coati reads to answer them are sent to that service."
@@ -1660,7 +1642,7 @@
     "message": "Install the local program"
   },
   "welcome_step_program_text": {
-    "message": "It links your browser to your AI model and keeps your sign-in keys on this computer."
+    "message": "It links your browser to your AI model and keeps your API keys and sign-ins on this computer."
   },
   "welcome_program_linux_command": {
     "message": "Paste this command into a terminal, then press Enter:"
@@ -1855,13 +1837,10 @@
     "message": "Summarize what this thread says: the dominant opinion and the most-discussed points."
   },
   "model_list_title": {
-    "message": "Available models"
+    "message": "Models"
   },
   "model_list_local": {
     "message": "On this computer"
-  },
-  "model_list_online": {
-    "message": "Online"
   },
   "model_list_size_gb": {
     "message": "$GB$ GB",
@@ -1872,17 +1851,11 @@
       }
     }
   },
-  "model_list_thinks": {
-    "message": "thinks before answering, slower"
-  },
-  "model_list_ollama_unreachable": {
-    "message": "Ollama is not responding"
-  },
-  "model_list_no_local": {
-    "message": "No model installed"
-  },
   "model_list_add": {
-    "message": "Add a model…"
+    "message": "Connect a model"
+  },
+  "model_menu_service_down": {
+    "message": "This service is not answering right now."
   },
   "model_list_unavailable": {
     "message": "The local program could not list the models."
@@ -1915,35 +1888,8 @@
       }
     }
   },
-  "model_fit_gpu": {
-    "message": "fits in the graphics card"
-  },
-  "model_fit_shared": {
-    "message": "shared with the processor, slower"
-  },
-  "model_fit_too_big": {
-    "message": "too big for this computer"
-  },
-  "model_fit_loaded_percent": {
-    "message": "loaded $PERCENT$% in the graphics card",
-    "placeholders": {
-      "percent": {
-        "content": "$1",
-        "example": "100"
-      }
-    }
-  },
-  "model_list_provider_local": {
-    "message": "on this computer"
-  },
   "model_list_provider_online": {
     "message": "online service"
-  },
-  "options_current_label": {
-    "message": "Current model"
-  },
-  "options_current_no_model": {
-    "message": "No model chosen"
   },
   "options_test_short": {
     "message": "Test"
@@ -1960,9 +1906,6 @@
   "options_cap_text": {
     "message": "Paid services bill by usage. Set a monthly cap on their site:"
   },
-  "options_state_key_missing": {
-    "message": "Key needed"
-  },
   "options_state_address_missing": {
     "message": "Address needed"
   },
@@ -1970,7 +1913,7 @@
     "message": "Needs a check: click Test"
   },
   "options_state_key_saved": {
-    "message": "Key saved"
+    "message": "API key saved"
   },
   "options_state_ready": {
     "message": "Ready"
@@ -1982,7 +1925,7 @@
     "message": "Use"
   },
   "options_service_keys_link": {
-    "message": "Your $NAME$ keys",
+    "message": "Your $NAME$ API keys",
     "placeholders": {
       "name": {
         "content": "$1",
@@ -2000,10 +1943,7 @@
     "message": "Confirm removal"
   },
   "options_service_key": {
-    "message": "Key"
-  },
-  "options_current_default_model": {
-    "message": "Service's default model"
+    "message": "API key"
   },
   "panel_access_denied_sent": {
     "message": "⚠ Coati cannot access this page, so the question is sent without it. $HINT$",

@@ -10,7 +10,7 @@ import {
   type CoatiConfig,
 } from "../config.ts";
 import { getProviders, getProvider } from "../providers/registry.ts";
-import type { Catalog, ModelProvider, ProviderRuntimeOptions, TestConnectionCode } from "../providers/types.ts";
+import { testCodeOf, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type TestConnectionCode } from "../providers/types.ts";
 import type { CatalogHidden, CatalogModel, CompatServiceInfo, ErrorMessage, ModelsCheckedMessage, OpenRouterAccount, ChatGptAccount, ProviderStatus, SettingsMessage, SettingsSetMessage } from "../protocol.ts";
 import { ensureModelCheck, fetchOpenRouterAccount } from "../providers/openai-compat.ts";
 import { account as chatGptAccount, setWelcomed, signOut } from "../chatgpt-auth.ts";
@@ -109,12 +109,16 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
       // isAvailable()'s "model X not installed" branch off, leaving only the
       // daemon-reachability check — exactly "its URL answers" per the task
       // brief.
-      const configured = await p
-        .isAvailable(pOpts)
-        .then((r) => r.available)
-        .catch(() => false);
+      let first: Availability | undefined;
       try {
-        const a = await p.isAvailable({ ...pOpts, model: config.model });
+        first = await p.isAvailable(pOpts);
+      } catch {
+        // Handled below: the same failure is reported as `reason`.
+      }
+      const configured = first?.available ?? false;
+      try {
+        // Without what the provider needs, the model cannot change the answer: one read serves both.
+        const a = first && !first.available ? first : await p.isAvailable({ ...pOpts, model: config.model });
         return { id: p.id as ProviderId, label: p.label, available: a.available, reason: a.reason, configured };
       } catch (err) {
         return {
@@ -128,14 +132,10 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
     }),
   );
   const active = getProvider(provider);
-  const [listed, account] = await Promise.all([
-    active?.listCatalog ? active.listCatalog(opts).catch(() => undefined) : undefined,
-    provider === "openai-compat" ? fetchOpenRouterAccount(opts) : provider === "chatgpt" ? chatGptAccount() : undefined,
-  ]);
-  const catalog = listed?.models;
-  const models = catalog
-    ? catalog.map((m) => m.id)
-    : active?.listModels
+  const { error: _unread, ...facts } = await readService(active, provider, opts);
+  const models = facts.catalog
+    ? facts.catalog.map((m) => m.id)
+    : active?.listModels && !active.listCatalog
       ? await active.listModels(opts).catch(() => undefined)
       : undefined;
   // baseUrl is NOT a secret (docs/PROTOCOL.md) —
@@ -156,13 +156,41 @@ export async function buildSettingsPayload(config: CoatiConfig, lang: Lang): Pro
     model: config.model,
     available,
     models,
-    ...(catalog ? { catalog } : {}),
-    ...hiddenOf(listed),
-    ...checkedAtOf(listed),
-    ...(account ? { account } : {}),
+    ...facts,
     ...(recentModels?.length ? { recentModels } : {}),
     baseUrl,
     ...(services?.length ? { services } : {}),
+  };
+}
+
+/** What one service's list and account give, as `settings` and each `models` service carry them. Only the
+ * free requests the service already gets; a list that cannot be read gives `error`, its `settings.test-result`
+ * code, and never throws. */
+export async function readService(provider: ModelProvider | undefined, id: ProviderId, opts: ProviderRuntimeOptions): Promise<{
+  catalog?: CatalogModel[];
+  catalogHidden?: CatalogHidden;
+  modelsCheckedAt?: number;
+  modelsCheckable?: true;
+  account?: OpenRouterAccount | ChatGptAccount;
+  error?: TestConnectionCode;
+}> {
+  type Read = { listed?: Catalog; error?: TestConnectionCode };
+  const read: Promise<Read> | Read = provider?.listCatalog
+    ? provider.listCatalog(opts).then(
+        (listed): Read => ({ listed }),
+        (err: unknown): Read => ({ error: testCodeOf(err) }),
+      )
+    : {};
+  const [{ listed, error }, account] = await Promise.all([
+    read,
+    id === "openai-compat" ? fetchOpenRouterAccount(opts) : id === "chatgpt" ? chatGptAccount() : undefined,
+  ]);
+  return {
+    ...(listed ? { catalog: listed.models } : {}),
+    ...hiddenOf(listed),
+    ...checkedAtOf(listed),
+    ...(account ? { account } : {}),
+    ...(error ? { error } : {}),
   };
 }
 

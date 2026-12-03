@@ -94,7 +94,7 @@ function catalogOf(source) {
  * @param {boolean} [opts.titled]  the block's own title (false: the page's heading already says it)
  * @param {() => void} [opts.onProgramUpdate]  an older program's « Update » (default: Settings' local program line, in a new tab)
  * @returns {{ element: HTMLElement, onStatus(connected: boolean, outdated?: boolean): void, onBrokerMessage(reply: object): void,
- *   openFamily(id: "local"|"free"|"paid"): void, pickedForUser(model: string): boolean }}
+ *   openFamily(id: "local"|"free"|"paid"): void, openService(id: string): void, pickedForUser(model: string): boolean }}
  *   `pickedForUser`: the block chose that model itself (a fresh install's only one that fits)
  */
 export function mountAccessBlock({ send, newId, titled = true, onProgramUpdate = openProgramUpdate }) {
@@ -718,6 +718,13 @@ export function mountAccessBlock({ send, newId, titled = true, onProgramUpdate =
     },
     openFamily(id) {
       chooseFamily(id);
+    },
+    /** A deep link: that service's row opens, in view, its saved key checked as on any opening. */
+    openService(id) {
+      if (!rows.has(id)) return;
+      familyHeld = true;
+      openService(id);
+      rows.get(id).item.scrollIntoView?.({ block: "start" });
     },
     pickedForUser: (model) => sameModel(model, preselected?.model),
   };

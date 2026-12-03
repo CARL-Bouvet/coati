@@ -136,14 +136,16 @@
       { id: "openai-compat", available: false, configured: false, reason: "no base URL configured", label: "Compatible OpenAI" },
     ],
   };
+  // Two addresses no service of the access block has, and an external module: the rows under the block.
   var TWO_SERVICES_SETTINGS = {
     provider: "openai-compat",
-    model: "meta-llama/llama-3.3-70b-instruct:free",
+    model: "company-model-1",
     models: [],
-    baseUrl: "https://openrouter.ai/api/v1",
-    services: [{ baseUrl: "https://openrouter.ai/api/v1", hasKey: true }, { baseUrl: "https://api.deepseek.com/v1", hasKey: true }],
+    baseUrl: "https://llm.example.com/v1",
+    services: [{ baseUrl: "https://llm.example.com/v1", hasKey: true }, { baseUrl: "https://ai.example.org/v1", hasKey: true }],
     available: [
       { id: "openai-compat", available: true, configured: true, label: "Compatible OpenAI" },
+      { id: "claude-cli", available: true, configured: true, label: "Claude (abonnement)" },
       { id: "claude-api", available: true, configured: true, label: "Clé API Anthropic" },
       { id: "ollama", available: true, configured: true, label: "Ollama" },
     ],
@@ -323,6 +325,15 @@
       labHash: "setup-ollama-speedup",
     }),
 
+    // Settings opened as the panel's buttons open it (options.html#provider-<id>): that service's row
+    // of the access block opens, its saved key (Claude) or its installed models (Ollama) checked.
+    "setup-provider-hash-claude": guide({
+      settings: CLAUDE_ACTIVE_SETTINGS,
+      labHash: "provider-claude",
+      testResults: { "claude-api": { ok: true, message: "Connexion à l'API Anthropic réussie." } },
+    }),
+    "setup-provider-hash-ollama": guide({ labHash: "provider-ollama", models: MODELS_ONE_INSTALLED }),
+
     // Settings opened on the colour theme section.
     theme: guide({ labHash: "themeSection" }),
 
@@ -494,10 +505,10 @@
       ),
     },
 
-    // Stored key deleted (two clicks: arm, confirm).
+    // An address removed with its key (two clicks: arm, confirm).
     "key-deleted": {
       status: "connected",
-      settings: NOMINAL_SETTINGS,
+      settings: TWO_SERVICES_SETTINGS,
       echoSettingsSet: true,
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
@@ -539,8 +550,7 @@
       autoAction: steps(click('.ax-fam-link[data-family="local"]', 60)),
     },
 
-    // Ollama answers with qwen3:4b: the page opens on the local tab, current
-    // model « tient dans la carte graphique ».
+    // Ollama answers with qwen3:4b: the page opens on the local tab.
     "options-local-active": {
       status: "connected",
       settings: OLLAMA_ACTIVE_SETTINGS,
@@ -550,8 +560,8 @@
       permissions: ["https://www.youtube.com/*"],
     },
 
-    // Tab « En ligne » with two services: OpenRouter in use, Claude ready
-    // (Utiliser / Tester / Retirer); « Ajouter un service » folded.
+    // Under the block, the services it does not list: an address in use, another one saved, an
+    // external module (Utiliser / Tester / Retirer); « Autre adresse » folded.
     "options-online-services": {
       status: "connected",
       settings: TWO_SERVICES_SETTINGS,
@@ -561,14 +571,14 @@
       permissions: ["https://www.youtube.com/*"],
     },
 
-    // « Retirer » armed on the Claude row (second click confirms).
+    // « Retirer » armed on the saved address (second click confirms).
     "options-remove-armed": {
       status: "connected",
       settings: TWO_SERVICES_SETTINGS,
       echoSettingsSet: true,
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
-      autoAction: steps(click("#provider-claude-api .service-remove", 60)),
+      autoAction: steps(click(".service:not(.service--active) .service-remove", 60)),
     },
 
     // U1 — language selector (lib/language-selector.js), header band,
@@ -627,23 +637,13 @@
       permissions: ["https://www.youtube.com/*"],
     },
 
-    // "Effacer la clé" armé (premier clic) — confirmation en attente.
+    // « Retirer » armé sur l'adresse en service (premier clic) — confirmation en attente.
     "key-erase-confirm": {
       status: "connected",
-      settings: NOMINAL_SETTINGS,
+      settings: TWO_SERVICES_SETTINGS,
       storageLocal: { "coati:retentionDays": 7 },
       permissions: ["https://www.youtube.com/*"],
       autoAction: { steps: [{ type: "click", selector: ".service--active .service-remove", delayMs: 30 }] },
-    },
-
-    // "Tester la connexion" réussit pour claude-api.
-    "provider-test-ok": {
-      status: "connected",
-      settings: NOMINAL_SETTINGS,
-      testResults: { "claude-api": { ok: true, message: "Connexion à l'API Anthropic réussie." } },
-      storageLocal: { "coati:retentionDays": 30, "coati:devMode": false },
-      permissions: ["https://www.youtube.com/*"],
-      autoAction: { steps: [{ type: "click", selector: ".test-button", delayMs: 30 }] },
     },
 
     // Firefox sans jeton, version sans commands.openShortcutSettings() :
@@ -665,69 +665,6 @@
       status: "no-host",
       storageLocal: { "coati:retentionDays": 30 },
       permissions: ["https://www.youtube.com/*"],
-    },
-
-    // "Tester la connexion" renvoie un échec pour claude-api.
-    "provider-test-failed": {
-      status: "connected",
-      settings: NOMINAL_SETTINGS,
-      testResults: { "claude-api": { ok: false, message: "Clé invalide ou expirée." } },
-      storageLocal: { "coati:retentionDays": 90 },
-      permissions: ["https://www.youtube.com/*"],
-      autoAction: { steps: [{ type: "click", selector: ".test-button", delayMs: 30 }] },
-    },
-
-    // "Tester la connexion" réussit
-    // pour openai-compat mais le solde de crédit n'a pas pu être vérifié
-    // (creditUnchecked: true) : ligne « connecté » + note secondaire
-    // (renderTestResult, options_credit_unchecked). Fournisseur openai-compat /
-    // OpenAI pour un provider réaliste.
-    "provider-test-connected-unchecked": {
-      status: "connected",
-      settings: {
-        provider: "openai-compat",
-        model: "gpt-5-mini",
-        models: [],
-        baseUrl: "https://api.openai.com/v1",
-        services: [{ baseUrl: "https://api.openai.com/v1", hasKey: true }],
-        available: [
-          { id: "openai-compat", available: true, configured: true, label: "Compatible OpenAI" },
-          { id: "claude-api", available: false, configured: false, reason: "no Anthropic API key configured", label: "Clé API Anthropic" },
-          { id: "ollama", available: false, configured: false, reason: "Ollama unreachable at http://127.0.0.1:11434", label: "Ollama" },
-        ],
-      },
-      testResults: {
-        "openai-compat": { ok: true, creditUnchecked: true, message: "Connexion au serveur réussie." },
-      },
-      storageLocal: { "coati:retentionDays": 30 },
-      permissions: [],
-      autoAction: { steps: [{ type: "click", selector: ".test-button", delayMs: 30 }] },
-    },
-
-    // Model-missing lors du test :
-    // ce modèle n'est pas disponible sur le compte (code "model-missing").
-    "provider-test-model-missing": {
-      status: "connected",
-      settings: NOMINAL_SETTINGS,
-      testResults: {
-        "claude-api": { ok: false, code: "model-missing", message: "Le modèle demandé n'est pas disponible sur ce compte." },
-      },
-      storageLocal: { "coati:retentionDays": 30 },
-      permissions: ["https://www.youtube.com/*"],
-      autoAction: { steps: [{ type: "click", selector: ".test-button", delayMs: 30 }] },
-    },
-
-    // Provider-overloaded lors du
-    // test : le fournisseur est surchargé (code "provider-overloaded").
-    "provider-test-overloaded": {
-      status: "connected",
-      settings: NOMINAL_SETTINGS,
-      testResults: {
-        "claude-api": { ok: false, code: "provider-overloaded", message: "Le fournisseur est surchargé en ce moment." },
-      },
-      storageLocal: { "coati:retentionDays": 30 },
-      permissions: ["https://www.youtube.com/*"],
-      autoAction: { steps: [{ type: "click", selector: ".test-button", delayMs: 30 }] },
     },
 
     // Claude-cli : session expirée

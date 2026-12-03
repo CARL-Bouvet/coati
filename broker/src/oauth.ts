@@ -7,9 +7,11 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { isValidKeyFormat } from "./key-format.ts";
 import { isValidApiKeyFormat } from "./protocol/shared.ts";
 import { t, type Lang, type MessageCode } from "./messages.ts";
-import { sanitizeLogValue } from "./logging.ts";
+import { loggedFetch, sanitizeLogValue } from "./logging.ts";
 import type { OAuthFailReason } from "./protocol/server-messages.ts";
 import { authorizeUrl, ChatGptAuthError, chatGptRedirectUri, DYNAMIC_CLIENT_ID, exchangeCode, issuedClientId, pkceChallenge } from "./chatgpt-auth.ts";
+
+const fetchLogged = loggedFetch();
 
 export const OPENROUTER_API_BASE_URL = "https://openrouter.ai/api/v1";
 export const OAUTH_CALLBACK_PATH = "/oauth/callback";
@@ -125,7 +127,7 @@ export function createOAuthFlow() {
       const failure = (why: string, reason: OAuthFailReason): Response => fail("openrouter", { why, reason, lang: attempt.lang }, onFailed);
       let res: Response;
       try {
-        res = await fetch(`${openRouterApiBase()}/auth/keys`, {
+        res = await fetchLogged(`${openRouterApiBase()}/auth/keys`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ code, code_verifier: attempt.verifier, code_challenge_method: "S256" }),

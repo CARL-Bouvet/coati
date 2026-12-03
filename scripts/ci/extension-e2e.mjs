@@ -712,10 +712,30 @@ try {
     if (picked.baseUrl !== "https://openrouter.ai/api/v1" || left?.model !== "e2e-model") {
       throw new Error(`model pick: baseUrl=${picked.baseUrl}, the service left has model ${left?.model}`);
     }
-    if ((await options.locator('#serviceList a[href="https://openrouter.ai/settings/keys"]').count()) !== 1) {
-      throw new Error("the configured OpenRouter row has no link to its keys page");
+    if ((await openRouter.locator('a[href="https://openrouter.ai/settings/keys"]').count()) < 1) {
+      throw new Error("the block's OpenRouter row has no link to its keys page");
     }
     pass("one-click OpenRouter sign-in: callback on localhost, code exchanged, key saved and checked without changing the service in use, models asked (busy and limited kept and marked, the other three hidden), model choice focused; a model pick selects OpenRouter");
+
+    // The panel's model menu is the block's list: same models, same order, for the same service; its
+    // « Connect a model » brings the Settings tab already open to the front, on the block.
+    await page.locator("#modelPill").click();
+    const fold = page.locator("#modelMenu .model-menu-group", { hasText: "OpenRouter" });
+    await waitFor(async () => (await fold.locator(".ax-radio").count()) > 0, 15_000, "OpenRouter's fold in the panel's model menu");
+    const values = (radios) => radios.evaluateAll((inputs) => inputs.filter((i) => i.offsetParent).map((i) => i.value).join());
+    const [inMenu, inBlock] = [await values(fold.locator(".ax-radio")), await values(openRouter.locator(".ax-radio"))];
+    if (inMenu !== inBlock) throw new Error(`the panel's menu lists ${inMenu}, the block ${inBlock}`);
+    const settingsOpen = () => ctx.pages().filter((p) => p.url().includes("/options.html")).length;
+    const openBefore = settingsOpen();
+    await options.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await page.locator("#modelMenu .model-menu-add").click();
+    const onBlock = () => options.evaluate(() => {
+      const r = document.getElementById("accessMount").getBoundingClientRect();
+      return location.hash === "" && r.bottom > 0 && r.top < innerHeight;
+    });
+    await waitFor(onBlock, 10_000, "Settings on the access block");
+    if (settingsOpen() !== openBefore) throw new Error("« Connect a model » opened another Settings tab");
+    pass("the panel's model menu lists OpenRouter's models as the block does; « Connect a model » reuses the Settings tab, on the block");
 
     // No ChatGPT token reaches the extension: not its storage, not its consoles.
     const stored = await options.evaluate(async () => JSON.stringify({ local: await chrome.storage.local.get(null), session: await chrome.storage.session.get(null) }));

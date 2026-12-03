@@ -3,8 +3,7 @@
 
 import { t } from "../lib/i18n-page.js";
 import { createKeyInput } from "../lib/key-input.js";
-import { LM_STUDIO, OLLAMA, ONLINE_PROVIDERS, getProviderLinks, serviceFor } from "../lib/setup-data.js";
-import { externalLink } from "../options-setup.js";
+import { LM_STUDIO, OLLAMA, ONLINE_PROVIDERS, serviceFor } from "../lib/setup-data.js";
 import { sameModel } from "../lib/model-list.js";
 import { els } from "./dom-refs.js";
 import { el, buttonEl, newId, sendClientMessage } from "./dom-helpers.js";
@@ -23,7 +22,7 @@ import {
   openServiceDetails,
 } from "./model-core.js";
 
-// --- "Online" side: configured services (zone Z2d) ----------------------
+// --- Services the access block does not list: another address, an external module (zone Z2d) ------
 
 export function renderServices(settings) {
   // The model field and the key components are re-parented below: park the
@@ -31,7 +30,7 @@ export function renderServices(settings) {
   const focused = els.serviceList.contains(document.activeElement) ? document.activeElement : null;
   els.modelSection.appendChild(els.modelField);
   els.serviceList.replaceChildren();
-  for (const key of [...testTargets.keys()]) if (key.startsWith("row:")) testTargets.delete(key);
+  testTargets.clear();
 
   const services = settings ? onlineServices(settings) : [];
   els.servicesBlock.hidden = services.length === 0;
@@ -39,13 +38,13 @@ export function renderServices(settings) {
   if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
-/** One row: name, "In use" tag, state; the active row then shows its model and its folded key;
- * Use / Test / Remove last. */
+/** One row: name, "In use" tag, state; the active row then shows its model and, for an address, its
+ * folded key; Use / Test / Remove last. */
 function buildServiceRow(entry, settings) {
   const active = entry.active;
   const row = el("li", active ? "c-card service service--active" : "c-card service");
-  // Stable anchor for the panel's deep link (#provider-<id>); with several openai-compat
-  // services, the active one carries it.
+  // Stable anchor for the panel's deep link (#provider-<id>); with several addresses, the active
+  // one carries it.
   if (entry.id !== "openai-compat" || active) row.id = `provider-${entry.id}`;
 
   const head = el("div", "service-head");
@@ -70,33 +69,25 @@ function buildServiceRow(entry, settings) {
   // settings.test probes the active address: an inactive openai-compat service is tested once in use.
   const testable = entry.id !== "openai-compat" || active;
   const test = buttonEl(t("options_test_short"), "c-button c-button--small test-button");
-  test.addEventListener("click", () => testProvider(entry.id, "row"));
+  test.addEventListener("click", () => testProvider(entry.id, entry.baseUrl));
   if (testable) actions.append(test);
-  if (entry.id === "claude-api" || entry.id === "openai-compat" || entry.id === "chatgpt") actions.append(buildRemoveButton(entry));
+  if (entry.id === "openai-compat") actions.append(buildRemoveButton(entry));
 
   const result = el("span", "test-result service-result");
   result.setAttribute("role", "status");
   row.append(head);
-  // A known service links to its keys and billing pages (the service's sign-in page when signed out).
-  const links = getProviderLinks(entry.id, entry.baseUrl);
-  if (links) {
-    const line = el("p", "help help--tight");
-    if (links.keysUrl) line.append(externalLink(links.keysUrl, t("options_service_keys_link", [links.name])));
-    if (links.billingUrl) line.append(...(links.keysUrl ? [" · "] : []), externalLink(links.billingUrl, links.billingLink ?? t("options_service_billing_link"))); // i18n-allow: separator
-    row.append(line);
-  }
   // The active row reads in order: the model to use, its key (folded), then Test / Remove.
   if (active) {
-    if (!listedByBlock(settings)) row.append(els.modelField);
-    if (entry.id === "claude-api" || entry.id === "openai-compat") {
+    row.append(els.modelField);
+    if (entry.id === "openai-compat") {
       const details = el("details", "fold fold--inner service-details");
       details.open = openServiceDetails.has(entry.key) || !entry.configured;
       details.addEventListener("toggle", () => {
         if (details.open) openServiceDetails.add(entry.key);
         else openServiceDetails.delete(entry.key);
       });
-      const keyInput = keyInputFor(entry.id, entry.baseUrl);
-      keyInput.update(entry.id === "openai-compat" ? { ...entry, configured: entry.hasKey } : entry);
+      const keyInput = keyInputFor(entry.baseUrl);
+      keyInput.update({ ...entry, configured: entry.hasKey });
       const body = el("div", "fold-body");
       body.append(keyInput.element);
       details.append(el("summary", null, t("options_service_key")), body);
@@ -104,7 +95,7 @@ function buildServiceRow(entry, settings) {
     }
   }
   row.append(actions, result);
-  if (testable) registerTestTarget("row", entry.id, test, result);
+  if (testable) registerTestTarget(entry.id, test, result);
   return row;
 }
 
@@ -139,39 +130,32 @@ function buildRemoveButton(entry) {
   return button;
 }
 
-/** "Remove": the local program forgets the service and its key (`clearKey` for Claude,
- * `removeBaseUrl` for an openai-compat service, docs/PROTOCOL.md); the active provider and model
- * stay as they are. */
+/** "Remove": the local program forgets the address and its key (`removeBaseUrl`, docs/PROTOCOL.md);
+ * the active provider and model stay as they are. */
 function removeService(entry) {
   if (!lastSettings || status !== "connected") return;
-  const patch = { type: "settings.set", id: newId() };
-  if (entry.id === "openai-compat") patch.removeBaseUrl = entry.baseUrl;
-  else patch.clearKey = entry.id;
-  sendClientMessage(patch);
+  sendClientMessage({ type: "settings.set", id: newId(), removeBaseUrl: entry.baseUrl });
 }
 
-/** The shared key component (lib/key-input.js) for `providerId`; an OpenAI-compatible service
- * has its own, bound to its address when built, so a key typed for one never leaves with another's
- * address. The monthly spending cap is the side's own block ("Spending cap"), not repeated under
- * the field. */
-function keyInputFor(providerId, baseUrl) {
-  const cacheKey = providerId === "openai-compat" ? `${providerId} ${baseUrl}` : providerId;
-  let keyInput = keyInputs.get(cacheKey);
+/** The key component (lib/key-input.js) of an address: its own, bound to that address when built, so
+ * a key typed for one never leaves with another's address. The monthly spending cap is the side's
+ * own block ("Spending cap"), not repeated under the field. */
+function keyInputFor(baseUrl) {
+  let keyInput = keyInputs.get(baseUrl);
   if (!keyInput) {
     keyInput = createKeyInput({
-      provider: providerId,
+      provider: "openai-compat",
       send: sendClientMessage,
       newId,
       getBaseUrl: () => baseUrl,
-      placeholder:
-        providerId === "openai-compat" ? t("options_apikey_placeholder_optional") : t("options_apikey_placeholder_anthropic"),
-      // Key accepted on the service in use: choosing its model comes next.
+      placeholder: t("options_apikey_placeholder_optional"),
+      // Key accepted on the address in use: choosing its model comes next.
       onVerified(result) {
-        if (result.ok && lastSettings?.provider === providerId) focusModelField();
+        if (result.ok && lastSettings?.provider === "openai-compat") focusModelField();
       },
     });
     keyInput.setConnected(status === "connected");
-    keyInputs.set(cacheKey, keyInput);
+    keyInputs.set(baseUrl, keyInput);
   }
   return keyInput;
 }

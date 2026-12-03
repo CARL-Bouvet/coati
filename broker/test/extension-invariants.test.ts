@@ -84,6 +84,15 @@ describe("extension/ static invariants (docs/PROTOCOL.md)", () => {
   });
 });
 
+describe("extension pages", () => {
+  test("every page opts out of browser translation (Coati localizes them itself, after load)", () => {
+    const pages = listFilesRecursive(EXTENSION_ROOT).filter((f) => f.endsWith(".html"));
+    expect(pages.length).toBeGreaterThan(0);
+    const offenders = pages.filter((f) => !readFileSync(f, "utf8").includes('name="google" content="notranslate"'));
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe("key input format check", () => {
   test("a pasted command is refused; each service's prefix is required, the same on both sides", async () => {
     const extension = await import("../../extension/lib/key-input.js");
@@ -129,6 +138,42 @@ describe("ChatGPT sign-in (extension side)", () => {
     const { PROVIDER_DATA } = await import("../../extension/lib/provider-data.js");
     const chatgpt = PROVIDER_DATA.services.find((s: { id: string }) => s.id === "chatgpt");
     expect(chatgpt?.signIn).toEqual({ kind: "chatgpt", urlPrefix: "https://auth.openai.com/api/accounts/authorize?" });
+  });
+});
+
+describe("« Connect a model » destination (extension/lib/welcome-tab.js)", () => {
+  async function openedWith(target?: unknown, contexts: unknown[] = []) {
+    const { openModelSetup } = await import("../../extension/lib/welcome-tab.js");
+    const calls: unknown[][] = [];
+    const g = globalThis as unknown as { chrome?: unknown };
+    const saved = g.chrome;
+    g.chrome = {
+      runtime: { getURL: (path: string) => `chrome-extension://id/${path}`, getContexts: async () => contexts },
+      tabs: { create: (options: object) => calls.push(["create", options]), update: async (id: number, options: object) => calls.push(["update", id, options]) },
+    };
+    try {
+      await openModelSetup(target);
+    } finally {
+      g.chrome = saved;
+    }
+    return calls;
+  }
+  const url = (hash: string) => `chrome-extension://id/options.html#${hash}`;
+
+  test("Settings' row of the provider: a service of the access block by its id, any other by its provider", async () => {
+    const hashOf = async (target?: unknown) => (await openedWith(target))[0]?.[1];
+    expect(await hashOf()).toEqual({ url: url("setup") });
+    expect(await hashOf("setup-ollama-speedup")).toEqual({ url: url("setup-ollama-speedup") });
+    expect(await hashOf({ provider: "claude-api" })).toEqual({ url: url("provider-claude") });
+    expect(await hashOf({ provider: "ollama" })).toEqual({ url: url("provider-ollama") });
+    expect(await hashOf({ provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1" })).toEqual({ url: url("provider-openrouter") });
+    expect(await hashOf({ provider: "openai-compat", baseUrl: "https://llm.example.com/v1" })).toEqual({ url: url("provider-openai-compat") });
+    expect(await hashOf({ provider: "claude-cli" })).toEqual({ url: url("provider-claude-cli") });
+  });
+
+  test("a Settings tab already open is reused", async () => {
+    const open = [{ documentUrl: url("setup"), tabId: 7, windowId: -1 }];
+    expect(await openedWith({ provider: "claude-api" }, open)).toEqual([["update", 7, { active: true, url: url("provider-claude") }]]);
   });
 });
 

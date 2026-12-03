@@ -27,6 +27,7 @@ import {
 } from "../model.ts";
 import { quotaFailureRemembered, rememberChatFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
+import { loggedFetch } from "../logging.ts";
 import type { CatalogModel } from "../protocol.ts";
 import { bundledPrice, serviceFor } from "../provider-data.ts";
 
@@ -35,12 +36,12 @@ import { bundledPrice, serviceFor } from "../provider-data.ts";
 // can be exercised without a real Anthropic API key or network access. Not
 // part of the public API — only broker/test/*.test.ts should call the two
 // functions below.
-let fetchImpl: typeof fetch = fetch;
+let fetchImpl: typeof fetch = loggedFetch();
 export function __setFetchImplForTests(fn: typeof fetch): void {
-  fetchImpl = fn;
+  fetchImpl = loggedFetch(fn);
 }
 export function __resetFetchImplForTests(): void {
-  fetchImpl = fetch;
+  fetchImpl = loggedFetch();
 }
 
 /** `path` at the Anthropic API address of the provider data (`apiBase`). */
@@ -204,7 +205,7 @@ async function listCatalog(opts: ProviderRuntimeOptions): Promise<Catalog> {
     redirect: "error",
     signal: AbortSignal.timeout(TEST_CONNECTION_DEFAULT_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
   const body = (await response.json()) as { data?: unknown };
   if (!Array.isArray(body?.data)) throw new Error("unexpected body");
   const catalog: CatalogModel[] = [];

@@ -11,6 +11,7 @@
 // summarize() anymore. An unknown site with nothing saved shows only the
 // head line and "My prompts ↗".
 import { t } from "../lib/i18n-page.js";
+import { api } from "../lib/browser-compat.js";
 import { els } from "./dom-refs.js";
 import { panelState } from "./panel-state.js";
 import { suggestionsFor } from "../lib/suggestions.js";
@@ -83,6 +84,15 @@ export function updateSiteCard() {
   renderSiteCard(state, result);
 }
 
+/** Name of a readable page no site matched: its host. An extension page's host
+ * is only an ID, so Coati's own pages read as the extension's name, and another
+ * extension's (like a hostless page: about:blank, file:) as the neutral label. */
+function pageName(url) {
+  const host = /^(?:chrome|moz)-extension:/.test(url) ? null : hostFromUrl(url);
+  if (host) return host;
+  return url.startsWith(api.runtime.getURL("/")) ? t("extName") : t("common_this_page");
+}
+
 export function renderSiteCard(state, result) {
   els.siteCard.dataset.state = state;
   els.siteCardSpinner.hidden = true;
@@ -101,7 +111,7 @@ export function renderSiteCard(state, result) {
   if (state === "known") {
     els.siteCardLabel.textContent = result.site?.name ?? "";
   } else if (state === "unknown") {
-    els.siteCardLabel.textContent = hostFromUrl(currentPageUrl) ?? "";
+    els.siteCardLabel.textContent = pageName(currentPageUrl);
   } else {
     // Unreadable URL (site not activated): the head line is reserved anyway
     // (no layout jump, T27) — a neutral label beats an empty band.

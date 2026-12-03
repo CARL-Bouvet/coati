@@ -1,6 +1,6 @@
 // Coati state lab — Settings zone map (R). Applied by static/lab-zones.js.
 // R2 holds the access block (same codes as A2 on the welcome page) plus the
-// blocks only Settings has (R2c-R2h); R4 is the welcome page's theme menu (A4).
+// blocks only Settings has (R2d-R2h); R4 is the welcome page's theme menu (A4).
 window.__COATI_LAB_ZONE_MAP__ = [
   { selector: ".page-head", zone: "R0", name: "Bandeau de titre", rank: "tertiary" },
   { selector: "#headerStatus", zone: "R0a", name: "Pastille d'état", rank: "secondary" },
@@ -12,7 +12,6 @@ window.__COATI_LAB_ZONE_MAP__ = [
   { selector: "#accessMount .ax-fam:not([inert])", zone: "R2b", name: "Services de la famille", rank: "primary" },
   { selector: "#accessMount .ax-panel .ax-conn", zone: "R2b1", name: "Connexion au service", rank: "secondary" },
   { selector: "#accessMount .ax-panel .ax-choice", zone: "R2b2", name: "Choix du modèle", rank: "primary" },
-  { selector: "#currentModel", zone: "R2c", name: "Modèle actuel", rank: "secondary" },
   { selector: "#setupOllamaSpeedup", zone: "R2d", name: "Accélérer Ollama", rank: "tertiary" },
   { selector: "#servicesBlock", zone: "R2e", name: "Services configurés", rank: "secondary" },
   { selector: "#otherAddress", zone: "R2f", name: "Autre adresse", rank: "tertiary" },

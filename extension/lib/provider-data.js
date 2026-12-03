@@ -35,7 +35,13 @@
 //                vision (rule: the model reads images). A rule is { path, has } (passes unless
 //                the value is a list without `has`) or { path, not } (passes unless the value
 //                equals `not`); paths are dotted ("architecture.output_modalities").
+//   notChatId    openai-compat, optional: a regular expression (a string, matched without regard to
+//                case) of the model ids the service lists that cannot chat: embeddings, speech,
+//                images, video, moderation, realtime. Such a model is hidden and counted, never asked.
 //   Reserved, not read yet: `models` (facts per model).
+
+// A word of the id (split at - _ .) names a kind of model no chat request can use.
+const NOT_CHAT_ID = "(^|[-_.])(embed(ding)?s?|tts|whisper|transcribe|transcription|dall-e|images?|imagen|veo|sora|moderation|realtime)(?![a-z])";
 
 export const PROVIDER_DATA = {
   costBasis: { prompt: 3000, completion: 500, questions: 100 },
@@ -61,6 +67,7 @@ export const PROVIDER_DATA = {
       limitsUrl: "https://aistudio.google.com/spend",
       billingUrl: "https://aistudio.google.com/billing",
       planUrl: "https://developers.google.com/program",
+      notChatId: `${NOT_CHAT_ID}|(^|[-_.])nano-banana(?![a-z])`,
       catalog: {
         // Its OpenAI-compatible /models declares no capability; the native list does.
         url: "{origin}/v1beta/models?pageSize=1000",
@@ -193,6 +200,7 @@ export const PROVIDER_DATA = {
       keysUrl: "https://platform.deepseek.com/api_keys",
       limitsUrl: "https://platform.deepseek.com/top_up",
       billingUrl: "https://platform.deepseek.com/top_up",
+      notChatId: NOT_CHAT_ID,
       text: {
         purpose: {
           en: "The models of DeepSeek, a Chinese company.",
@@ -211,6 +219,7 @@ export const PROVIDER_DATA = {
       keysUrl: "https://console.mistral.ai/api-keys",
       limitsUrl: "https://admin.mistral.ai/plateforme/limits",
       billingUrl: "https://admin.mistral.ai/plateforme/limits",
+      notChatId: NOT_CHAT_ID,
       catalog: {
         url: "{baseUrl}/models",
         auth: "bearer",
@@ -238,6 +247,7 @@ export const PROVIDER_DATA = {
       limitsUrl: "https://platform.openai.com/settings/organization/limits",
       billingUrl: "https://platform.openai.com/settings/organization/billing",
       keyPrefix: "sk-",
+      notChatId: `${NOT_CHAT_ID}|(^|[-_.])(babbage|davinci|instruct|deep-research|computer-use)(?![a-z])`,
       text: {
         purpose: {
           en: "Developer key, paid by usage, separate from ChatGPT.",

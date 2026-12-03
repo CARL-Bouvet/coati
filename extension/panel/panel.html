@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
   <title>Coati</title>
   <link rel="stylesheet" href="../lib/theme.css" />
   <link rel="stylesheet" href="../lib/components.css" />
@@ -10,33 +11,35 @@
   <link rel="stylesheet" href="card.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span id="brandName" class="brand-name" hidden>Coati</span>
-      <span id="status" class="status status--unknown">
-        <span class="status-dot"></span>
-        <span class="status-label">…</span>
+  <div class="topbar-wrap">
+    <header class="topbar">
+      <div class="brand">
+        <span id="brandName" class="brand-name" hidden>Coati</span>
+        <span id="status" class="status status--unknown">
+          <span class="status-dot"></span>
+          <span class="status-label">…</span>
+        </span>
+        <span id="modelPicker" class="model-picker" hidden>
+          <button id="modelPill" class="model-pill" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu">
+            <span class="model-pill-name"></span>
+            <span class="model-pill-where"></span>
+          </button>
+        </span>
+      </div>
+      <span class="header-tools">
+        <span id="langSelectorMount"></span>
+        <button
+          id="helpButton"
+          class="c-icon-button"
+          type="button"
+          data-i18n-title="panelHelpButtonLabel"
+          data-i18n-aria-label="panelHelpButtonLabel"
+        >?</button>
+        <button id="openOptions" class="c-icon-button" type="button" data-i18n-title="panel_settings_title">⚙︎</button>
       </span>
-      <span id="modelPicker" class="model-picker" hidden>
-        <button id="modelPill" class="model-pill" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelMenu">
-          <span class="model-pill-name"></span>
-          <span class="model-pill-where"></span>
-        </button>
-        <div id="modelMenu" class="model-menu" role="menu" data-i18n-aria-label="model_list_title" hidden></div>
-      </span>
-    </div>
-    <span class="header-tools">
-      <span id="langSelectorMount"></span>
-      <button
-        id="helpButton"
-        class="c-icon-button"
-        type="button"
-        data-i18n-title="panelHelpButtonLabel"
-        data-i18n-aria-label="panelHelpButtonLabel"
-      >?</button>
-      <button id="openOptions" class="c-icon-button" type="button" data-i18n-title="panel_settings_title">⚙︎</button>
-    </span>
-  </header>
+    </header>
+    <div id="modelMenu" class="model-menu ax" role="dialog" data-i18n-aria-label="model_list_title" hidden></div>
+  </div>
 
   <div id="connectionBanner" class="connection-banner" hidden>
     <span id="connectionBannerText" class="connection-banner-text"></span>

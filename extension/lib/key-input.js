@@ -346,7 +346,7 @@ export function createKeyInput({ provider, send, newId, placeholder, limitsUrl, 
         break;
       case "accepted":
         mark = "✓"; // i18n-allow: symbol, not a word
-        text = `${t("keyInput_saved")} · ${t("keyInput_accepted")}`;
+        text = t("access_key_ok");
         detail = creditUnchecked ? t("options_credit_unchecked") : "";
         tone = "ok";
         break;

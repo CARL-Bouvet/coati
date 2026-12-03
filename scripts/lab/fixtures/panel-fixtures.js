@@ -229,6 +229,32 @@
   var PROVIDER_OK = { provider: "ollama", state: "ok", reason: "ready" };
   var PROVIDER_KO = { provider: "claude-api", state: "ko", reason: "no-key" };
 
+  // models.list `services`: one entry per configured online service other than Ollama, with its catalog.
+  var OPENROUTER = "https://openrouter.ai/api/v1";
+  var CLAUDE_SERVICE = {
+    provider: "claude-api",
+    model: "claude-sonnet-4-5",
+    catalog: [
+      { id: "claude-opus-4-1", name: "Claude Opus 4.1", created: 1754000000 },
+      { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", created: 1759000000 },
+      { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", created: 1760000000 },
+    ],
+  };
+  var FREE_LLAMA = { id: "meta-llama/llama-3.3-70b-instruct:free", name: "Meta: Llama 3.3 70B Instruct (free)", maker: "meta-llama", created: 1733000000, price: "free", usdPerToken: { prompt: 0, completion: 0 } };
+  // Nine models: prices, a busy one, a free one, a dearer one folded; more than the list shows at once.
+  var OPENROUTER_CATALOG = [
+    { id: "anthropic/claude-sonnet-5", name: "Anthropic: Claude Sonnet 5", maker: "anthropic", created: 1790000000, price: "paid", usdPerToken: { prompt: 3e-6, completion: 15e-6 } },
+    { id: "google/gemini-3-pro", name: "Google: Gemini 3 Pro", maker: "google", created: 1785000000, price: "paid", usdPerToken: { prompt: 1.25e-6, completion: 10e-6 } },
+    { id: "openai/gpt-5.1", name: "OpenAI: GPT-5.1", maker: "openai", created: 1780000000, price: "paid", usdPerToken: { prompt: 1.25e-6, completion: 10e-6 }, check: "busy" },
+    { id: "deepseek/deepseek-v3.2", name: "DeepSeek: DeepSeek V3.2", maker: "deepseek", created: 1770000000, price: "paid", usdPerToken: { prompt: 0.28e-6, completion: 0.42e-6 } },
+    { id: "mistralai/mistral-large-3", name: "Mistral: Mistral Large 3", maker: "mistralai", created: 1760000000, price: "paid", usdPerToken: { prompt: 2e-6, completion: 6e-6 } },
+    FREE_LLAMA,
+    { id: "qwen/qwen3-235b:free", name: "Qwen: Qwen3 235B (free)", maker: "qwen", created: 1740000000, price: "free", usdPerToken: { prompt: 0, completion: 0 } },
+    { id: "x-ai/grok-5", name: "xAI: Grok 5", maker: "x-ai", created: 1750000000, price: "paid", usdPerToken: { prompt: 3e-6, completion: 15e-6 } },
+    { id: "anthropic/claude-opus-5", name: "Anthropic: Claude Opus 5", maker: "anthropic", created: 1788000000, price: "paid", usdPerToken: { prompt: 15e-6, completion: 75e-6 } },
+  ];
+  var SERVICES_CLAUDE_AND_FREE_ROUTER = [CLAUDE_SERVICE, { provider: "openai-compat", baseUrl: OPENROUTER, model: FREE_LLAMA.id, catalog: [FREE_LLAMA] }];
+
   // models.list: the model pill next to « Connecté »
   // and its menu. Local + online, one « thinking » model, sizes in GB.
   var MODELS_LOCAL_AND_ONLINE = {
@@ -245,6 +271,7 @@
       { provider: "claude-cli", state: "ok" },
       { provider: "openai-compat", state: "ok" },
     ],
+    services: SERVICES_CLAUDE_AND_FREE_ROUTER,
   };
   // ChatGPT plan in use: the pill reads « ChatGPT · model » with the plan mention.
   var MODELS_CHATGPT = {
@@ -306,7 +333,32 @@
       { provider: "claude-cli", state: "ok" },
       { provider: "openai-compat", state: "ok" },
     ],
+    services: [SERVICES_CLAUDE_AND_FREE_ROUTER[1]],
   };
+  // OpenRouter in use with its whole catalog; Claude API folded.
+  var MODELS_OPENROUTER = {
+    current: { provider: "openai-compat", model: "google/gemini-3-pro" },
+    entries: [
+      { provider: "ollama", model: "qwen3:4b", local: true, sizeBytes: 2_600_000_000, thinks: true },
+      { provider: "openai-compat", model: "google/gemini-3-pro", local: false },
+    ],
+    sources: [
+      { provider: "ollama", state: "ok" },
+      { provider: "openai-compat", state: "ok" },
+    ],
+    services: [
+      CLAUDE_SERVICE,
+      { provider: "openai-compat", baseUrl: OPENROUTER, model: "google/gemini-3-pro", active: true, catalog: OPENROUTER_CATALOG, catalogHidden: { notChat: 14 }, account: { boughtCredit: true } },
+    ],
+  };
+  // The same account without credit: only the free models answer; Claude API refuses for lack of credit.
+  var MODELS_NO_CREDIT = Object.assign({}, MODELS_OPENROUTER, {
+    current: { provider: "openai-compat", model: FREE_LLAMA.id },
+    services: [
+      { provider: "claude-api", error: "quota-exceeded" },
+      { provider: "openai-compat", baseUrl: OPENROUTER, model: FREE_LLAMA.id, active: true, catalog: OPENROUTER_CATALOG, account: { boughtCredit: false, freeRequests: { used: 3, limit: 50, remaining: 47 } } },
+    ],
+  });
   var ARTICLE_QUESTION = "Résumer cet article : Une mesure publiée le 25 septembre";
   function waitState(answer) {
     var msg = Object.assign({ id: "w1", role: "assistant", text: "", streaming: true }, answer);
@@ -408,8 +460,8 @@
       models: MODELS_LOCAL_AND_ONLINE,
     },
 
-    // Menu open: « Sur cet ordinateur » (sizes, qwen3 « réfléchit avant de
-    // répondre »), « En ligne », « Ajouter un modèle… »; qwen3:4b checked.
+    // Menu open: Ollama's models open (sizes, verdicts, qwen3 « réfléchit, plus lent »), Claude API and
+    // OpenRouter folded, « Connecter un modèle » last; qwen3:4b checked.
     "model-menu-open": {
       status: "connected",
       tab: YOUTUBE_TAB,
@@ -426,7 +478,7 @@
       },
     },
 
-    // Grouped menu: Claude open, Ollama and the compatible service folded.
+    // Grouped menu: the Claude module open, Ollama and OpenRouter folded.
     "model-menu-grouped": {
       status: "connected",
       tab: YOUTUBE_TAB,
@@ -442,9 +494,8 @@
       },
     },
 
-    // Menu open with fit words: « chargé à 74 % dans la carte
-    // graphique » (measured, current), « tient dans la carte graphique »,
-    // « trop gros pour cet ordinateur » (muted, still selectable).
+    // Menu open with the local verdicts: « Tient dans votre carte graphique », « Tient en mémoire, plus
+    // lent », « Ne tient pas dans cet ordinateur » (muted, still selectable).
     "model-menu-fit": {
       status: "connected",
       tab: YOUTUBE_TAB,
@@ -472,8 +523,8 @@
       models: MODELS_CHATGPT,
     },
 
-    // Ollama not answering, Claude in use: pill « en ligne », menu open with
-    // « Ollama ne répond pas » instead of the local models.
+    // Ollama not answering, Claude in use: pill « en ligne », menu open, Ollama's fold opened: « Ollama ne
+    // répond pas sur cet ordinateur. » instead of its models.
     "model-menu-ollama-down": {
       status: "connected",
       tab: YOUTUBE_TAB,
@@ -485,7 +536,48 @@
       models: MODELS_OLLAMA_DOWN,
       settings: settingsFor("claude-cli", "claude-sonnet-4-5"),
       autoAction: {
+        steps: [
+          { type: "click", selector: "#modelPill", delayMs: 60 },
+          { type: "click", selector: "#mm-ollama-toggle", delayMs: 250 },
+        ],
+      },
+    },
+
+    // OpenRouter in use: prices for 100 questions, a « Occupé pendant la vérification » mark, the count
+    // of models hidden, « Voir les 8 modèles », the dearer one folded, a search field.
+    "model-menu-openrouter": {
+      status: "connected",
+      tab: YOUTUBE_TAB,
+      extraction: { context: extractionContextFor(YOUTUBE_TAB, "youtube") },
+      faviconUrl: FAVICON,
+      storageLocal: { "coati:conversation": [], "coati:attachPage": true },
+      prompts: [],
+      providerStatus: { provider: "openai-compat", state: "ok", reason: "ready", baseUrl: OPENROUTER },
+      models: MODELS_OPENROUTER,
+      settings: settingsFor("openai-compat", "google/gemini-3-pro"),
+      echoSettingsSet: true,
+      autoAction: {
         steps: [{ type: "click", selector: "#modelPill", delayMs: 60 }],
+      },
+    },
+
+    // OpenRouter without credit: only the free models, « Masqués : N demandent du crédit »; Claude API's
+    // fold opened: « Ce compte n'a plus de crédit… » and « Connecter un modèle ».
+    "model-menu-no-credit": {
+      status: "connected",
+      tab: YOUTUBE_TAB,
+      extraction: { context: extractionContextFor(YOUTUBE_TAB, "youtube") },
+      faviconUrl: FAVICON,
+      storageLocal: { "coati:conversation": [], "coati:attachPage": true },
+      prompts: [],
+      providerStatus: { provider: "openai-compat", state: "ok", reason: "ready", baseUrl: OPENROUTER },
+      models: MODELS_NO_CREDIT,
+      settings: settingsFor("openai-compat", FREE_LLAMA.id),
+      autoAction: {
+        steps: [
+          { type: "click", selector: "#modelPill", delayMs: 60 },
+          { type: "click", selector: "#mm-claude-api-toggle", delayMs: 250 },
+        ],
       },
     },
 
@@ -504,8 +596,8 @@
       settings: settingsFor("ollama", "qwen3:8b"),
     },
 
-    // Same state, menu open: one calm line explaining why, plus « Ouvrir les
-    // réglages » — no model list, no switching (the local program can't say).
+    // Same state, menu open: one calm line explaining why, plus « Mettre à jour » — no model list, no
+    // switching (the local program can't say).
     "model-menu-stale-broker-open": {
       status: "connected",
       tab: YOUTUBE_TAB,
@@ -623,7 +715,7 @@
       autoAction: {
         steps: [
           { type: "click", selector: "#modelPill", delayMs: 60 },
-          { type: "click", selector: '#modelMenu .model-item[data-model="qwen3:8b"]', delayMs: 60 },
+          { type: "click", selector: '#modelMenu .ax-radio[value="qwen3:8b"]', delayMs: 60 },
         ],
       },
     },

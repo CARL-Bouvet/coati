@@ -104,6 +104,7 @@ FILES=(
   "panel/markdown.js"
   "panel/message-render.js"
   "panel/model-advice.js"
+  "panel/model-menu.js"
   "panel/model-status.js"
   "panel/page-detect.js"
   "panel/page-extract.js"

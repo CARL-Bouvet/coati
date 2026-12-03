@@ -62,8 +62,7 @@ export function buildQuotaRecoveryBlock(msg) {
 
 /** "model-unavailable" (uncertain diagnosis — model unreachable, or the
  * broker's own 120s timeout): Retry (when the payload survived a reload)
- * + a provider-aware "Open settings" (falls back to the tutorial when
- * no provider is known yet). */
+ * + « Choose a model », on the provider's row in Settings. */
 export function buildModelUnavailableRecoveryBlock(msg) {
   const block = document.createElement("div");
   block.className = "recovery-block";
@@ -71,7 +70,7 @@ export function buildModelUnavailableRecoveryBlock(msg) {
   const settingsBtn = document.createElement("button");
   settingsBtn.type = "button";
   settingsBtn.className = "recovery-copy";
-  settingsBtn.textContent = t("neverConnectedAction");
+  settingsBtn.textContent = t("panel_choose_model");
   settingsBtn.addEventListener("click", () => openProviderSettings(currentProvider));
   block.appendChild(settingsBtn);
   return block;
@@ -94,7 +93,7 @@ export function buildModelMissingRecoveryBlock() {
   const settingsBtn = document.createElement("button");
   settingsBtn.type = "button";
   settingsBtn.className = "recovery-copy";
-  settingsBtn.textContent = t("neverConnectedAction");
+  settingsBtn.textContent = t("panel_choose_model");
   settingsBtn.addEventListener("click", () => openProviderSettings(currentProvider));
   block.appendChild(settingsBtn);
   return block;
@@ -229,9 +228,7 @@ export const AUTH_REQUIRED_TEXT = {
   copy: t("panel_copy"),
   copied: t("panel_copied"),
   copyFailed: t("panel_copy_failed"),
-  // This button opens the provider's own
-  // settings card (openProviderSettings), no longer the tutorial — labelled
-  // as what it does. "Connect a model" stays for the never-connected notice.
+  // This button opens the provider's own row in Settings (openProviderSettings).
   openSettings: t("panel_open_settings"),
   retrySession: t("panel_retry_session"),
   retryKey: t("panel_retry_key"),

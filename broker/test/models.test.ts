@@ -7,6 +7,8 @@
 //   - think:false only sent when Ollama capabilities include "thinking"
 
 import { describe, expect, test, afterEach } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { startServer } from "../src/server.ts";
 import type { ServerMessage, SettingsMessage } from "../src/protocol.ts";
 import type { ModelsMessage } from "../src/protocol.ts";
@@ -388,6 +390,151 @@ describe("models.list — claude-api offers only what the API returns", () => {
     ws.send(JSON.stringify({ type: "settings.get", id: "fk2" }));
     const settings = (await nextMessage(ws)) as SettingsMessage;
     expect(settings.available.find((p) => p.id === "claude-api")?.configured).toBe(false);
+    ws.close();
+  });
+});
+
+// --- models.list: every configured online service, with its catalog ---------
+
+describe("models.list — services", () => {
+  const OPENROUTER = "https://openrouter.ai/api/v1";
+  const MISTRAL = "https://api.mistral.ai/v1";
+  const LM_STUDIO = "http://127.0.0.1:1234/v1";
+  const savedApiBase = process.env.COATI_CHATGPT_API_BASE;
+  let chatGpt: ReturnType<typeof Bun.serve> | undefined;
+
+  afterEach(() => {
+    chatGpt?.stop(true);
+    chatGpt = undefined;
+    if (savedApiBase === undefined) delete process.env.COATI_CHATGPT_API_BASE;
+    else process.env.COATI_CHATGPT_API_BASE = savedApiBase;
+  });
+
+  /** A broker with a Claude key, ChatGPT signed in and openai-compat addresses (OpenRouter active, Mistral,
+   * LM Studio, and DeepSeek without a key); each service answers its list with its status in `failing`
+   * (`"down"`: no answer). `sent` collects every request that left. */
+  async function bootServices(failing: Partial<Record<"claude" | "chatgpt" | "mistral" | "lmStudio", number | "down">> = {}) {
+    const sent: string[] = [];
+    const answer = (service: keyof typeof failing, body: unknown): Response => {
+      const status = failing[service];
+      if (status === "down") throw new Error("fetch failed");
+      return status ? new Response("{}", { status }) : Response.json(body);
+    };
+    __setOllamaFetch(makeFakeOllamaFetch({ tags: [] }));
+    __setClaudeApiFetch((async (url: string, init?: RequestInit) => {
+      sent.push(`${init?.method ?? "GET"} ${url}`);
+      return answer("claude", { data: [{ id: "claude-x-1", display_name: "Claude X 1" }] });
+    }) as unknown as typeof fetch);
+    __setOpenAiFetch((async (url: string, init?: RequestInit) => {
+      sent.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.startsWith("https://openrouter.ai")) {
+        return url.endsWith("/key")
+          ? Response.json({ data: { is_free_tier: true } })
+          : Response.json({
+              data: [
+                { id: "maker-a/free:free", pricing: { prompt: "0", completion: "0" } },
+                { id: "maker-b/painter", architecture: { output_modalities: ["image"] } },
+              ],
+            });
+      }
+      return url.startsWith(MISTRAL) ? answer("mistral", { data: [{ id: "mistral-test-x" }] }) : answer("lmStudio", { data: [{ id: "lm-1" }] });
+    }) as unknown as typeof fetch);
+    chatGpt = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req) => {
+        sent.push(`${req.method} ${req.url}`);
+        return answer("chatgpt", { models: [{ slug: "gpt-x", display_name: "GPT X", visibility: "list" }] });
+      },
+    });
+    process.env.COATI_CHATGPT_API_BASE = `http://127.0.0.1:${chatGpt.port}`;
+    const configDir = makeTmpDir("coati-services-");
+    writeFileSync(
+      join(configDir, "chatgpt-auth.json"),
+      JSON.stringify({
+        hostId: "urn:uuid:11111111-1111-4111-8111-111111111111",
+        issuer: "https://auth.openai.com",
+        clientId: "oaiapp_t",
+        email: "me@example.com",
+        accessToken: "AT-seed",
+        refreshToken: "RT-seed",
+        expiresAt: Date.now() + 3_600_000,
+        scopes: ["openid", "chatgpt.tokens.use.direct"],
+        welcomed: false,
+      }),
+    );
+    const server = boot(
+      {
+        provider: "openai-compat",
+        baseUrl: OPENROUTER,
+        model: "maker-a/free:free",
+        lastModels: { "claude-api": "claude-x-1", chatgpt: "gpt-x" },
+        apiKeys: { "claude-api": "sk-ant-k", "openai-compat": { "https://openrouter.ai": "sk-or-v1-k", "https://api.mistral.ai": "mk" } },
+        compatServices: [
+          { baseUrl: OPENROUTER, model: "maker-a/free:free" },
+          { baseUrl: MISTRAL, model: "mistral-test-x" },
+          { baseUrl: LM_STUDIO },
+          { baseUrl: "https://api.deepseek.com/v1" },
+        ],
+      },
+      configDir,
+    );
+    const ws = await connectAndAuth(server);
+    const list = async () => {
+      ws.send(JSON.stringify({ type: "models.list", id: "sv1" }));
+      return (await nextMessage(ws)) as ModelsMessage;
+    };
+    return { ws, sent, list };
+  }
+
+  test("each configured service comes with its catalog as settings gives it, from free GET requests only", async () => {
+    const { ws, sent, list } = await bootServices();
+    const msg = await list();
+    const sentByList = [...sent];
+    const [claude, chatgpt, openRouter, mistral, lmStudio] = msg.services!;
+    // A remote address without a key is not configured; a loopback one is.
+    expect(msg.services).toHaveLength(5);
+    expect(claude).toEqual({ provider: "claude-api", model: "claude-x-1", catalog: [{ id: "claude-x-1", name: "Claude X 1" }] });
+    expect(chatgpt).toEqual({
+      provider: "chatgpt",
+      model: "gpt-x",
+      catalog: [{ id: "gpt-x", name: "GPT X" }],
+      account: { signedIn: true, email: "me@example.com", planUsage: true, welcomed: false },
+    });
+    expect(mistral).toEqual({ provider: "openai-compat", baseUrl: MISTRAL, model: "mistral-test-x", catalog: [{ id: "mistral-test-x" }] });
+    expect(lmStudio).toEqual({ provider: "openai-compat", baseUrl: LM_STUDIO, catalog: [{ id: "lm-1" }] });
+    expect(openRouter).toMatchObject({ provider: "openai-compat", baseUrl: OPENROUTER, model: "maker-a/free:free", active: true });
+    expect(openRouter!.catalogHidden).toEqual({ notChat: 1 });
+    expect(openRouter!.account).toEqual({ boughtCredit: false });
+    // The same facts as the settings reply of that service.
+    ws.send(JSON.stringify({ type: "settings.get", id: "sv2" }));
+    const settings = (await nextMessage(ws)) as SettingsMessage;
+    const { provider: _p, baseUrl: _b, model: _m, active: _a, ...facts } = openRouter!;
+    expect(facts).toEqual({
+      catalog: settings.catalog,
+      catalogHidden: settings.catalogHidden,
+      modelsCheckable: settings.modelsCheckable,
+      account: settings.account,
+    });
+    expect(settings.modelsCheckable).toBe(true);
+    // The flat entries come from the same reads: one list request per service, none a POST.
+    expect(msg.entries.filter((e) => e.provider === "claude-api" || e.provider === "chatgpt").map((e) => e.model)).toEqual(["claude-x-1", "gpt-x"]);
+    expect(sentByList.filter((r) => !r.startsWith("GET "))).toEqual([]);
+    expect(sentByList).toHaveLength(6);
+    ws.close();
+  });
+
+  test("a service whose list cannot be read gives its error, the others still come back", async () => {
+    const { ws, list } = await bootServices({ claude: 401, chatgpt: 403, mistral: 503, lmStudio: "down" });
+    const msg = await list();
+    const byAddress = (baseUrl?: string) => msg.services!.find((s) => s.baseUrl === baseUrl && (baseUrl || s.provider !== "openai-compat"));
+    expect(msg.services!.map((s) => s.error)).toEqual(["auth-required", "auth-required", undefined, "provider-overloaded", "model-unavailable"]);
+    expect(msg.services!.filter((s) => s.error).every((s) => s.catalog === undefined)).toBe(true);
+    // ChatGPT's sign-in state does not depend on its list.
+    expect(msg.services!.find((s) => s.provider === "chatgpt")!.account).toMatchObject({ signedIn: true });
+    expect(byAddress(OPENROUTER)!.catalog).toHaveLength(1);
+    expect(msg.sources).toContainEqual({ provider: "claude-api", state: "unreachable" });
+    expect(msg.entries.some((e) => e.provider === "claude-api" || e.provider === "chatgpt")).toBe(false);
     ws.close();
   });
 });

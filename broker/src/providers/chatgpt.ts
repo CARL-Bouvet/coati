@@ -27,11 +27,13 @@ import {
   type StreamAnswerOptions,
 } from "../model.ts";
 import { account, accessToken, chatGptApiBase, forceRefresh, sessionExpired } from "../chatgpt-auth.ts";
-import { sanitizeLogValue } from "../logging.ts";
+import { loggedFetch, sanitizeLogValue } from "../logging.ts";
 import { readSseLines } from "./openai-compat.ts";
 import type { Availability, Catalog, ModelProvider, ProviderRuntimeOptions, StatusCheck, TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG, type Lang, type MessageCode } from "../messages.ts";
 import type { CatalogModel } from "../protocol.ts";
+
+const fetchLogged = loggedFetch();
 
 /** The free `GET /models` probe and the catalogue share this deadline. */
 const MODELS_TIMEOUT_MS = 5000;
@@ -93,7 +95,7 @@ function classifyError(
 /** `GET /models` with the bearer, one forced refresh and retry on a 401. */
 async function getModels(getToken: TokenGetter, timeoutMs: number): Promise<Response | undefined> {
   const call = async (token: string) =>
-    fetch(`${chatGptApiBase()}/models`, {
+    fetchLogged(`${chatGptApiBase()}/models`, {
       headers: { authorization: `Bearer ${token}` },
       redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
@@ -107,10 +109,11 @@ async function getModels(getToken: TokenGetter, timeoutMs: number): Promise<Resp
   return fresh ? call(fresh) : first;
 }
 
-/** `models[]` entries with `visibility == "list"`, in the server's order. */
+/** `models[]` entries with `visibility == "list"`, in the server's order. Rejects (with the HTTP `status`)
+ * when the list cannot be read: no token counts as 401. */
 async function listCatalog(opts: ProviderRuntimeOptions): Promise<Catalog> {
   const res = await getModels(tokenGetter(opts), MODELS_TIMEOUT_MS);
-  if (!res?.ok) return { models: [] };
+  if (!res?.ok) throw Object.assign(new Error("ChatGPT model list refused"), { status: res?.status ?? 401 });
   const body = (await res.json()) as { models?: Array<Record<string, unknown> | null> };
   const catalog: CatalogModel[] = [];
   for (const m of Array.isArray(body.models) ? body.models : []) {
@@ -282,7 +285,7 @@ export async function* streamAnswer(
     stream: true,
   });
   const post = (bearer: string) =>
-    fetch(`${chatGptApiBase()}/responses`, {
+    fetchLogged(`${chatGptApiBase()}/responses`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream", authorization: `Bearer ${bearer}` },
       body,

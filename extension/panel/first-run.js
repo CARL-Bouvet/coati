@@ -52,9 +52,6 @@ export const FIRST_RUN_DONE_KEY = "coati:firstRunDone";
 // satisfy without a real answer), this one only flips on an actual reply —
 // it drives the standalone "never connected" notice (U2) and never resets.
 export const MODEL_EVER_ANSWERED_KEY = "coati:modelEverAnswered";
-// The model menu's "add" opens this Settings guide once a model has answered; before that the welcome tab
-// (lib/welcome-tab.js) carries every first-run action.
-export const MODEL_TUTORIAL_PATH = "options.html#setup";
 
 // The program states the card tells with the header's words (lib/labels.js), each one not done.
 const PROGRAM_TOLD = { "no-host": "missing", disconnected: "stopped", outdated: "outdated", sandboxed: "sandboxed" };

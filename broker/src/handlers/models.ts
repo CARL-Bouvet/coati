@@ -4,30 +4,57 @@
 //
 // Builds the payload for a `models` reply: queries every configured source
 // independently (each failure is isolated, reported in `sources`) and returns
-// the flat list of usable models. Sources:
+// the flat list of usable models, plus each online service's own catalog
+// (`services`). Every online service is listed once, in parallel; the flat
+// entries of claude-api, chatgpt and a loopback openai-compat come from that
+// same read. Sources:
 //   1. Ollama — always queried, regardless of the active provider.
-//   2. openai-compat — if config.baseUrl is loopback, list via /models; if
+//   2. openai-compat — if config.baseUrl is loopback, its listed models; if
 //      remote with a stored key and a remembered model, one static entry.
 //   3. claude-api and loaded module providers — if configured: their own
-//      listModels() when they have one (nothing when it fails), else the
+//      list when they have one (nothing when it fails), else the
 //      remembered model. A current model absent from that list is replaced
 //      by the full id it names ("sonnet") in `current`; none is ever picked.
 // `host: null` when the machine capacity cannot be read.
 
-import { DEFAULT_CONFIG, DEFAULT_OLLAMA_URL, resolveApiKey, type ProviderId, type CoatiConfig } from "../config.ts";
+import { DEFAULT_CONFIG, DEFAULT_OLLAMA_URL, hasCompatKey, resolveApiKey, type ProviderId, type CoatiConfig } from "../config.ts";
 import { getProviders, getProvider } from "../providers/registry.ts";
-import { fetchOpenAiCompatVisionMap } from "../providers/openai-compat.ts";
+import { fetchOpenAiCompatVisionMap, isLoopbackHost } from "../providers/openai-compat.ts";
 import { listModelEntries as listOllamaModelEntries, fetchPsEntries } from "../providers/ollama.ts";
 import { readHostCapacity, computeFit } from "../host.ts";
-import type { HostCapacity, ModelEntry, ModelSource } from "../protocol.ts";
+import type { HostCapacity, ModelEntry, ModelSource, ModelsService } from "../protocol.ts";
+import { readService } from "./settings.ts";
 
-function isLoopbackUrl(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
-  } catch {
-    return false;
-  }
+/** The online services set up, active or not, in this order: claude-api with a key, chatgpt signed in,
+ * the openai-compat addresses with a stored key or on this machine. Each one's list is read once, all at
+ * the same time; a failure stays in that service's `error`. */
+async function buildServices(config: CoatiConfig): Promise<ModelsService[]> {
+  const active = config.provider ?? DEFAULT_CONFIG.provider!;
+  const addresses = [...new Set([...(config.compatServices ?? []).map((svc) => svc.baseUrl), config.baseUrl])];
+  const wanted: Array<Pick<ModelsService, "provider" | "baseUrl" | "model" | "active">> = [
+    ...(["claude-api", "chatgpt"] as const).map((id) => ({
+      provider: id,
+      model: config.lastModels?.[id],
+      ...(active === id ? { active: true as const } : {}),
+    })),
+    ...addresses
+      .filter((url): url is string => !!url && (hasCompatKey(config, url) || isLoopbackHost(url)))
+      .map((baseUrl) => ({
+        provider: "openai-compat" as const,
+        baseUrl,
+        model: config.compatServices?.find((svc) => svc.baseUrl === baseUrl)?.model,
+        ...(active === "openai-compat" && baseUrl === config.baseUrl ? { active: true as const } : {}),
+      })),
+  ];
+  const read = await Promise.all(
+    wanted.map(async ({ model, ...service }): Promise<ModelsService | undefined> => {
+      const provider = getProvider(service.provider);
+      const opts = { baseUrl: service.baseUrl, apiKey: resolveApiKey({ ...config, baseUrl: service.baseUrl }, service.provider) };
+      if (service.provider !== "openai-compat" && !(await provider?.isAvailable(opts).then((r) => r.available, () => false))) return undefined;
+      return { ...service, ...(model ? { model } : {}), ...(await readService(provider, service.provider, opts)) };
+    }),
+  );
+  return read.filter((service): service is ModelsService => service !== undefined);
 }
 
 export async function buildModelsPayload(config: CoatiConfig): Promise<{
@@ -35,11 +62,14 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
   entries: ModelEntry[];
   sources: ModelSource[];
   host: HostCapacity | null;
+  services?: ModelsService[];
 }> {
   const currentProvider = config.provider ?? DEFAULT_CONFIG.provider!;
   const entries: ModelEntry[] = [];
   const sources: ModelSource[] = [];
   let currentModel = config.model;
+  // Started now, so the services answer while Ollama does.
+  const servicesRead = buildServices(config).catch(() => [] as ModelsService[]);
 
   // --- Source 1: Ollama — always queried -----------------------------------
   try {
@@ -72,25 +102,21 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
 
   // --- Source 2: openai-compat ---------------------------------------------
   if (config.baseUrl) {
-    if (isLoopbackUrl(config.baseUrl)) {
-      const ocProvider = getProvider("openai-compat");
-      if (ocProvider?.listModels) {
-        try {
-          const ocApiKey = resolveApiKey(config, "openai-compat");
-          const models = await ocProvider.listModels({ baseUrl: config.baseUrl, apiKey: ocApiKey });
-          // One shared fetch for the whole
-          // batch (OpenRouter's /models or LM Studio's /api/v0/models),
-          // instead of a per-entry round trip — absent map (unknown origin)
-          // simply leaves `vision` off every entry.
-          const visionMap = await fetchOpenAiCompatVisionMap(config.baseUrl, ocApiKey).catch(() => undefined);
-          for (const m of models) {
-            const vision = visionMap?.get(m);
-            entries.push({ provider: "openai-compat", model: m, local: true, ...(vision !== undefined ? { vision } : {}) });
-          }
-          sources.push({ provider: "openai-compat", state: "ok" });
-        } catch {
-          sources.push({ provider: "openai-compat", state: "unreachable" });
+    if (isLoopbackHost(config.baseUrl)) {
+      const listed = (await servicesRead).find((s) => s.provider === "openai-compat" && s.baseUrl === config.baseUrl);
+      if (!listed || listed.error) {
+        sources.push({ provider: "openai-compat", state: "unreachable" });
+      } else {
+        // One shared fetch for the whole
+        // batch (OpenRouter's /models or LM Studio's /api/v0/models),
+        // instead of a per-entry round trip — absent map (unknown origin)
+        // simply leaves `vision` off every entry.
+        const visionMap = await fetchOpenAiCompatVisionMap(config.baseUrl, resolveApiKey(config, "openai-compat")).catch(() => undefined);
+        for (const { id } of listed.catalog ?? []) {
+          const vision = visionMap?.get(id);
+          entries.push({ provider: "openai-compat", model: id, local: true, ...(vision !== undefined ? { vision } : {}) });
         }
+        sources.push({ provider: "openai-compat", state: "ok" });
       }
     } else {
       // Remote openai-compat: one static entry if key + remembered model.
@@ -119,7 +145,8 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
     if (p.listModels) {
       // The provider's own list is the whole menu for it: a failing list
       // (refused key, unreachable service) offers nothing.
-      const listed = await p.listModels(pOpts).catch(() => []);
+      const service = (await servicesRead).find((s) => s.provider === p.id);
+      const listed = service ? (service.catalog ?? []).map((m) => m.id) : await p.listModels(pOpts).catch(() => []);
       if (listed.length === 0) {
         sources.push({ provider: p.id, state: "unreachable" });
         continue;
@@ -168,10 +195,13 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
     }
   }
 
+  // The active service shows the model in use, alias resolved.
+  const services = (await servicesRead).map((s) => (s.active && currentModel ? { ...s, model: currentModel } : s));
   return {
     current: { provider: currentProvider, model: currentModel },
     entries,
     sources,
     host,
+    ...(services.length ? { services } : {}),
   };
 }

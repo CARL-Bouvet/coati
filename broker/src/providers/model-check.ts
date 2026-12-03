@@ -90,8 +90,15 @@ export function isCheckedService(baseUrl: string | undefined): boolean {
   return hostname !== "localhost" && hostname !== "127.0.0.1" && hostname !== "[::1]";
 }
 
-/** A model whose price is not known paid: asking it cannot spend the user's money. */
-export const isCheckedModel = (m: CatalogModel): boolean => m.price !== "paid";
+/** A model the check may ask, because asking it cannot spend the user's money: on a service with a free
+ * tier, its price is known free, or unknown while the service publishes no prices (Gemini). Never on a
+ * paid-only service, never a paid model, never an unknown price on a service that publishes its prices
+ * (OpenRouter). */
+export function isCheckedModel(baseUrl: string, price: CatalogModel["price"]): boolean {
+  const service = serviceFor("openai-compat", baseUrl);
+  if (service?.family !== "free-limited") return false;
+  return price ? price === "free" : !service.catalog?.price;
+}
 
 // --- cache: memory + model-checks.json in the config directory -----------------------------------
 
@@ -149,7 +156,7 @@ export function withChecks(baseUrl: string, apiKey: string | undefined, catalog:
   const entry = entryFor(baseUrl, apiKey);
   const checks = {
     ...(entry?.checkedAt ? { checkedAt: entry.checkedAt } : {}),
-    ...(apiKey?.trim() && isCheckedService(baseUrl) && catalog.models.some(isCheckedModel) ? { checkable: true as const } : {}),
+    ...(apiKey?.trim() && isCheckedService(baseUrl) && catalog.models.some((m) => isCheckedModel(baseUrl, m.price)) ? { checkable: true as const } : {}),
   };
   if (!entry || !Object.keys(entry.models).length) return { ...catalog, ...checks };
   const out: Catalog = { models: [], ...checks };
@@ -170,12 +177,12 @@ export function withChecks(baseUrl: string, apiKey: string | undefined, catalog:
   return out;
 }
 
-/** A chat on a listed, not-paid model of a checked service that ended with a lasting refusal: its own
- * answer, classified like a check answer, joins the cache (no request). */
+/** A chat on a listed model the check may ask, on a checked service, that ended with a lasting refusal:
+ * its own answer, classified like a check answer, joins the cache (no request). */
 export function storeChatFailure(baseUrl: string, apiKey: string | undefined, model: string, status: number, body: string): void {
   const key = apiKey?.trim();
   const price = priced.get(addressOf(baseUrl));
-  if (!key || !isCheckedService(baseUrl) || !price?.has(model) || price.get(model) === "paid") return;
+  if (!key || !isCheckedService(baseUrl) || !price?.has(model) || !isCheckedModel(baseUrl, price.get(model))) return;
   const answer = classifyAnswer(status, body, apiKey);
   if (answer.verdict !== "hidden") return;
   const address = addressOf(baseUrl);

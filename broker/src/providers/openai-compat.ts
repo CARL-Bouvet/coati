@@ -31,9 +31,11 @@ import {
   type BuiltPrompt,
   type StreamAnswerOptions,
 } from "../model.ts";
-import { quotaFailureRemembered, rememberChatFailure, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
+import { createHash } from "node:crypto";
+import { quotaFailureRemembered, rememberChatFailure, testCodeOf, type Availability, type Catalog, type ModelProvider, type ProviderRuntimeOptions, type StatusCheck, type TestConnectionResult } from "./types.ts";
 import { t, DEFAULT_LANG } from "../messages.ts";
 import { openRouterApiBase } from "../oauth.ts";
+import { loggedFetch } from "../logging.ts";
 import { isChecking, isCheckedModel, isCheckedService, isInsufficientQuotaBody, isZeroQuotaBody, runModelCheck, shortMessage, storeChatFailure, withChecks } from "./model-check.ts";
 import { bundledNotChat, bundledPrice, serviceFor, type CatalogRule, type CatalogSpec } from "../provider-data.ts";
 import type { CatalogModel, OpenRouterAccount } from "../protocol.ts";
@@ -43,20 +45,21 @@ import type { CatalogModel, OpenRouterAccount } from "../protocol.ts";
 // task brief) so the SSE-parsing and error-classification paths can be
 // exercised without a real OpenAI-compatible server. Not part of the public
 // API — only broker/test/*.test.ts should call the two functions below.
-let fetchImpl: typeof fetch = fetch;
+let fetchImpl: typeof fetch = loggedFetch();
 export function __setFetchImplForTests(fn: typeof fetch): void {
-  fetchImpl = fn;
+  fetchImpl = loggedFetch(fn);
+  catalogReads.clear();
 }
 export function __resetFetchImplForTests(): void {
-  fetchImpl = fetch;
+  fetchImpl = loggedFetch();
+  catalogReads.clear();
 }
 
-// Short: /models is meant to be a cheap, local-or-nearly-free listing call —
-// same reasoning as ollama.ts's TAGS_TIMEOUT_MS. Used by isAvailable(),
-// checkStatus() and listModels() alike, so none of them can hang the
-// settings UI waiting out the full MODEL_TIMEOUT_MS for an unreachable or
-// slow server.
+// Short: a list on this machine is a cheap call — same reasoning as ollama.ts's TAGS_TIMEOUT_MS — so the
+// settings UI never waits out the full MODEL_TIMEOUT_MS for a server that does not answer. An online
+// service's whole list is no local call: OpenRouter's weighs about 1 MB, more than 1.5 s of a slow link.
 const MODELS_TIMEOUT_MS = 1500;
+const CATALOG_TIMEOUT_MS = 10_000;
 
 // docs/PROTOCOL.md: at
 // OpenRouter, GET /models is a PUBLIC catalogue — it answers 200 with no key
@@ -182,7 +185,8 @@ async function* catalogEntries(baseUrl: string, apiKey: string | undefined, spec
   for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
     const url = new URL(spec.url.replace("{baseUrl}", () => requestBase(baseUrl)).replace("{origin}", () => new URL(baseUrl).origin));
     if (pageToken) url.searchParams.set("pageToken", pageToken);
-    const response = await fetchImpl(url.href, { headers, redirect: "error", signal: AbortSignal.timeout(MODELS_TIMEOUT_MS) });
+    const timeout = isLoopbackHost(baseUrl) ? MODELS_TIMEOUT_MS : CATALOG_TIMEOUT_MS;
+    const response = await fetchImpl(url.href, { headers, redirect: "error", signal: AbortSignal.timeout(timeout) });
     if (!response.ok) {
       const err = new Error(`${url.href} returned HTTP ${response.status}`);
       const bodyText = await response.text().catch(() => "");
@@ -206,7 +210,7 @@ async function* catalogEntries(baseUrl: string, apiKey: string | undefined, spec
  * seconds, and where the service's `catalog` says so `maker`, `usdPerToken` and `price`). Entries the
  * service declares unable to chat (or the bundled data lists as not chat) are dropped and counted in `notChat`;
  * a service that publishes no price takes the bundled one (lib/provider-prices.js). */
-async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promise<Catalog> {
+async function readCatalog(baseUrl: string, apiKey: string | undefined): Promise<Catalog> {
   const service = serviceFor("openai-compat", baseUrl);
   const spec = service?.catalog ?? DEFAULT_CATALOG;
   const models: CatalogModel[] = [];
@@ -229,7 +233,44 @@ async function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promis
     if (known) Object.assign(entry, known);
     models.push(entry);
   }
-  return { models, ...(notChat ? { notChat } : {}) };
+  return { models: collapseAliases(models), ...(notChat ? { notChat } : {}) };
+}
+
+/** One row per display name: a service that lists aliases of one model under one name keeps the canonical
+ * id (the one equal to the name), else one with a known price, else the first listed. */
+function collapseAliases(models: CatalogModel[]): CatalogModel[] {
+  const rank = (m: CatalogModel): number => (m.name === undefined ? 2 : 0) + (m.usdPerToken ? 1 : 0);
+  const rows = new Map<string, CatalogModel>();
+  for (const m of models) {
+    const first = rows.get(m.name ?? m.id);
+    if (!first || rank(m) > rank(first)) rows.set(m.name ?? m.id, m);
+  }
+  const kept = new Set(rows.values());
+  return models.filter((m) => kept.has(m));
+}
+
+const CATALOG_CACHE_MS = 15_000;
+const catalogReads = new Map<string, { at: number; read: Promise<Catalog> }>();
+
+/** `readCatalog`, shared for a few seconds between the callers that read one service's list with one key
+ * (a settings page asks several times); callers must not change the result. A failed read is never kept and
+ * a loopback server is always read afresh. */
+function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promise<Catalog> {
+  const fresh = (): Promise<Catalog> =>
+    readCatalog(baseUrl, apiKey).catch((err) => {
+      console.error(`coati-broker: model list of ${new URL(baseUrl).host} failed: ${testCodeOf(err)}`);
+      throw err;
+    });
+  if (isLoopbackHost(baseUrl)) return fresh();
+  const id = `${baseUrl} ${createHash("sha256").update(apiKey?.trim() ?? "").digest("hex")}`;
+  const hit = catalogReads.get(id);
+  if (hit && Date.now() - hit.at < CATALOG_CACHE_MS) return hit.read;
+  const read = fresh();
+  catalogReads.set(id, { at: Date.now(), read });
+  read.catch(() => {
+    if (catalogReads.get(id)?.read === read) catalogReads.delete(id);
+  });
+  return read;
 }
 
 /** USD-per-token rates (numbers or numeric strings); undefined when either is missing, not a number or
@@ -405,7 +446,7 @@ export function ensureModelCheck(opts: ProviderRuntimeOptions, recheck: boolean)
   const apiKey = opts.apiKey?.trim();
   if (!baseUrl || !apiKey || !isAllowedBaseUrl(baseUrl) || !isCheckedService(baseUrl)) return false;
   if (recheck && !isChecking(baseUrl)) {
-    void runModelCheck(baseUrl, apiKey, async () => (await fetchCatalog(baseUrl, apiKey)).models.filter(isCheckedModel).map((m) => m.id), fetchImpl, requestBase(baseUrl));
+    void runModelCheck(baseUrl, apiKey, async () => (await fetchCatalog(baseUrl, apiKey)).models.filter((m) => isCheckedModel(baseUrl, m.price)).map((m) => m.id), fetchImpl, requestBase(baseUrl));
   }
   return isChecking(baseUrl);
 }
@@ -487,7 +528,7 @@ async function testConnection(
             // Catalogue probe failed — don't fail the whole test over it.
           }
         }
-        return { ok: true, creditUnchecked: true };
+        return { ok: true };
       }
       if (response.status === 401 || response.status === 403) return { ok: false, code: "auth-required" };
       if (response.status === 402 || isInsufficientQuotaBody(await response.text().catch(() => ""))) {
@@ -505,15 +546,10 @@ async function testConnection(
   try {
     const ids = await fetchModelIds(baseUrl, opts.apiKey);
     if (opts.model && !ids.includes(opts.model)) return { ok: false, code: "model-missing" };
-    return { ok: true, creditUnchecked: true };
+    // Only a paid service's balance matters, and its list cannot show it (OpenRouter's /key does).
+    return serviceFor("openai-compat", baseUrl)?.family === "paid" ? { ok: true, creditUnchecked: true } : { ok: true };
   } catch (err) {
-    const { status, quota } = err as Error & { status?: number; quota?: true };
-    if (quota || status === 402) return { ok: false, code: "quota-exceeded" };
-    if (status === 401 || status === 403) return { ok: false, code: "auth-required" };
-    if (status === 404) return { ok: false, code: "model-missing" };
-    if (status === 429) return { ok: false, code: "rate-limited" };
-    if (status === 502 || status === 503) return { ok: false, code: "provider-overloaded" };
-    return { ok: false, code: "model-unavailable" };
+    return { ok: false, code: (err as { status?: number }).status === 404 ? "model-missing" : testCodeOf(err) };
   }
 }
 

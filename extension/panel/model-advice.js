@@ -14,7 +14,7 @@ import { isSlowLocalModel, shortModelName } from "../lib/model-list.js";
 export const SLOW_FIRST_WORD_MS = 30_000;
 
 /** Options page anchor of the "Speed up Ollama" block (options.js). */
-export const OLLAMA_SPEEDUP_PATH = "options.html#setup-ollama-speedup";
+export const OLLAMA_SPEEDUP_HASH = "setup-ollama-speedup";
 
 /** "loading" | "reading" | "thinking" | null — the only stages the panel
  * draws ("thinking": a thinking-only model reasoning before its first word). */

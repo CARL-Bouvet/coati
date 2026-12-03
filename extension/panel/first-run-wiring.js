@@ -7,7 +7,7 @@ import { t } from "../lib/i18n-page.js";
 import { getUiLangState } from "../lib/i18n-page.js";
 import { currentLanguageName } from "../lib/language-selector.js";
 import { api } from "../lib/browser-compat.js";
-import { openWelcome } from "../lib/welcome-tab.js";
+import { openModelSetup, openWelcome } from "../lib/welcome-tab.js";
 import { openProgramUpdate } from "../lib/program-download.js";
 import { els } from "./dom-refs.js";
 import { panelState } from "./panel-state.js";
@@ -27,7 +27,6 @@ import {
   FIRST_RUN_TEXT,
   FIRST_RUN_DONE_KEY,
   MODEL_EVER_ANSWERED_KEY,
-  MODEL_TUTORIAL_PATH,
 } from "./first-run.js";
 import { currentConnState, programState, providerState } from "./model-status.js";
 import { AUTH_REQUIRED_TEXT } from "./recovery-blocks.js";
@@ -73,23 +72,11 @@ export async function loadAccessPrefs() {
   accessPrefsLoaded = true;
 }
 
-/** The model menu's "add" and the model error banners: the welcome tab's access step until a model has
- * answered once, the Settings guide afterwards. */
-export function openModelTutorial() {
-  if (panelState.modelEverAnswered) api.tabs.create({ url: api.runtime.getURL(MODEL_TUTORIAL_PATH) });
-  else openWelcome("access");
-}
-
 /** The first-run card's "program" step and the connection banner: the welcome tab's program step,
  * or Settings' local program line while an older program answers. */
 export function openProgramTutorial() {
   if (programState(currentConnState) === "outdated") openProgramUpdate();
   else openWelcome("program");
-}
-
-/** The first-run card's "model" step and the never-connected notice: the welcome tab's access step. */
-export function openAccessTutorial() {
-  openWelcome("access");
 }
 
 /** Standalone notice shown while Coati has never gotten a real answer from a
@@ -250,7 +237,7 @@ export function renderFirstRun() {
   els.firstRunNeverConnected.hidden = panelState.modelEverAnswered || checks.model === "ok" || checks.program === "missing";
   els.firstRunSteps.replaceChildren(
     firstRunStep("program", checks.program, openProgramTutorial),
-    firstRunStep("model", checks.model, openAccessTutorial),
+    firstRunStep("model", checks.model, () => openModelSetup()),
   );
   renderFirstRunLang();
   els.firstRun.hidden = false;

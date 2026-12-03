@@ -21,7 +21,7 @@ import { classifyAnswer, initModelChecks, isChecking } from "../src/providers/mo
 import { chatgptProvider } from "../src/providers/chatgpt.ts";
 import { initChatGptAuth } from "../src/chatgpt-auth.ts";
 import { t } from "../src/messages.ts";
-import { bundledPrice } from "../src/provider-data.ts";
+import { bundledNotChat, bundledPrice } from "../src/provider-data.ts";
 import { makeTmpDir } from "./helpers/tmp-dir.ts";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
@@ -675,6 +675,50 @@ describe("openai-compat listModels / GET /models", () => {
     });
   });
 
+  test("aliases of one model (same display name) make one row, on its canonical id", async () => {
+    const serve = (data: unknown[]) => (async () => Response.json({ data })) as unknown as typeof fetch;
+    __setFetchImplForTests(
+      serve([
+        { id: "codestral-latest", name: "codestral-2508" },
+        { id: "codestral-2508", name: "codestral-2508" },
+        { id: "alias-a", name: "model-x" },
+        { id: "alias-b", name: "model-x" },
+        { id: "mistral-embed", name: "mistral-embed", capabilities: { completion_chat: false } },
+      ]),
+    );
+    const listed = await openaiCompatProvider.listCatalog!({ baseUrl: "https://api.mistral.ai/v1" });
+    expect(listed.models.map((m) => m.id)).toEqual(["codestral-2508", "alias-a"]);
+    expect(listed.notChat).toBe(1);
+  });
+
+  test("a list is read once for the callers of one key within seconds; never for a loopback server, never after a failure", async () => {
+    let reads = 0;
+    let status = 200;
+    __setFetchImplForTests((async () => {
+      reads++;
+      await Promise.resolve();
+      return status === 200 ? Response.json({ data: [{ id: "m1" }] }) : new Response("{}", { status });
+    }) as unknown as typeof fetch);
+    const base = "https://api.example.test/v1";
+    const list = (apiKey: string, baseUrl = base) => openaiCompatProvider.listCatalog!({ baseUrl, apiKey });
+    await Promise.all([list("k1"), list("k1"), openaiCompatProvider.isAvailable({ baseUrl: base, apiKey: "k1" })]);
+    await list("k1");
+    expect(reads).toBe(1);
+    await list("k2");
+    expect(reads).toBe(2);
+    await list("k1", "http://127.0.0.1:1234/v1");
+    await list("k1", "http://127.0.0.1:1234/v1");
+    expect(reads).toBe(4);
+    status = 500;
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    await expect(list("k3")).rejects.toThrow();
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => !l.includes(": outgoing "));
+    log.mockRestore();
+    expect(lines).toEqual(["coati-broker: model list of api.example.test failed: model-unavailable"]);
+    status = 200;
+    expect((await list("k3")).models).toHaveLength(1);
+  });
+
   test("services that publish no price take the bundled one; bundled non-chat models are dropped", async () => {
     const { PROVIDER_PRICES } = await import("../../extension/lib/provider-prices.js");
     const openai = PROVIDER_PRICES.services.openai;
@@ -686,6 +730,28 @@ describe("openai-compat listModels / GET /models", () => {
       models: [{ id: priced, usdPerToken: { prompt: inUsd / 1e6, completion: outUsd / 1e6 }, price: "paid" }, { id: "not-in-the-data" }],
       notChat: 1,
     });
+  });
+
+  test("a known service's ids that say they cannot chat are hidden and counted, any other address keeps every id", async () => {
+    const serve = (ids: string[]) => (async () => Response.json({ data: ids.map((id) => ({ id })) })) as unknown as typeof fetch;
+    const openAi = ["gpt-4o", "gpt-4o-audio-preview", "text-embedding-3-small", "whisper-1", "tts-1-hd", "dall-e-3", "gpt-image-1", "omni-moderation-latest", "gpt-4o-realtime-preview", "sora-2", "babbage-002", "gpt-3.5-turbo-instruct"];
+    __setFetchImplForTests(serve(openAi));
+    const listed = await openaiCompatProvider.listCatalog!({ baseUrl: "https://api.openai.com/v1" });
+    expect([listed.models.map((m) => m.id), listed.notChat]).toEqual([["gpt-4o", "gpt-4o-audio-preview"], 10]);
+    __setFetchImplForTests(serve(["deepseek-chat", "mistral-embed", "codestral-embed"]));
+    expect(await openaiCompatProvider.listCatalog!({ baseUrl: "https://api.mistral.ai/v1" })).toEqual({ models: [{ id: "deepseek-chat" }], notChat: 2 });
+    __setFetchImplForTests((async () => Response.json({ models: ["gemini-2.5-pro", "gemini-2.5-flash-preview-tts", "gemini-3-pro-image-preview"].map((name) => ({ name: `models/${name}`, supportedGenerationMethods: ["generateContent"] })) })) as unknown as typeof fetch);
+    const gemini = await openaiCompatProvider.listCatalog!({ baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" });
+    expect([gemini.models.map((m) => m.id), gemini.notChat]).toEqual([["gemini-2.5-pro"], 2]);
+    __setFetchImplForTests(serve(openAi));
+    expect(await openaiCompatProvider.listModels!({ baseUrl: "https://example.test/v1" })).toEqual(openAi);
+  });
+
+  test("no model of the bundled chat prices is taken for one that cannot chat", async () => {
+    const { PROVIDER_PRICES } = await import("../../extension/lib/provider-prices.js");
+    for (const [service, { prices }] of Object.entries(PROVIDER_PRICES.services)) {
+      expect(Object.keys(prices).filter((id) => bundledNotChat(service, id)), service).toEqual([]);
+    }
   });
 
   test("Gemini: reads the native list (key in a header, pages followed) and keeps generateContent models", async () => {
@@ -795,10 +861,7 @@ describe("openai-compat testConnection (goal U2)", () => {
   test("default origin: reachable /models → ok, no code", async () => {
     const server = fakeServer({ "GET /v1/models": () => Response.json({ data: [] }) });
     try {
-      expect(await openaiCompatProvider.testConnection!({ baseUrl: server.baseUrl })).toEqual({
-        ok: true,
-        creditUnchecked: true,
-      });
+      expect(await openaiCompatProvider.testConnection!({ baseUrl: server.baseUrl })).toEqual({ ok: true });
     } finally {
       server.stop();
     }
@@ -824,10 +887,7 @@ describe("openai-compat testConnection (goal U2)", () => {
     const good = fakeServer({ "GET /v1/models": () => Response.json({ data: [{ id: "models/gemini-3.5-flash-lite" }] }) });
     try {
       expect(await openaiCompatProvider.testConnection!({ baseUrl: bad.baseUrl })).toEqual({ ok: false, code: "auth-required" });
-      expect(await openaiCompatProvider.testConnection!({ baseUrl: good.baseUrl, model: "gemini-3.5-flash-lite" })).toEqual({
-        ok: true,
-        creditUnchecked: true,
-      });
+      expect(await openaiCompatProvider.testConnection!({ baseUrl: good.baseUrl, model: "gemini-3.5-flash-lite" })).toEqual({ ok: true });
     } finally {
       bad.stop();
       good.stop();
@@ -865,8 +925,14 @@ describe("openai-compat testConnection (goal U2)", () => {
       baseUrl: "https://openrouter.ai/api/v1",
       apiKey: "sk-or-v1-works",
     });
-    expect(result).toEqual({ ok: true, creditUnchecked: true });
+    expect(result).toEqual({ ok: true });
     expect(calledUrls).toEqual(["https://openrouter.ai/api/v1/key"]);
+  });
+
+  test("only a paid service's accepted key says its balance is unseen", async () => {
+    __setFetchImplForTests((async () => Response.json({ data: [{ id: "mistral-small-latest" }] })) as unknown as typeof fetch);
+    expect(await openaiCompatProvider.testConnection!({ baseUrl: "https://api.mistral.ai/v1", apiKey: "mk" })).toEqual({ ok: true, creditUnchecked: true });
+    expect(await openaiCompatProvider.testConnection!({ baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "AIza-k" })).toEqual({ ok: true });
   });
 
   test("OpenRouter origin: a rejected key (401 on /api/v1/key) reports auth-required", async () => {
@@ -986,14 +1052,14 @@ describe("openai-compat model check", () => {
       expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models).toHaveLength(2);
       const log = spyOn(console, "error").mockImplementation(() => {});
       expect(await chat(key)).toBeInstanceOf(ModelMissingError);
-      const lines = log.mock.calls.map((c) => String(c[0]));
+      const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => !l.includes(": outgoing "));
       log.mockRestore();
       expect(lines).toEqual([`coati-broker: https://generativelanguage.googleapis.com answered HTTP 404: This model models/gem-a is no longer available to new users.`]);
       expect(urls.filter((u) => u.startsWith("POST"))).toHaveLength(1);
       expect(await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).toEqual({ models: [{ id: "gem-b" }], unavailable: 1, checkable: true });
       expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: "AIza-other" })).models.map((m) => m.id)).toEqual(["gem-a", "gem-b"]);
       urls = [];
-      expect(await openaiCompatProvider.testConnection!({ baseUrl: base, apiKey: key, model: "gem-a" })).toEqual({ ok: true, creditUnchecked: true });
+      expect(await openaiCompatProvider.testConnection!({ baseUrl: base, apiKey: key, model: "gem-a" })).toEqual({ ok: true });
     });
 
     test("a transient failure of a chat is not stored", async () => {
@@ -1003,23 +1069,47 @@ describe("openai-compat model check", () => {
       expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models).toHaveLength(2);
     });
 
-    test("only free or unpriced models of a known hosted address are asked", async () => {
+    test("a check asks only a model that costs nothing: on a free-tier service, priced free or unpriced while the service publishes no prices", async () => {
       const openRouter = "https://openrouter.ai/api/v1";
+      const openAi = "https://api.openai.com/v1";
       const priced = (prompt: string) => ({ pricing: { prompt, completion: prompt } });
+      const lists: Record<string, unknown> = {
+        [`${openRouter}/models`]: { data: [{ id: "m/free:free", ...priced("0") }, { id: "m/paid", ...priced("0.000001") }, { id: "m/unpriced" }] },
+        [`${openAi}/models`]: { data: [{ id: "gpt-4o" }, { id: "gpt-not-in-the-prices" }] },
+        "https://api.mistral.ai/v1/models": { data: [{ id: "labs-leanstral-1-5-1" }] },
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000": list,
+      };
+      const asked: string[] = [];
+      let refuse = false;
       __setFetchImplForTests((async (url: string, init?: RequestInit) => {
         urls.push(`${init?.method ?? "GET"} ${url}`);
-        if (String(url).endsWith("/chat/completions")) return new Response("data: {}\n\n");
-        return Response.json({ data: [{ id: "m/free:free", ...priced("0") }, { id: "m/paid", ...priced("0.000001") }, { id: "m/unpriced" }] });
+        if (String(url).endsWith("/chat/completions")) {
+          if (refuse) return new Response(gone, { status: 404 });
+          asked.push(`${new URL(url).host} ${JSON.parse(String(init?.body)).model}`);
+          return new Response("data: {}\n\n");
+        }
+        return Response.json(lists[url]);
       }) as unknown as typeof fetch);
       const log = spyOn(console, "error").mockImplementation(() => {});
       // Nothing is asked until the user asks.
       expect(ensureModelCheck({ baseUrl: openRouter, apiKey: "sk-or-v1-x" }, false)).toBe(false);
       expect((await openaiCompatProvider.listCatalog!({ baseUrl: openRouter, apiKey: "sk-or-v1-x" })).checkable).toBe(true);
+      expect((await openaiCompatProvider.listCatalog!({ baseUrl: openAi, apiKey: "sk-x" })).checkable).toBeUndefined();
       expect(urls.filter((u) => u.startsWith("POST"))).toEqual([]);
-      expect(ensureModelCheck({ baseUrl: openRouter, apiKey: "sk-or-v1-x" }, true)).toBe(true);
-      while (isChecking(openRouter)) await Bun.sleep(5);
+      expect(bundledPrice("mistral", "labs-leanstral-1-5-1")?.price).toBe("free");
+      for (const [baseUrl, apiKey] of [[openRouter, "sk-or-v1-x"], [openAi, "sk-x"], ["https://api.mistral.ai/v1", "mk"], [base, key]] as const) {
+        ensureModelCheck({ baseUrl, apiKey }, true);
+        while (isChecking(baseUrl)) await Bun.sleep(5);
+      }
       log.mockRestore();
-      expect(urls.filter((u) => u.startsWith("POST")).length).toBe(2);
+      expect(asked.sort()).toEqual(["generativelanguage.googleapis.com gem-a", "generativelanguage.googleapis.com gem-b", "openrouter.ai m/free:free"]);
+      // A refusal of a chat on a model the check may not ask is not stored either.
+      await openaiCompatProvider.listCatalog!({ baseUrl: openAi, apiKey: "sk-x" });
+      refuse = true;
+      try {
+        for await (const _e of streamAnswer(buildPrompt({ kind: "chat", text: "hi" }), { baseUrl: openAi, apiKey: "sk-x", model: "gpt-not-in-the-prices" })) { /* drain */ }
+      } catch { /* expected */ }
+      expect((await openaiCompatProvider.listCatalog!({ baseUrl: openAi, apiKey: "sk-x" })).models.map((m) => m.id)).toContain("gpt-not-in-the-prices");
       urls = [];
       expect(ensureModelCheck({ baseUrl: "http://127.0.0.1:1234/v1", apiKey: "k" }, true)).toBe(false);
       expect(ensureModelCheck({ baseUrl: "https://example.test/v1", apiKey: "k" }, true)).toBe(false);

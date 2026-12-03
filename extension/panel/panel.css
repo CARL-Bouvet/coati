@@ -156,17 +156,22 @@ textarea {
   border-top: 5px solid var(--muted);
 }
 
-/* Hangs from the top bar's right edge, so it never runs off a narrow panel. */
+/* The model menu: a popover under the top bar, in the page's own colours (outside the anthracite
+ * header), as wide as the panel and scrolling inside. lib/components.css draws what it holds. */
+.topbar-wrap {
+  position: relative;
+}
+
 .model-menu {
   position: absolute;
   top: calc(100% + var(--space-1));
+  left: var(--space-3);
   right: var(--space-3);
   z-index: 20;
-  width: max-content;
-  min-width: 15em;
-  max-width: calc(100vw - 2 * var(--space-3));
-  max-height: min(26em, 70vh);
+  max-width: 32em;
+  max-height: min(36em, calc(100vh - 6em));
   overflow-y: auto;
+  gap: var(--space-1);
   padding: var(--space-1);
   background: var(--bg);
   color: var(--fg);
@@ -175,100 +180,21 @@ textarea {
   box-shadow: var(--overlay-shadow);
 }
 
-.model-list-section + .model-list-section {
-  margin-top: var(--space-1);
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--surface);
+.model-menu[hidden] {
+  display: none;
 }
 
-.model-group-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-m);
+.model-menu-group + .model-menu-group,
+.model-menu-foot {
+  border-top: 1px solid var(--divider);
+}
+
+.model-menu-group > .ax-fold-toggle .ax-fold-text > :first-child {
   font-weight: 600;
-  text-align: left;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius);
-  cursor: pointer;
 }
 
-.model-group-toggle:is(:hover, :focus-visible) {
-  background: var(--surface);
-  outline: none;
-}
-
-.model-group-toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.model-group-arrow {
-  flex: none;
-  width: 1em;
-  color: var(--muted);
-}
-
-.model-group-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.model-group-where {
-  flex: none;
-  font-weight: 400;
-  font-size: var(--text-s);
-  color: var(--muted);
-}
-
-.model-group-count {
-  flex: none;
-  font-weight: 400;
-  font-size: var(--text-s);
-  color: var(--muted);
-}
-
-.model-list-heading {
-  padding: var(--space-1) var(--space-2) 2px;
-  font-size: var(--text-s);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-}
-
-/* Model rows: lib/components.css. An inert row: the list row's box, highlighted on keyboard focus only. */
-.model-list-note {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  text-align: left;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius);
-  font-size: var(--text-m);
-  cursor: default;
-}
-
-.model-list-note:focus-visible {
-  background: var(--surface);
-  outline: none;
-}
-
-/* "Add a model…": no checkmark column, aligned with the names. */
-.model-item--add {
-  padding-left: calc(var(--space-2) + 1em + var(--space-2));
-  color: var(--accent);
-}
-
-.model-list-separator {
-  height: 1px;
-  margin: var(--space-1) 0;
-  background: var(--surface);
+.model-menu-foot .model-menu-add {
+  padding: 0 var(--space-2);
 }
 
 /* Wraps: the text keeps at least ~18em of line before the buttons (moved

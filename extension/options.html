@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="google" content="notranslate" />
   <title data-i18n="options_page_title">Settings — Coati</title>
   <link rel="stylesheet" href="lib/theme.css" />
   <link rel="stylesheet" href="lib/components.css" />
@@ -41,31 +42,14 @@
         <p id="setupProgram" class="setup-text"></p>
       </section>
 
-      <!-- 1. Model: current model, then the way to a model (lib/access-block.js, the
-           welcome page's block), with this page's own blocks under its two sides.
+      <!-- 1. Model: the way to a model (lib/access-block.js, the welcome page's block), with this
+           page's own blocks under it.
            Deep links: #setup, #setup-program, #setup-ollama-speedup, #provider-<id>. -->
       <section id="modelSection" class="section" aria-labelledby="h-model">
         <h2 id="h-model" class="c-title" data-i18n="options_model_title">Model</h2>
 
-        <div id="setupIntro" class="setup-intro" hidden>
-          <p data-i18n="setup_intro_need">To answer you, Coati needs an AI model.</p>
-          <p class="help" data-i18n="setup_intro_local_program">The local program, installed with Coati on this computer, connects your browser to that model.</p>
-        </div>
-        <!-- data-model="set|none" (options/model-core.js) picks the card's
-             background: the coati sniffing the screen, or a pale "?". -->
-        <div id="currentModel" class="c-card current-line" hidden>
-          <div class="current-text">
-            <span class="c-section-title" data-i18n="options_current_label">Current model</span>
-            <span id="currentModelName" class="c-title current-name"></span>
-            <span id="currentModelWhere" class="help"></span>
-            <span id="currentModelState" class="current-state" hidden></span>
-          </div>
-          <button id="currentTest" type="button" class="c-button current-test" data-i18n="options_test_short">Test</button>
-          <span id="currentTestResult" class="test-result current-test-result" role="status"></span>
-        </div>
-
         <!-- The access block (options/model-core.js mounts it here); under it, the model
-             field for what it does not list, configured services, another address,
+             field for what it does not list, the services it does not list, another address,
              spending cap. -->
         <div id="accessMount"></div>
         <div id="modelFieldSlotLocal" class="model-field-slot"></div>
