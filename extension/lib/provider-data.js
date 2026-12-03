@@ -91,9 +91,9 @@ export const PROVIDER_DATA = {
           zh_CN: "每分钟和每天有限额 · 数据规则因国家而异",
         },
         cost: {
-          en: "Free key, no card, with rate limits. On the free plan, only a few Flash-Lite models answer; the others need billing turned on. In the European Economic Area, Switzerland and the UK, Google does not use free-tier questions to improve its models. Elsewhere it may, and people may read them.",
-          fr: "Clé gratuite, sans carte, avec des limites de débit. Avec l'offre gratuite, seuls quelques modèles Flash-Lite répondent, les autres demandent d'activer la facturation. Dans l'Espace économique européen, en Suisse et au Royaume-Uni, Google n'utilise pas les questions de l'offre gratuite pour améliorer ses modèles. Ailleurs, il peut les utiliser et les faire lire par des personnes.",
-          zh_CN: "免费密钥，无需银行卡，但有速率限制。免费方案下只有少数 Flash-Lite 模型能回答，其他模型需要开通结算。在欧洲经济区、瑞士和英国，Google 不会用免费方案中的提问改进其模型。在其他地区，Google 可能会使用这些提问，并可能由人工阅读。",
+          en: "Free key, no card, with rate limits. On the free plan, only a few Flash-Lite models answer; the others need billing turned on. With billing turned on, Coati's model check (a one-word question to each model, when the key is saved or on « Check the models again ») is billed. In the European Economic Area, Switzerland and the UK, Google does not use free-tier questions to improve its models. Elsewhere it may, and people may read them.",
+          fr: "Clé gratuite, sans carte, avec des limites de débit. Avec l'offre gratuite, seuls quelques modèles Flash-Lite répondent, les autres demandent d'activer la facturation. Si la facturation est activée, la vérification des modèles par Coati (une question d'un mot à chaque modèle, à l'enregistrement de la clé ou sur « Revérifier les modèles ») est facturée. Dans l'Espace économique européen, en Suisse et au Royaume-Uni, Google n'utilise pas les questions de l'offre gratuite pour améliorer ses modèles. Ailleurs, il peut les utiliser et les faire lire par des personnes.",
+          zh_CN: "免费密钥，无需银行卡，但有速率限制。免费方案下只有少数 Flash-Lite 模型能回答，其他模型需要开通结算。若已开通结算，Coati 在保存密钥或重新检查模型时向每个模型提一个单字问题，这会产生费用。在欧洲经济区、瑞士和英国，Google 不会用免费方案中的提问改进其模型。在其他地区，Google 可能会使用这些提问，并可能由人工阅读。",
         },
         planLink: {
           en: "Google Developer Program",
