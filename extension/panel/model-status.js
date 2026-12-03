@@ -22,7 +22,7 @@ import {
 import { isSlowFirstWord, slowTipFor, sharedModelNoticeText, OLLAMA_SPEEDUP_PATH } from "./model-advice.js";
 import { getProviderLinks } from "../lib/setup-data.js";
 import { openProgramUpdate, programOutdated } from "../lib/program-download.js";
-import { programProbe, programState as toldState, readProgramAnswered } from "../lib/program-probe.js";
+import { programProbe, programState as toldState, readProgramAnswered, unreached } from "../lib/program-probe.js";
 import { setStreamingUi } from "./request-watch.js";
 import { addMessage } from "./message-render.js";
 import { persistConversation } from "./conversation-store.js";
@@ -65,6 +65,7 @@ let providerStatusActionable = false;
  * [], exactly as if freshly disconnected, never "trust the last known
  * list". */
 export function applyBrokerFeatures(state, features, version) {
+  if (stopHold && state !== "connected") return; // still told connected, features kept
   brokerFeatures = state === "connected" && Array.isArray(features) ? features.filter((f) => typeof f === "string") : [];
   programIsOutdated = state === "connected" && programOutdated(version);
   renderProgramState();
@@ -82,6 +83,17 @@ export async function retryConnection() {
   applyBrokerFeatures(status?.state ?? "unknown", status?.features, status?.version);
 }
 
+const RETRY_SHOWN_MS = 1000;
+/** The banner's Retry. A program still stopped gives the same answer again: the button says it is
+ * trying for a second, or it would look dead. */
+export async function retryFromBanner() {
+  const button = els.connectionBannerRetry;
+  button.disabled = true;
+  button.textContent = t("common_status_pairing_retry");
+  await Promise.all([retryConnection(), new Promise((resolve) => setTimeout(resolve, RETRY_SHOWN_MS))]);
+  button.disabled = false;
+  button.textContent = t("panel_retry_now");
+}
 
 // What the header, the banner and the first-run card tell: a program that listens while this browser
 // cannot start it answers the probe (a sandboxed browser) or refuses it (too old, lib/program-probe.js).
@@ -99,11 +111,34 @@ export function programState(state) {
 }
 readProgramAnswered().then(renderProgramState);
 
+// The service worker's own tries (a new attempt; after a refusal, the key fetched again, as a restarted
+// program has a new one) change nothing the panel told until they end. A program that restarts (an
+// update, a restart) answers again within seconds: "connected" stays told that long rather than
+// flashing "stopped" in between.
+const TRYING = new Set(["connecting", "handshaking", "pairing-retry"]);
+const SETTLED = new Set(["connected", "disconnected", "no-host"]);
+const STOP_HOLD_MS = 3000;
+let stopHold = null;
+
 export function applyStatus(state) {
-  if (toldState(state) === "no-host") probe.run();
-  // The service worker retries in the background: a program that does not
-  // answer keeps one steady state instead of flashing "Connecting…" each try.
-  if (state === "connecting" && (currentConnState === "disconnected" || currentConnState === "no-host")) return;
+  if (unreached(state)) probe.run();
+  if (TRYING.has(state) && SETTLED.has(currentConnState)) return;
+  if (stopHold && state === "disconnected") return;
+  clearTimeout(stopHold);
+  stopHold = null;
+  if (state === "disconnected" && currentConnState === "connected") {
+    stopHold = setTimeout(() => {
+      stopHold = null;
+      probe.run();
+      showStatus(state);
+      applyBrokerFeatures(state);
+    }, STOP_HOLD_MS);
+    return;
+  }
+  showStatus(state);
+}
+
+function showStatus(state) {
   // A dropped connection must not leave the panel permanently locked: any
   // in-flight request will never get its "done"/"error" reply now.
   if ((state === "disconnected" || state === "no-token" || state === "pairing-retry") && panelState.activeRequestId) {
@@ -178,6 +213,7 @@ export function applyConnectionBanner(raw) {
 
   if (state === "sandboxed") {
     els.connectionBannerText.textContent = t("welcome_program_sandbox");
+    els.installProgram.hidden = false;
     els.connectionBanner.hidden = false;
     return;
   }

@@ -3,17 +3,20 @@
 # GitHub release, verifies its SHA-256 checksum, then runs its own installer
 # for the current user. Never uses sudo. Made to be piped: it reads no input.
 #
-#   curl -fsSL https://getcoati.com/install.sh | sh
+#   sh -c 'u=https://getcoati.com/install.sh; wget -qO- $u 2>/dev/null || curl -fsSL $u' | sh
 #   curl -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run
 #   curl -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh
 #
-# Extra arguments go to the program (--dry-run prints what would change).
+# The first command takes wget when installed, else curl; the others use curl
+# (wget -qO- works in its place). Extra arguments go to the program (--dry-run
+# prints what would change).
 set -eu
 
 main() {
   case "${1:-}" in
     -h | --help)
       echo "Usage: curl -fsSL https://getcoati.com/install.sh | sh -s -- [--dry-run]"
+      echo "With only wget, use wget -qO- in place of curl -fsSL."
       echo "COATI_VERSION=v0.1.6 picks a specific release."
       exit 0 ;;
   esac

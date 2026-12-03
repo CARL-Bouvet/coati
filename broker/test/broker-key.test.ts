@@ -21,6 +21,8 @@ import {
   safeEqualHex,
   isHex64,
   HEX64_RE,
+  portAnswers,
+  readLiveBrokerKey,
 } from "../src/broker-key.ts";
 import { hardenDir, UnsafeDirError, atomicWriteFileSync } from "../src/fs-atomic.ts";
 
@@ -261,5 +263,33 @@ describe("atomicWriteFileSync", () => {
     writeFileSync(`${path}.tmp`, "stale garbage", { mode: 0o600 });
     atomicWriteFileSync(path, "fresh", 0o600);
     expect(require("node:fs").readFileSync(path, "utf8")).toBe("fresh");
+  });
+});
+
+describe("readLiveBrokerKey (native host)", () => {
+  const keyDir = () => {
+    const dataDir = makeTmpDir("coati-live-key-");
+    const deadPid = 2 ** 22 + 7; // above the default pid_max
+    writeFileSync(join(dataDir, "broker-key.json"), JSON.stringify({ v: 1, key: "c".repeat(64), pid: deadPid, startedAt: "x" }));
+    return dataDir;
+  };
+  const ns = (inPidNamespace: boolean, answers: boolean) => ({ inPidNamespace: () => inPidNamespace, portAnswers: async () => answers });
+
+  test("in a PID namespace the port answering stands for the pid; a closed port is a stopped broker", async () => {
+    const dataDir = keyDir();
+    expect((await readLiveBrokerKey({ dataDir }, ns(true, true))).ok).toBe(true);
+    expect(await readLiveBrokerKey({ dataDir }, ns(true, false))).toEqual({ ok: false, reason: "broker-not-running" });
+  });
+
+  test("elsewhere the pid check stays, whatever the port", async () => {
+    expect(await readLiveBrokerKey({ dataDir: keyDir() }, ns(false, true))).toEqual({ ok: false, reason: "broker-not-running" });
+  });
+
+  test("portAnswers: true for a listener, false once it is gone", async () => {
+    const server = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+    const port = server.port;
+    expect(await portAnswers(port)).toBe(true);
+    server.stop(true);
+    expect(await portAnswers(port)).toBe(false);
   });
 });

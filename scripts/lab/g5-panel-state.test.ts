@@ -3,7 +3,7 @@
 // voie B (manifests, welcome page on install only, fingerprint lists).
 // Lives under scripts/lab/ only because broker/** had another owner while
 // Was built; it can move to broker/test/ unchanged (paths are root-based).
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import {
@@ -12,6 +12,8 @@ import {
   READ_BUTTON_TEXT,
 } from "../../extension/panel/read-button.js";
 import { firstRunChecks, markFor } from "../../extension/panel/first-run.js";
+import { requestBrokerKeyFromHost } from "../../extension/lib/native-host.js";
+import { programProbe, programState, waitForProgram } from "../../extension/lib/program-probe.js";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const EXT = join(ROOT, "extension");
@@ -188,5 +190,110 @@ describe("Mes prompts under an \"all sites\" grant (T42, amendment 30/09 bis)", 
     const html = readFileSync(join(EXT, "prompts", "prompts.html"), "utf8");
     expect(html).toContain('id="allSitesText"');
     expect(html).toContain('id="allSitesRevoke"');
+  });
+});
+
+describe("welcome page waiting for the program (lib/program-probe.js)", () => {
+  const flush = async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+  const seconds = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      jest.advanceTimersByTime(1000);
+      await flush();
+    }
+  };
+
+  // The worker's connect attempt is one native host start per ask.
+  function waiting() {
+    const host = { starts: 0, up: false };
+    const api = {
+      runtime: {
+        sendNativeMessage: async () => {
+          host.starts++;
+          return host.up ? { type: "key", v: 1, key: "a".repeat(64) } : { type: "error", code: "broker-not-running" };
+        },
+      },
+    };
+    const page = { state: "no-host", probes: 0 };
+    const wait = waitForProgram({
+      probe: { run: () => void page.probes++ },
+      ask: () => void requestBrokerKeyFromHost(api as any).then(() => (page.state = "connected"), () => (page.state = "no-host")),
+      idle: () => page.state === "connected",
+      missing: () => page.state === "no-host",
+    });
+    return { host, page, wait };
+  }
+
+  test("broker-not-running: a calm pace, the port still watched; a later answer is picked up, at once when the user is back", async () => {
+    jest.useFakeTimers();
+    try {
+      const slow = waiting();
+      await seconds(45);
+      expect(slow.host.starts).toBeLessThanOrEqual(6); // 24 with a start every 2 s
+      expect(slow.page.probes).toBeGreaterThan(20);
+      slow.host.up = true;
+      await seconds(20);
+      expect(slow.page.state).toBe("connected");
+      const starts = slow.host.starts;
+      await seconds(60);
+      expect(slow.host.starts).toBe(starts);
+
+      const back = waiting();
+      await seconds(45);
+      back.host.up = true;
+      back.wait.wake();
+      await flush();
+      expect(back.page.state).toBe("connected");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a program that starts answering its port is asked once, with no flash of \"sandboxed\"", async () => {
+    jest.useFakeTimers();
+    const real = { chrome: (globalThis as any).chrome, WebSocket: (globalThis as any).WebSocket };
+    const asked: string[] = [];
+    let listening = false;
+    (globalThis as any).chrome = { runtime: { sendMessage: async (m: any) => (asked.push(m.type), { state: "connecting" }) } };
+    (globalThis as any).WebSocket = class {
+      onopen: any;
+      onmessage: any;
+      onerror: any;
+      onclose: any;
+      constructor() {
+        queueMicrotask(() => (listening ? this.onopen() : (this.onerror(), this.onclose())));
+      }
+      send() {
+        queueMicrotask(() => this.onmessage({ data: JSON.stringify({ type: "probe-ok" }) }));
+      }
+      close() {
+        queueMicrotask(() => this.onclose());
+      }
+    };
+    try {
+      const findings: unknown[] = [];
+      const probe = programProbe(() => findings.push(probe.finding));
+      // Asked, the program connects: the page is done.
+      waitForProgram({ probe, ask() {}, idle: () => asked.length > 0, missing: () => true });
+      await seconds(10);
+      expect(asked).toEqual([]);
+      listening = true;
+      await seconds(6);
+      expect(asked).toEqual(["coati:panel-ready"]);
+      expect(findings).toEqual([]);
+    } finally {
+      Object.assign(globalThis, real);
+      jest.useRealTimers();
+    }
+  });
+
+  test("a program that listens while this browser's host finds no key is told too old or not linked, never stopped", () => {
+    expect(programState("disconnected", { finding: "outdated" })).toBe("outdated");
+    expect(programState("disconnected", { finding: "sandboxed" })).toBe("sandboxed");
+    expect(programState("no-host", { finding: "outdated" })).toBe("outdated");
+    expect(programState("connecting", { finding: "outdated" })).toBe("connecting");
+    programState("connected");
+    expect(programState("disconnected")).toBe("disconnected");
   });
 });

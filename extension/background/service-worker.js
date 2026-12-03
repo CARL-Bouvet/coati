@@ -309,8 +309,9 @@ function setState(next) {
  * point of storage.session surviving a service-worker restart), else a
  * fresh host call (stored on success), else the legacy pasted key (used
  * "only when the host call fails" — Flatpak/Snap browsers with no native
- * messaging at all), else null (⇒ state "no-host").
- * @returns {Promise<{key: string, source: "native"|"pasted"} | null>} */
+ * messaging at all), else `{stopped: true}` when our host answered
+ * "broker-not-running" (installed, not running ⇒ "disconnected"), else null (⇒ "no-host").
+ * @returns {Promise<{key: string, source: "native"|"pasted"} | {stopped: true} | null>} */
 async function resolveBrokerKey() {
   const stored = await api.storage.session.get([BROKER_KEY_STORAGE_KEY, PASTED_KEY_STORAGE_KEY]);
   if (isHex64(stored[BROKER_KEY_STORAGE_KEY])) {
@@ -321,14 +322,14 @@ async function resolveBrokerKey() {
     const key = await requestBrokerKeyFromHost(api);
     await api.storage.session.set({ [BROKER_KEY_STORAGE_KEY]: key });
     return { key, source: "native" };
-  } catch {
+  } catch (e) {
     // Host unreachable/not installed/wrong id/timed out — the browser's own
     // rejection reason is never inspected (docs/PROTOCOL.md: it varies by
     // browser/version). Fall back to a pasted legacy key if one is stored.
     if (isHex64(stored[PASTED_KEY_STORAGE_KEY])) {
       return { key: stored[PASTED_KEY_STORAGE_KEY], source: "pasted" };
     }
-    return null;
+    return e?.message === "broker-not-running" ? { stopped: true } : null;
   }
 }
 
@@ -363,8 +364,10 @@ async function connectIfNeeded() {
   setState("connecting");
 
   const keyInfo = await resolveBrokerKey();
-  if (!keyInfo) {
-    setState("no-host");
+  if (!keyInfo?.key) {
+    // Our host answered: the program is installed, only stopped — a fact for every page, like "connected".
+    if (keyInfo?.stopped) Promise.resolve().then(() => api.storage.local.set({ [PROGRAM_ANSWERED_KEY]: true })).catch(() => {});
+    setState(keyInfo?.stopped ? "disconnected" : "no-host");
     return; // next attempt: the 30s reconnect alarm, or any panel-ready/get-status call
   }
 

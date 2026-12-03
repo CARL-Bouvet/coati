@@ -36,7 +36,7 @@ describe("requestBrokerKeyFromHost", () => {
   test("rejects on every {type:'error'} code", async () => {
     for (const code of ["broker-not-running", "forbidden-caller", "bad-request", "internal"]) {
       const api = fakeApi(async () => ({ type: "error", v: 1, code }));
-      await expect(requestBrokerKeyFromHost(api as any)).rejects.toThrow();
+      await expect(requestBrokerKeyFromHost(api as any)).rejects.toThrow(code === "broker-not-running" ? "broker-not-running" : "native-host-bad-reply");
     }
   });
 

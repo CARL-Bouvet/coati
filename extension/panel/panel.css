@@ -287,9 +287,9 @@ textarea {
   color: var(--banner-fg);
 }
 
-/* A new client without the program: the first-run card says it, with the one
- * button to install it; the alarm banner on top would only repeat it. */
-body:has(#firstRun:not([hidden]) [data-check="program"][data-status="missing"]) .connection-banner {
+/* The first-run card says what the program needs, with its one button (install, update): the alarm
+ * banner on top would only repeat it. A stopped program has no button there: the banner's Retry stays. */
+body:has(#firstRun:not([hidden]) [data-check="program"][data-status="missing"] .first-run-action) .connection-banner {
   display: none;
 }
 
@@ -344,6 +344,11 @@ body:has(#firstRun:not([hidden]) [data-check="program"][data-status="missing"]) 
 
 .connection-banner-cta:hover {
   background: var(--accent-hover);
+}
+
+.connection-banner-cta:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 
 /* "Saved for <site>" — the disquette's calm, temporary confirmation (no

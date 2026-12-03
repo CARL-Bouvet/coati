@@ -1669,7 +1669,7 @@
     "message": "Or download a package:"
   },
   "welcome_program_sandbox": {
-    "message": "Coati's program is running, but this browser cannot start it: installed as a Snap or Flatpak (like Chromium or Firefox on Ubuntu), it runs in a sandbox. Use Chrome, Brave or Edge installed from their own package."
+    "message": "The local program is running but is not linked to this browser yet. Run the local program's installation below again: it links every installed browser."
   },
   "welcome_program_linux_open": {
     "message": "Open the downloaded file to install it."
@@ -2428,7 +2428,7 @@
     "message": "Local program too old"
   },
   "common_status_sandboxed": {
-    "message": "Browser not supported"
+    "message": "Browser not linked yet"
   },
   "program_missing": {
     "message": "Coati cannot find its local program on this computer."

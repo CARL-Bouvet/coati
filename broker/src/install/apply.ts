@@ -2,21 +2,41 @@
 // points that build a plan from the real machine.
 
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  fchmodSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import pkg from "../../package.json";
-import { readBrokerKeyFile } from "../broker-key.ts";
+import { BROKER_KEY_FILENAME, deleteBrokerKeyFileIfOwned, readBrokerKeyFile } from "../broker-key.ts";
 import { atomicWriteFileSync } from "../fs-atomic.ts";
 import {
   type Action,
   type Cli,
   type Env,
   HOST_NAME,
+  type Sandbox,
   detectBrowsers,
+  detectSandboxes,
   isBrokerImage,
   planInstall,
   planUserManifests,
+  renderLauncher,
+  renderManifest,
   SYSTEM_EXE,
 } from "./plan.ts";
 
@@ -45,6 +65,126 @@ export function describe(a: Action): string {
       return a.text;
     case "run":
       return `run ${a.cmd.join(" ")}`;
+    case "sandbox":
+      return `${a.exe ? "link" : "unlink"} the sandboxed browser in ${a.dir}`;
+  }
+}
+
+/**
+ * A descriptor on `dir`, reached from `root` one component at a time, never through a symlink: each must be
+ * a directory of this user (missing ones created 0700 when `create`). Linux only: callers name files
+ * through /proc/self/fd/<fd>/, so a component swapped for a symlink afterwards cannot redirect a write.
+ */
+function openTree(root: string, dir: string, create: boolean): number {
+  let fd = openSync(root, constants.O_RDONLY | constants.O_DIRECTORY);
+  try {
+    for (const part of relative(root, dir).split(sep).filter(Boolean)) {
+      if (part === "..") throw new Error(`${dir} is outside ${root}`);
+      const next = `/proc/self/fd/${fd}/${part}`;
+      if (create) {
+        try {
+          mkdirSync(next, { mode: 0o700 });
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+        }
+      }
+      const child = openSync(next, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+      closeSync(fd);
+      fd = child;
+      if (fstatSync(fd).uid !== process.getuid?.()) throw new Error(`${part} belongs to another user`);
+    }
+    return fd;
+  } catch (e) {
+    closeSync(fd);
+    throw e;
+  }
+}
+
+function inTree<T>(root: string, dir: string, create: boolean, use: (at: (name: string) => string, fd: number) => T): T {
+  const fd = openTree(root, dir, create);
+  try {
+    return use((name) => `/proc/self/fd/${fd}/${name}`, fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+const lstatIf = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+/** Atomic write, refused over anything but this user's regular file; false when already up to date. */
+function writeOwn(path: string, data: string | Buffer, mode: number): boolean {
+  const st = lstatIf(path);
+  if (st && (!st.isFile() || st.uid !== process.getuid?.())) throw new Error(`${path} is not a file of yours`);
+  if (st && typeof data === "string" && (st.mode & 0o777) === mode && readFileSync(path, "utf8") === data) return false;
+  atomicWriteFileSync(path, data, mode);
+  return true;
+}
+
+/**
+ * S is writable from inside the browser's sandbox: the program is copied there, never hard-linked (the
+ * sandbox could then rewrite the binary the host runs), and Coati never runs anything from S. A refusal
+ * skips this browser only.
+ */
+function linkSandbox(a: Extract<Action, { kind: "sandbox" }>, log: (line: string) => void, warn: (line: string) => void): void {
+  const exe = a.exe;
+  try {
+    if (!exe) {
+      try {
+        if (a.nmh) inTree(a.root, a.nmh, false, (at) => rmSync(at(HOST_NAME + ".json"), { force: true }));
+      } catch {
+        // no manifest dir
+      }
+      inTree(a.root, a.dir, false, (at) => {
+        for (const name of ["coati-broker", "coati-host.sh", "coati"]) rmSync(at(name), { recursive: true, force: true });
+      });
+      log(describe(a));
+      return;
+    }
+    let changed = false;
+    inTree(a.root, a.dir, a.create, (at) => {
+      const src = statSync(exe);
+      const copy = lstatIf(at("coati-broker"));
+      if (!(copy?.isFile() && copy.size === src.size && copy.mtimeMs >= src.ctimeMs)) changed = writeOwn(at("coati-broker"), readFileSync(exe), 0o755);
+      changed = writeOwn(at("coati-host.sh"), renderLauncher(a.dir), 0o755) || changed;
+    });
+    inTree(a.root, join(a.dir, "coati"), true, (at, fd) => {
+      fchmodSync(fd, 0o700);
+      const key = a.dataDir && readIfExists(join(a.dataDir, BROKER_KEY_FILENAME));
+      if (key) changed = writeOwn(at(BROKER_KEY_FILENAME), key, 0o600) || changed;
+      else rmSync(at(BROKER_KEY_FILENAME), { force: true });
+    });
+    // Last: a manifest only ever names a launcher already in place.
+    if (a.nmh) {
+      inTree(a.root, a.nmh, true, (at) => {
+        changed = writeOwn(at(HOST_NAME + ".json"), renderManifest("chromium", join(a.dir, "coati-host.sh")), 0o644) || changed;
+      });
+    }
+    if (changed) log(describe(a));
+  } catch (e) {
+    warn(`Warning: Coati left ${a.dir} alone: ${(e as Error).message}`);
+  }
+}
+
+const readlinkIf = (path: string): string | undefined => {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return undefined;
+  }
+};
+
+/** Snap and Flatpak browsers of the real machine (see detectSandboxes). */
+export const currentSandboxes = (env: Env, forRemoval = false): Sandbox[] =>
+  process.platform === "linux" ? detectSandboxes(env, existsSync, readlinkIf, forRemoval) : [];
+
+/** Clean shutdown: removes the key mirrors written for this broker (its pid only). */
+export function removeKeyMirrors(pid: number): void {
+  for (const s of currentSandboxes(currentEnv(), true)) {
+    try {
+      inTree(s.root, join(s.dir, "coati"), false, (at) => deleteBrokerKeyFileIfOwned({ dataDir: at("") }, pid));
+    } catch {
+      // no mirror there
+    }
   }
 }
 
@@ -164,6 +304,9 @@ export function applyActions(actions: readonly Action[], { dryRun = false, log =
       case "run":
         runCommand(a, say);
         break;
+      case "sandbox":
+        linkSandbox(a, log, say);
+        break;
     }
   }
 }
@@ -208,6 +351,7 @@ export function runInstall(cli: Cli, exe: string, log: (line: string) => void = 
     service: cli.service && !env.prefixFromEnv,
     all: cli.all,
     detected,
+    sandboxes: cli.system ? [] : currentSandboxes(env),
     version: pkg.version,
     sizeKb: Math.ceil(statSync(exe).size / 1024),
   });
@@ -218,12 +362,13 @@ export function runInstall(cli: Cli, exe: string, log: (line: string) => void = 
 /**
  * Called by a serving, compiled broker: writes a per-user manifest for every
  * installed browser that lacks one (covers browsers installed after the
- * installer ran). A manifest pointing to another live executable is left alone.
+ * installer ran), and links the Snap and Flatpak browsers, key mirror included:
+ * run right after the key is written. A manifest pointing to another live executable is left alone.
  */
 export function syncUserManifests(exe: string, log: (line: string) => void = console.log): void {
   const env = currentEnv();
   if (env.os === "win32" || env.uid === 0) return;
-  const actions = planUserManifests(env, exe, detectBrowsers(env, existsSync), false);
+  const actions = planUserManifests(env, exe, detectBrowsers(env, existsSync), false, currentSandboxes(env));
   const keep = actions.filter((a) => {
     if (a.kind !== "write") return true;
     try {

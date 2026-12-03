@@ -3,7 +3,7 @@
 
 import { basename, join } from "node:path";
 import { defaultDirs } from "../config.ts";
-import { applyActions, currentEnv } from "./apply.ts";
+import { applyActions, currentEnv, currentSandboxes } from "./apply.ts";
 import { type Cli, planUninstall } from "./plan.ts";
 
 export function runUninstall(cli: Cli, log: (line: string) => void = console.log, say: (line: string) => void = log): void {
@@ -22,6 +22,7 @@ export function runUninstall(cli: Cli, log: (line: string) => void = console.log
     service: cli.service && !env.prefixFromEnv,
     purge: cli.purge,
     ...dirs,
+    sandboxes: cli.system ? [] : currentSandboxes(env, true),
   });
   applyActions(actions, { dryRun: cli.dryRun, log, say });
   log(cli.dryRun ? "Nothing removed (dry run)." : "Uninstallation complete.");

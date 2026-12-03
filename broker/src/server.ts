@@ -39,7 +39,7 @@ import {
 } from "./broker-key.ts";
 import { isNativeHostInvocation, runNativeHost } from "./native-host.ts";
 import { hardenDir } from "./fs-atomic.ts";
-import { currentEnv, removeLeftoverOldExe, runInstall, syncUserManifests } from "./install/apply.ts";
+import { currentEnv, removeKeyMirrors, removeLeftoverOldExe, runInstall, syncUserManifests } from "./install/apply.ts";
 import { releaseOwnConsole, waitForEnter } from "./install/console.ts";
 import { runUninstall } from "./install/uninstall.ts";
 import { type Cli, USAGE, isCompiledExe, isInstalledExe, parseCli, selectMode, wantsPrompt } from "./install/plan.ts";
@@ -656,7 +656,10 @@ if (import.meta.main) {
     console.log("coati-broker: broker key: not written (COATI_PORT sans COATI_DATA_DIR)");
   }
   const shutdown = () => {
-    if (shouldWriteKeyFile) deleteBrokerKeyFileIfOwned({ dataDir: dirs.dataDir }, process.pid);
+    if (shouldWriteKeyFile) {
+      deleteBrokerKeyFileIfOwned({ dataDir: dirs.dataDir }, process.pid);
+      removeKeyMirrors(process.pid);
+    }
     process.exit(0);
   };
   process.on("SIGTERM", shutdown);
@@ -677,7 +680,8 @@ function isProbe(text: string): boolean {
 const BROWSER_SYNC_MS = 10_000;
 let lastBrowserSync = -Infinity;
 /** A compiled broker writes the native host manifest of every browser installed since the last time
- * (install/apply.ts syncUserManifests): at start, and on a probe from a browser that cannot start it. */
+ * (install/apply.ts syncUserManifests): at start, right after the key (its Snap and Flatpak mirrors too),
+ * and on a probe from a browser that cannot start it. */
 function connectBrowsers(): void {
   if (!isCompiledExe(process.execPath) || performance.now() - lastBrowserSync < BROWSER_SYNC_MS) return;
   lastBrowserSync = performance.now();

@@ -32,7 +32,20 @@ export type Action =
   | { kind: "say"; text: string }
   // `optional`: a failure (or a missing tool) is ignored, logged when `warn`.
   // `detached`: started and left running.
-  | { kind: "run"; cmd: string[]; optional?: boolean; warn?: boolean; detached?: boolean };
+  | { kind: "run"; cmd: string[]; optional?: boolean; warn?: boolean; detached?: boolean }
+  // Links a Snap or Flatpak browser (apply.ts linkSandbox): a copy of `exe`, a launcher and the
+  // mirror of `dataDir`'s broker key in its sandbox dir, a manifest naming the launcher. Without `exe`: unlinks it.
+  | ({ kind: "sandbox"; exe?: string; dataDir?: string } & Sandbox);
+
+/** A Snap or Flatpak browser: the dir it can read and run files from (S), and its manifest dir. */
+export interface Sandbox {
+  root: string;
+  dir: string;
+  /** Undefined for a Brave snap without `current` (unlink only). */
+  nmh?: string;
+  /** Flatpak: S appears only at the browser's first launch, Coati may create it. */
+  create: boolean;
+}
 
 export interface Env {
   os: Os;
@@ -54,6 +67,8 @@ export interface InstallOpts extends Env {
   all: boolean;
   /** Browsers whose config dir exists (see detectBrowsers). */
   detected: ReadonlySet<string>;
+  /** Linux user install: see detectSandboxes. */
+  sandboxes?: readonly Sandbox[];
   /** Windows Uninstall entry: package version and executable size in KB. */
   version?: string;
   sizeKb?: number;
@@ -67,6 +82,8 @@ export interface UninstallOpts extends Env {
   purge: boolean;
   configDir: string;
   dataDir: string;
+  /** Linux user uninstall: see detectSandboxes (forRemoval). */
+  sandboxes?: readonly Sandbox[];
 }
 
 // [name, family, config dir, native-messaging dir (default: <config>/NativeMessagingHosts)],
@@ -89,6 +106,24 @@ const BROWSERS: Record<"linux" | "darwin", readonly BrowserRow[]> = {
     ["firefox", "firefox", MAC_SUPPORT + "Mozilla"],
   ],
 };
+
+// Snap and Flatpak browsers (Linux, all Chromium-based): [installed if one exists, S, manifest dir].
+// Absolute paths go under the prefix too; `@rev` is the snap revision `current` points to.
+const FLATPAKS = [
+  ["com.brave.Browser", "BraveSoftware/Brave-Browser"],
+  ["com.google.Chrome", "google-chrome"],
+  ["org.chromium.Chromium", "chromium"],
+  ["com.microsoft.Edge", "microsoft-edge"],
+] as const;
+const SANDBOXED: readonly (readonly [readonly string[], string, string])[] = [
+  [["/snap/chromium"], "snap/chromium/common", "snap/chromium/common/chromium/NativeMessagingHosts"],
+  [["/snap/brave"], "snap/brave/common", "snap/brave/@rev/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts"],
+  ...FLATPAKS.map(([id, config]) => [
+    [`/var/lib/flatpak/app/${id}`, `.local/share/flatpak/app/${id}`],
+    `.var/app/${id}`,
+    `.var/app/${id}/config/${config}/NativeMessagingHosts`,
+  ] as const),
+];
 
 // HKCU\Software\<sub>\NativeMessagingHosts\<host>
 const WIN_BROWSERS: readonly (readonly [Family, string])[] = [
@@ -131,6 +166,12 @@ export function renderManifest(family: Family, exe: string): string {
   return JSON.stringify({ ...base, path: exe }, null, 2) + "\n";
 }
 
+const shQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** The launcher a sandboxed browser runs: the program copied in S, reading the key mirror in S/coati. */
+export const renderLauncher = (dir: string): string =>
+  `#!/bin/sh\nCOATI_DATA_DIR=${shQuote(posix.join(dir, "coati"))} exec ${shQuote(posix.join(dir, "coati-broker"))} "$@"\n`;
+
 export const renderUnit = (exe: string): string =>
   fill(unitTemplate, { BINARY_PATH: systemdEscape(exe) });
 
@@ -171,6 +212,31 @@ export function detectBrowsers(e: Env, exists: (p: string) => boolean): Set<stri
   if (e.os === "win32") return new Set();
   const p = pathOf(e.os);
   return new Set(BROWSERS[e.os].filter((b) => exists(p.join(root(e), b[2]))).map((b) => b[0]));
+}
+
+/**
+ * Snap and Flatpak browsers installed (a snap once launched: S exists, and for Brave `current`), or,
+ * `forRemoval`, every one whose S exists. Never creates nor resolves `current` itself: Brave reads
+ * its manifests in the revision dir only.
+ */
+export function detectSandboxes(
+  e: Env,
+  exists: (p: string) => boolean,
+  readlink: (p: string) => string | undefined,
+  forRemoval = false,
+): Sandbox[] {
+  if (e.os !== "linux") return [];
+  const r = root(e);
+  const at = (rel: string) => posix.join(rel.startsWith("/") ? (e.prefix ?? "/") : r, rel);
+  return SANDBOXED.flatMap(([installed, dir, nmh]): Sandbox[] => {
+    const create = !dir.startsWith("snap/");
+    const there = exists(at(dir));
+    if (forRemoval ? !there : !installed.some((p) => exists(at(p))) || (!create && !there)) return [];
+    const [head, tail] = nmh.split("/@rev/");
+    const rev = tail === undefined ? "" : readlink(at(head + "/current"));
+    if (rev !== "" && !/^x?\d+$/.test(rev ?? "")) return forRemoval ? [{ root: r, dir: at(dir), create }] : [];
+    return [{ root: r, dir: at(dir), nmh: at(rev ? `${head}/${rev}/${tail}` : nmh), create }];
+  });
 }
 
 // --- mode and flags -----------------------------------------------------
@@ -227,11 +293,12 @@ export const wantsPrompt = (args: readonly string[], mode: Mode, tty: boolean): 
 
 // --- install ------------------------------------------------------------
 
-/** Per-user manifests (Linux/macOS) for every wanted browser. */
-export function planUserManifests(e: Env, exe: string, detected: ReadonlySet<string>, all: boolean): Action[] {
+/** Per-user manifests (Linux/macOS) for every wanted browser, sandboxed ones first. */
+export function planUserManifests(e: Env, exe: string, detected: ReadonlySet<string>, all: boolean, sandboxes: readonly Sandbox[] = []): Action[] {
   if (e.os === "win32") return [];
   const p = pathOf(e.os);
-  return BROWSERS[e.os]
+  const linked = sandboxes.map((s): Action => ({ kind: "sandbox", ...s, exe, dataDir: dataDirOf(e) }));
+  return linked.concat(BROWSERS[e.os]
     .filter((b) => all || detected.has(b[0]))
     .flatMap(([, family, config, nmh]): Action[] => {
       const dir = p.join(root(e), nmh ?? config + "/NativeMessagingHosts");
@@ -239,7 +306,7 @@ export function planUserManifests(e: Env, exe: string, detected: ReadonlySet<str
         { kind: "mkdir", path: dir, mode: 0o700 },
         { kind: "write", path: p.join(dir, HOST_NAME + ".json"), content: renderManifest(family, exe), mode: 0o644 },
       ];
-    });
+    }));
 }
 
 export function planInstall(o: InstallOpts): Action[] {
@@ -275,6 +342,11 @@ export function planInstall(o: InstallOpts): Action[] {
   }
 
   if (o.os === "linux") {
+    // Before the start: the new broker's own sync then finds every copy up to date.
+    if (!o.system) {
+      say("Connecting Coati to your browsers");
+      acts.push(...planUserManifests(o, dest, o.detected, o.all, o.sandboxes));
+    }
     if (o.service) {
       const unit = o.system ? SYSTEM_UNIT : p.join(r, ".config", "systemd", "user", "coati-broker.service");
       acts.push({ kind: "mkdir", path: p.dirname(unit), mode: 0o755 });
@@ -297,9 +369,6 @@ export function planInstall(o: InstallOpts): Action[] {
         acts.push({ kind: "mkdir", path: dir, mode: 0o755 });
         acts.push({ kind: "write", path: p.join(dir, HOST_NAME + ".json"), content: renderManifest(family, dest), mode: 0o644 });
       }
-    } else {
-      say("Connecting Coati to your browsers");
-      acts.push(...planUserManifests(o, dest, o.detected, o.all));
     }
   } else if (o.os === "darwin") {
     say("Allowing Coati to run");
@@ -408,7 +477,10 @@ export function planUninstall(o: UninstallOpts): Action[] {
     rm(unit);
     if (o.service && !o.system) run(["systemctl", "--user", "daemon-reload"]);
     if (o.system) SYSTEM_NMH.forEach(([, dir]) => rm(p.join(dir, HOST_NAME + ".json")));
-    else BROWSERS.linux.forEach(([, , config, nmh]) => rm(p.join(r, nmh ?? config + "/NativeMessagingHosts", HOST_NAME + ".json")));
+    else {
+      BROWSERS.linux.forEach(([, , config, nmh]) => rm(p.join(r, nmh ?? config + "/NativeMessagingHosts", HOST_NAME + ".json")));
+      o.sandboxes?.forEach((s) => acts.push({ kind: "sandbox", ...s }));
+    }
   } else if (o.os === "darwin") {
     const plist = p.join(r, "Library", "LaunchAgents", HOST_NAME + ".plist");
     if (o.service) run(["launchctl", "bootout", `gui/${o.uid ?? 501}`, plist]);

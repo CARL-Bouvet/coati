@@ -21,6 +21,7 @@ import {
   closeSync,
   constants,
   existsSync,
+  fchmodSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -85,12 +86,13 @@ export function atomicWriteFileSync(path: string, data: string | Buffer, mode: n
   try {
     const buf = typeof data === "string" ? Buffer.from(data, "utf8") : data;
     writeSync(fd, buf);
+    // Re-assert mode: O_CREAT's mode argument is subject to umask, so an
+    // over-permissive umask could otherwise widen the file. On the descriptor:
+    // the name may have been swapped meanwhile in a directory others can write.
+    fchmodSync(fd, mode);
   } finally {
     closeSync(fd);
   }
-  // Re-assert mode: O_CREAT's mode argument is subject to umask, so an
-  // over-permissive umask could otherwise widen the file.
-  chmodSync(tmpPath, mode);
   renameSync(tmpPath, path);
 }
 

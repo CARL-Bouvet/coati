@@ -310,8 +310,8 @@ function firstRunStep(check, value, onAction) {
   label.append(statusName, text[value] ?? text[status]);
   body.appendChild(label);
 
-  // Stopped (the banner's Retry) or a browser that cannot start it: nothing to click here.
-  const actionText = value === "missing" ? text.action : value === "outdated" ? text.outdatedAction : null;
+  // Stopped (the banner's Retry): nothing to click here.
+  const actionText = value === "missing" || value === "sandboxed" ? text.action : value === "outdated" ? text.outdatedAction : null;
   if (actionText) {
     const action = document.createElement("button");
     action.type = "button";

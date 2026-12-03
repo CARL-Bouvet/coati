@@ -6,9 +6,10 @@
 
 import { readFileSync, existsSync, unlinkSync, chmodSync, lstatSync } from "node:fs";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { connect } from "node:net";
 import { join } from "node:path";
 import { hardenDir, atomicWriteFileSync } from "./fs-atomic.ts";
-import type { Dirs } from "./config.ts";
+import { FIXED_PORT, type Dirs } from "./config.ts";
 
 export const BROKER_KEY_FILENAME = "broker-key.json";
 export const PAIRING_SECRET_FILENAME = "pairing-secret";
@@ -106,7 +107,7 @@ export type ReadBrokerKeyResult =
  * (native-host.ts). Any of "file absent", "unreadable", "malformed JSON",
  * "wrong shape", "pid not alive under this account" collapses to the single
  * `broker-not-running` outcome (docs/PROTOCOL.md), never an exception. */
-export function readBrokerKeyFile(dirs: Pick<Dirs, "dataDir">): ReadBrokerKeyResult {
+export function readBrokerKeyFile(dirs: Pick<Dirs, "dataDir">, alive = isSameAccountProcessAlive): ReadBrokerKeyResult {
   const path = brokerKeyPath(dirs);
   // Lstat before ever reading — a symlink planted at
   // this path (see isRegularFileLstat's comment) must never be followed by
@@ -137,8 +138,34 @@ export function readBrokerKeyFile(dirs: Pick<Dirs, "dataDir">): ReadBrokerKeyRes
     return { ok: false, reason: "broker-not-running" };
   }
   if (typeof obj.startedAt !== "string") return { ok: false, reason: "broker-not-running" };
-  if (!isSameAccountProcessAlive(obj.pid)) return { ok: false, reason: "broker-not-running" };
+  if (!alive(obj.pid)) return { ok: false, reason: "broker-not-running" };
   return { ok: true, file: { v: 1, key: obj.key, pid: obj.pid, startedAt: obj.startedAt } };
+}
+
+/** True iff something accepts a connection on 127.0.0.1:`port` within `timeoutMs`. Never rejects. */
+export function portAnswers(port: number, timeoutMs = 500): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    const done = (ok: boolean) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+/** The native host's read (docs/PROTOCOL.md "Native host"): inside a PID namespace (a Flatpak browser,
+ * `/.flatpak-info`) the broker's pid is not visible and its number may name another process there, so
+ * the broker's port answering stands for the pid check. */
+export async function readLiveBrokerKey(
+  dirs: Pick<Dirs, "dataDir">,
+  ns = { inPidNamespace: () => existsSync("/.flatpak-info"), portAnswers },
+): Promise<ReadBrokerKeyResult> {
+  if (!ns.inPidNamespace()) return readBrokerKeyFile(dirs);
+  const result = readBrokerKeyFile(dirs, () => true);
+  return result.ok && (await ns.portAnswers(FIXED_PORT)) ? result : { ok: false, reason: "broker-not-running" };
 }
 
 /** Deletes broker-key.json on clean shutdown (SIGTERM/SIGINT), but ONLY if

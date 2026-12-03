@@ -478,10 +478,16 @@ try {
     if (!says(await programText(), "program_outdated")) throw new Error("the step stopped saying the program is too old");
     pass(`${OLD_RELEASE} program running, no native host manifest: the step says the program is too old, no sandbox note`);
     await stopProgram();
-    // The current program listens and still cannot be started: the sandbox note shows.
+    // The current program listens and still cannot be started: the note says this browser is not
+    // linked yet, with the install command and the waiting line still shown under it.
     startProgram();
-    await waitFor(() => welcome.locator("#welcomeSandboxNote").isVisible(), 15_000, "the sandbox note").catch(welcomeFailure);
-    pass("program running without a native host manifest: the welcome tab shows the sandbox note");
+    await waitFor(() => welcome.locator("#welcomeSandboxNote").isVisible(), 15_000, "the not-linked note").catch(welcomeFailure);
+    const note = await welcome.locator("#welcomeSandboxNote").innerText();
+    if (!says(note, "welcome_program_sandbox")) throw new Error(`the note is not the not-linked text: ${note}`);
+    const command = await welcome.locator(".welcome-get .setup-command-text").isVisible();
+    const waiting = await welcome.locator('.welcome-status[data-state="waiting"]').isVisible();
+    if (!command || !waiting) throw new Error(`install command visible: ${command}, waiting line visible: ${waiting}`);
+    pass("program running without a native host manifest: the welcome tab says the browser is not linked yet, with the install command under it");
     writeManifests();
     await brokerKeyWritten();
     await waitFor(async () => (await openStep()) === 1, 20_000, "the access step opening by itself").catch(welcomeFailure);

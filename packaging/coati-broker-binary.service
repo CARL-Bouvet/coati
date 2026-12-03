@@ -22,6 +22,9 @@ PrivateTmp=true
 ProtectSystem=strict
 # Config and data dirs the broker reads/writes at runtime
 ReadWritePaths=-%h/.config/coati -%h/.local/share/coati
+# Snap and Flatpak browsers: the folder each one runs the program from, its key mirror
+# and its manifest (docs/INSTALL.md#flatpak-or-snap), rewritten at every start
+ReadWritePaths=-%h/snap/chromium/common -%h/snap/brave -%h/.var/app/com.brave.Browser -%h/.var/app/com.google.Chrome -%h/.var/app/org.chromium.Chromium -%h/.var/app/com.microsoft.Edge
 
 [Install]
 WantedBy=default.target

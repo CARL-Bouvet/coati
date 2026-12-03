@@ -303,6 +303,16 @@ describe("service-worker: key storage and reuse", () => {
     await waitFor(() => statusStates().includes("no-host"));
     expect(FakeWebSocket.instances.length).toBe(0);
   });
+
+  test("our host answers broker-not-running: the program is installed but stopped, not missing", async () => {
+    nativeMessageImpl = async () => ({ type: "error", v: 1, code: "broker-not-running" });
+    await importServiceWorker();
+    triggerConnect();
+
+    await waitFor(() => statusStates().at(-1) === "disconnected");
+    expect(statusStates()).not.toContain("no-host");
+    expect(FakeWebSocket.instances.length).toBe(0);
+  });
 });
 
 describe("service-worker: wrong broker proof (close 4000)", () => {

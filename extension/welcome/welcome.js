@@ -14,11 +14,10 @@ import { initTheme, buildThemeMenu } from "../lib/theme-pref.js";
 import { createIcon } from "../lib/icons.js";
 import { commandLine } from "../lib/command-line.js";
 import { mountAccessBlock } from "../lib/access-block.js";
-import { programProbe } from "../lib/program-probe.js";
+import { programProbe, unreached, waitForProgram } from "../lib/program-probe.js";
 import { HELP_KEYS, INSTALL_COMMAND, INSTALL_DOC_URL, SNAP_DOC_URL, detectPlatform, openProgramUpdate, programDownloads, programOutdated } from "../lib/program-download.js";
 
 const STEP_IDS = ["program", "access", "first", "theme"];
-const POLL_MS = 2000;
 const ADVANCE_MS = 3000;
 const LATE_MS = 120_000;
 
@@ -82,8 +81,8 @@ async function start() {
     event.preventDefault();
     openProgramUpdate();
   });
-  // Linux only: a recent program that listens while the browser cannot start it, even once it has
-  // connected this browser, means a sandboxed browser (Snap, Flatpak).
+  // A recent program that listens while this browser cannot start it: the browser is not linked yet,
+  // and the install under this note links it.
   const sandboxNote = el("p", "welcome-step-text", t("welcome_program_sandbox"));
   sandboxNote.id = "welcomeSandboxNote";
   sandboxNote.hidden = true;
@@ -92,7 +91,7 @@ async function start() {
   const probe = programProbe(() => view.render());
   function programBody() {
     const body = el("div", "welcome-body welcome-program");
-    body.append(programText, get, statusLine);
+    body.append(programText, sandboxNote, get, statusLine);
     detectPlatform().then(({ os, arch }) => {
       const downloads = programDownloads(os, arch).map(({ label, url }) => link("c-button c-button--primary c-button--large", t(label), url));
       if (os === "linux") {
@@ -101,7 +100,6 @@ async function start() {
         for (const a of downloads) a.className = "c-text-link";
         packages.append(...downloads);
         get.append(el("p", null, t("welcome_program_linux_command")), commandLine(INSTALL_COMMAND, { primary: true }), packages, el("p", "welcome-note", t("welcome_program_linux_open")));
-        get.after(sandboxNote);
       } else if (downloads.length) {
         get.append(...downloads);
       } else {
@@ -124,18 +122,18 @@ async function start() {
    * place of the download, the polling goes on silently. A recent one: the download stays in
    * place, inactive, and the status line turns green. */
   function renderProgram() {
-    // Older: it answers the extension (version), or it refuses the probe while the browser cannot start it.
-    const tooOld = outdated() || (status === "no-host" && probe.finding === "outdated");
+    // Older: it answers the extension (version), or it refuses the probe while the browser cannot reach it.
+    const tooOld = outdated() || (unreached(status) && probe.finding === "outdated");
     const ok = ready();
-    // A browser that cannot start the program: installing it again would change nothing.
+    // This browser is not linked yet: the install stays, under the note.
     const sandboxed = status !== "connected" && probe.finding === "sandboxed";
     programText.replaceChildren(t(tooOld ? "program_outdated" : "welcome_step_program_text"));
     if (tooOld) programText.append(" ", update);
-    get.hidden = tooOld || sandboxed;
+    get.hidden = tooOld;
     get.inert = ok;
     get.classList.toggle("is-done", ok);
-    if (help) help.hidden = tooOld || sandboxed;
-    statusLine.hidden = tooOld || sandboxed;
+    if (help) help.hidden = tooOld;
+    statusLine.hidden = tooOld;
     statusText.textContent = t(ok ? "welcome_program_installed" : !late ? "setup_program_waiting" : help ? "welcome_program_late_help" : "welcome_program_late");
     statusLine.dataset.state = ok ? "ok" : "waiting";
     statusLine.classList.toggle("status-ok", ok);
@@ -297,19 +295,23 @@ async function start() {
   api.runtime.onMessage.addListener((message) => {
     if (message?.type !== "coati:status") return;
     setStatus(message.state, message.version);
-    if (message.state === "no-host") probe.run();
+    if (unreached(message.state)) probe.run();
   });
-  // coati:panel-ready makes the worker try to connect: asked at once, then
-  // every POLL_MS until a recent enough program answers.
-  function poll() {
-    if (ready() || document.hidden) return;
-    api.runtime
-      .sendMessage({ type: "coati:panel-ready" })
-      .then((reply) => reply?.state && (reply.state !== status || reply.version !== version) && setStatus(reply.state, reply.version))
-      .catch(() => {});
-  }
-  poll();
-  setInterval(poll, POLL_MS);
+  // coati:panel-ready makes the worker try to connect, which starts the program's host process: asked
+  // at once, then at a growing pace until a recent enough program answers (lib/program-probe.js), and
+  // at once again when the user comes back to the tab.
+  const wait = waitForProgram({
+    probe,
+    ask: () =>
+      api.runtime
+        .sendMessage({ type: "coati:panel-ready" })
+        .then((reply) => reply?.state && (reply.state !== status || reply.version !== version) && setStatus(reply.state, reply.version))
+        .catch(() => {}),
+    idle: () => ready() || document.hidden,
+    missing: () => unreached(status),
+  });
+  document.addEventListener("visibilitychange", wait.wake);
+  addEventListener("focus", wait.wake);
   // Two minutes without the program: its help opens and the status line says so; the polling goes on.
   setTimeout(() => {
     if (status === "connected") return;

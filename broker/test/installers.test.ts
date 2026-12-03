@@ -2,15 +2,17 @@
 // selection) and the real apply/uninstall against a throwaway prefix.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyActions, currentEnv, syncUserManifests } from "../src/install/apply.ts";
+import { INSTALL_COMMAND } from "../../extension/lib/program-download.js";
+import { applyActions, currentEnv, currentSandboxes, removeKeyMirrors, syncUserManifests } from "../src/install/apply.ts";
 import { runUninstall } from "../src/install/uninstall.ts";
 import {
   type Action,
   type InstallOpts,
   detectBrowsers,
+  detectSandboxes,
   installedExe,
   isCompiledExe,
   isInstalledExe,
@@ -18,6 +20,7 @@ import {
   planInstall,
   isBrokerImage,
   planUninstall,
+  planUserManifests,
   renderDeferredDelete,
   renderPlist,
   renderUnit,
@@ -434,5 +437,140 @@ describe("site/install.sh", () => {
     expect(run.exitCode).not.toBe(0);
     expect(out).toContain("COATI_VERSION must look like");
     expect(out).not.toContain("Downloading");
+  });
+
+  // The command the welcome page shows, typed as is into each installed shell. PATH holds only
+  // `sh` and the fake tools: they print a one-line script instead of downloading.
+  const shells = ["sh", "bash", "zsh", "fish"].flatMap((s) => Bun.which(s) ?? []);
+  const typeCommand = (shell: string, tools: string[]) => {
+    const bin = mkdtempSync(join(tmpdir(), "coati-path-"));
+    try {
+      symlinkSync(Bun.which("sh")!, join(bin, "sh"));
+      for (const t of tools) writeFileSync(join(bin, t), `#!/bin/sh\necho "echo OK_${t} $*"\n`, { mode: 0o755 });
+      const run = Bun.spawnSync([shell, "-c", INSTALL_COMMAND], { env: { PATH: bin, HOME: bin } });
+      return { out: run.stdout.toString(), err: run.stderr.toString() };
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  };
+
+  test.skipIf(process.platform === "win32")("INSTALL_COMMAND takes wget, else curl, else says so (sh, bash, zsh, fish when installed)", () => {
+    const url = "https://getcoati.com/install.sh";
+    for (const shell of shells) {
+      expect(typeCommand(shell, ["wget"]).out).toBe(`OK_wget -qO- ${url}\n`);
+      const curlOnly = typeCommand(shell, ["curl"]);
+      expect(curlOnly.out).toBe(`OK_curl -fsSL ${url}\n`);
+      expect(curlOnly.err).toBe(""); // no "wget: not found" before a good install
+      expect(typeCommand(shell, ["wget", "curl"]).out).toBe(`OK_wget -qO- ${url}\n`);
+      const none = typeCommand(shell, []);
+      expect(none.out).toBe("");
+      expect(none.err).toContain("not found");
+    }
+  });
+});
+
+describe("Snap and Flatpak browsers", () => {
+  const P = "/p";
+  const fake = (paths: string[], links: Record<string, string> = {}) => ({
+    exists: (x: string) => paths.some((q) => q === x || q.startsWith(x + "/")),
+    readlink: (x: string) => links[x],
+  });
+  const env = { os: "linux" as const, home: "/h", prefix: P };
+
+  test("detects snaps once launched, Brave only through `current`, user and system Flatpaks", () => {
+    const fs = fake(
+      ["/p/snap/chromium/common", "/p/snap/brave/common", "/p/snap/brave/123", "/p/.local/share/flatpak/app/com.google.Chrome", "/p/var/lib/flatpak/app/com.brave.Browser"],
+      { "/p/snap/brave/current": "123" },
+    );
+    expect(detectSandboxes(env, fs.exists, fs.readlink).map((s) => [s.dir, s.nmh, s.create])).toEqual([
+      ["/p/snap/chromium/common", "/p/snap/chromium/common/chromium/NativeMessagingHosts", false],
+      ["/p/snap/brave/common", "/p/snap/brave/123/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts", false],
+      ["/p/.var/app/com.brave.Browser", "/p/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/NativeMessagingHosts", true],
+      ["/p/.var/app/com.google.Chrome", "/p/.var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts", true],
+    ]);
+    const noCurrent = fake(["/p/snap/brave/common"]);
+    expect(detectSandboxes(env, noCurrent.exists, noCurrent.readlink)).toEqual([]);
+    expect(detectSandboxes(env, noCurrent.exists, noCurrent.readlink, true)).toEqual([{ root: P, dir: "/p/snap/brave/common", create: false }]);
+    const odd = fake(["/p/snap/brave/common"], { "/p/snap/brave/current": "../../.config" });
+    expect(detectSandboxes(env, odd.exists, odd.readlink)).toEqual([]);
+    expect(detectSandboxes({ ...env, os: "darwin" }, fs.exists, fs.readlink)).toEqual([]);
+  });
+
+  test("the unit lets the broker write every sandbox dir", () => {
+    const writable = renderUnit("/x").split("\n").flatMap((l) => (l.startsWith("ReadWritePaths=") ? l.slice(15).split(" ") : []));
+    for (const d of ["snap/chromium/common", "snap/brave", ".var/app/com.brave.Browser", ".var/app/com.google.Chrome", ".var/app/org.chromium.Chromium", ".var/app/com.microsoft.Edge"]) {
+      expect(writable).toContain(`-%h/${d}`);
+    }
+  });
+
+  test.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("link, key mirror refreshed and removed, symlink refused, uninstall leaves the rest", () => {
+    const top = mkdtempSync(join(tmpdir(), "coati-sbx-"));
+    const root = join(top, NASTY);
+    const saved = process.env.COATI_INSTALL_PREFIX;
+    process.env.COATI_INSTALL_PREFIX = root;
+    try {
+      for (const d of ["snap/chromium/common", ".local/share/flatpak/app/com.google.Chrome", ".local/share/coati"]) mkdirSync(join(root, d), { recursive: true });
+      const exe = join(top, "coati-broker");
+      writeFileSync(exe, "binary v1", { mode: 0o755 });
+      const keyFile = join(root, ".local/share/coati/broker-key.json");
+      const e = currentEnv();
+      const link = () => {
+        const logs: string[] = [];
+        applyActions(planUserManifests(e, exe, new Set(), false, currentSandboxes(e)), { log: (l) => logs.push(l) });
+        return logs;
+      };
+      writeFileSync(keyFile, JSON.stringify({ v: 1, key: "a".repeat(64), pid: process.pid, startedAt: "x" }));
+      link();
+      const snap = join(root, "snap/chromium/common");
+      const flat = join(root, ".var/app/com.google.Chrome");
+      for (const s of [snap, flat]) {
+        expect(readFileSync(join(s, "coati-broker"), "utf8")).toBe("binary v1");
+        expect(lstatSync(join(s, "coati-broker")).ino).not.toBe(statSync(exe).ino);
+        expect(statSync(join(s, "coati-host.sh")).mode & 0o777).toBe(0o755);
+        expect(readFileSync(join(s, "coati/broker-key.json"), "utf8")).toBe(readFileSync(keyFile, "utf8"));
+        expect(statSync(join(s, "coati")).mode & 0o777).toBe(0o700);
+        expect(statSync(join(s, "coati/broker-key.json")).mode & 0o777).toBe(0o600);
+      }
+      const manifest = join(flat, "config/google-chrome/NativeMessagingHosts/com.getcoati.broker.json");
+      expect(JSON.parse(readFileSync(manifest, "utf8")).path).toBe(join(flat, "coati-host.sh"));
+      expect(existsSync(join(snap, "chromium/NativeMessagingHosts/com.getcoati.broker.json"))).toBe(true);
+      // The launcher runs the copy, the mirror as its data dir.
+      writeFileSync(join(flat, "coati-broker"), '#!/bin/sh\necho "$COATI_DATA_DIR|$1"\n', { mode: 0o755 });
+      expect(Bun.spawnSync([join(flat, "coati-host.sh"), "arg"]).stdout.toString()).toBe(`${join(flat, "coati")}|arg\n`);
+
+      // The broker restarted with a fresh key: only the mirrors change (the copy is newer than the exe).
+      writeFileSync(keyFile, JSON.stringify({ v: 1, key: "b".repeat(64), pid: process.pid, startedAt: "y" }));
+      writeFileSync(join(flat, "coati-broker"), "binary v1");
+      expect(link()).toHaveLength(2);
+      expect(readFileSync(join(snap, "coati/broker-key.json"), "utf8")).toContain("b".repeat(64));
+      removeKeyMirrors(process.pid + 1);
+      expect(existsSync(join(snap, "coati/broker-key.json"))).toBe(true);
+      removeKeyMirrors(process.pid);
+      expect(existsSync(join(snap, "coati/broker-key.json"))).toBe(false);
+      expect(existsSync(join(flat, "coati/broker-key.json"))).toBe(false);
+
+      // S/coati swapped for a symlink: that browser is skipped, nothing goes through it.
+      const elsewhere = join(top, "elsewhere");
+      mkdirSync(elsewhere);
+      rmSync(join(snap, "coati"), { recursive: true });
+      symlinkSync(elsewhere, join(snap, "coati"));
+      expect(link().join("\n")).toContain(`left ${snap} alone`);
+      expect(existsSync(join(elsewhere, "broker-key.json"))).toBe(false);
+      expect(readFileSync(join(flat, "coati/broker-key.json"), "utf8")).toContain("b".repeat(64));
+
+      writeFileSync(join(flat, "mine"), "user file");
+      const removal = { ...e, os: "linux" as const, system: false, service: false, purge: false, configDir: "c", dataDir: "d" };
+      applyActions(planUninstall({ ...removal, sandboxes: currentSandboxes(e, true) }), { log: () => {} });
+      for (const n of ["coati-broker", "coati-host.sh", "coati", "config/google-chrome/NativeMessagingHosts/com.getcoati.broker.json"]) {
+        expect(existsSync(join(flat, n))).toBe(false);
+      }
+      expect(readFileSync(join(flat, "mine"), "utf8")).toBe("user file");
+      expect(() => lstatSync(join(snap, "coati"))).toThrow(); // the symlink itself, not its target
+      expect(existsSync(elsewhere)).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.COATI_INSTALL_PREFIX;
+      else process.env.COATI_INSTALL_PREFIX = saved;
+      rmSync(top, { recursive: true, force: true });
+    }
   });
 });

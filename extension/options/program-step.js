@@ -1,7 +1,7 @@
 // Options page — one line about the local program (options.html#setup-program), in the words of
-// every other page (lib/labels.js): connected, too old, stopped, not found, or a browser that cannot
-// start it (lib/program-probe.js). Not found: a link to the welcome tab's program step to install
-// it. Stopped, or a browser that cannot start it: why, under the line; the service worker keeps
+// every other page (lib/labels.js): connected, too old, stopped, not found, or a browser not linked
+// yet (lib/program-probe.js). Not found, or not linked yet: a link to the welcome tab's program step,
+// which gives the install. Stopped, or not linked yet: why, under the line; the service worker keeps
 // trying, so the line changes by itself. Too old: this system's way to update it under the line,
 // where every « Update » leads; updated while the page is open, that way stays there, inactive,
 // and a green line says the program is up to date.
@@ -11,7 +11,8 @@ import { openWelcome } from "../lib/welcome-tab.js";
 import { commandLine } from "../lib/command-line.js";
 import { INSTALL_COMMAND, INSTALL_DOC_URL, detectPlatform, programDownloads } from "../lib/program-download.js";
 import { CONNECTION_STATUS_LABELS } from "../lib/labels.js";
-import { programProbe, programState, readProgramAnswered } from "../lib/program-probe.js";
+import { api } from "../lib/browser-compat.js";
+import { programProbe, programState, readProgramAnswered, unreached, waitForProgram } from "../lib/program-probe.js";
 import { el, externalLink } from "../options-setup.js";
 
 // What the line says under it, for the states that need a sentence.
@@ -79,11 +80,21 @@ export function mountProgramStep({ section, list, onShown }) {
     // Once the update is shown, it stays in place through the program's restart.
     section.hidden = !told && !means;
     if (told) status.textContent = CONNECTION_STATUS_LABELS[shown];
-    install.hidden = shown !== "no-host";
+    install.hidden = shown !== "no-host" && shown !== "sandboxed";
     why.hidden = !WHY[shown];
     if (WHY[shown]) why.textContent = t(WHY[shown]);
     // Above the sentence, so a restart during the update moves nothing above it.
-    if (shown === "outdated" && !means) why.before((means = updateMeans()), updatedLine);
+    if (shown === "outdated" && !means) {
+      why.before((means = updateMeans()), updatedLine);
+      // Waits for the update as the welcome page waits for the install: a Snap or Flatpak browser has
+      // no connection to lose, and would hear of the new program only at the worker's next try.
+      waitForProgram({
+        probe,
+        ask: () => api.runtime.sendMessage({ type: "coati:panel-ready" }).catch(() => {}),
+        idle: () => updated || document.hidden,
+        missing: () => unreached(last.state),
+      });
+    }
     if (!means) return;
     // Updated while this page is open: the means stay, inactive; the green line says so while it answers.
     means.inert = updated;
@@ -98,7 +109,7 @@ export function mountProgramStep({ section, list, onShown }) {
       // The service worker keeps trying: a program that does not answer keeps one steady line, as in the panel.
       if (state === "connecting" && (last.state === "disconnected" || last.state === "no-host")) return;
       last = { state, outdated };
-      if (programState(state) === "no-host") probe.run();
+      if (unreached(state)) probe.run();
       render();
     },
     /** options.html#setup-program, and the access block's « Update ». */

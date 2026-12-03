@@ -1192,8 +1192,8 @@
       prompts: [],
     },
 
-    // Navigateur non pris en charge (Snap, Flatpak) : le programme répond à la sonde, ce
-    // navigateur ne peut pas le lancer ; deux échecs de lancement, deux réponses.
+    // Browser not linked yet: the program answers the probe, this browser cannot start it;
+    // two failed starts, two answers.
     "program-sandboxed": {
       status: "no-host",
       labProbeReply: "probe-ok",

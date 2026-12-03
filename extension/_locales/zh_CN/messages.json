@@ -1669,7 +1669,7 @@
     "message": "或下载安装包："
   },
   "welcome_program_sandbox": {
-    "message": "Coati 的程序正在运行，但此浏览器无法启动它：以 Snap 或 Flatpak 方式安装的浏览器（如 Ubuntu 上的 Chromium 或 Firefox）运行在沙盒中。请使用通过自身安装包安装的 Chrome、Brave 或 Edge。"
+    "message": "本地程序正在运行，但尚未连接到此浏览器。请重新运行下方的本地程序安装：它会连接所有已安装的浏览器。"
   },
   "welcome_program_linux_open": {
     "message": "打开下载的文件即可安装。"
@@ -2428,7 +2428,7 @@
     "message": "本地程序版本过旧"
   },
   "common_status_sandboxed": {
-    "message": "不支持此浏览器"
+    "message": "浏览器尚未连接"
   },
   "program_missing": {
     "message": "Coati 在这台电脑上找不到它的本地程序。"

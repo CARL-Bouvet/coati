@@ -43,8 +43,12 @@ on a `--native-host` argument, a `chrome-extension://…/` origin argument or th
 exactly one Native Messaging frame (`{ type: "key.get", v: 1 }`) within `HOST_FRAME_TIMEOUT_MS`,
 replies with exactly one (`{ type: "key", v: 1, key }` or `{ type: "error", v: 1, code }`), and
 exits 0. Error codes: `forbidden-caller`, `bad-request` (not valid JSON or not `key.get`),
-`broker-not-running` (no valid key file, or its `pid` is not a live process of the same account),
-`internal`. A frame with an invalid length (outside 1–`MAX_FRAME_BYTES` bytes), a timeout or an
+`broker-not-running` (no valid key file, or its `pid` is not a live process of the same account;
+inside a PID namespace, a Flatpak browser's (`/.flatpak-info`), where that pid means nothing: the
+broker's port refuses a connection), `internal`. A Snap or Flatpak browser runs a copy of the
+executable from its own sandbox folder through a launcher that sets `COATI_DATA_DIR` to a mirror of
+`broker-key.json` in that folder; the broker writes every mirror with the key and removes them on a
+clean exit. A frame with an invalid length (outside 1–`MAX_FRAME_BYTES` bytes), a timeout or an
 early end of input sends nothing and exits 1. Caller is verified twice: the browser's own
 Native Messaging allowlist, then, defense-in-depth, `verifyCaller()` checking the invocation
 arguments match the pinned Chromium origin or the Firefox id plus a manifest-path argument.

@@ -12,7 +12,7 @@
 // includes the key.
 
 import { defaultDirs, type Dirs } from "./config.ts";
-import { readBrokerKeyFile } from "./broker-key.ts";
+import { readLiveBrokerKey } from "./broker-key.ts";
 import { encodeJsonFrame, tryParseFrame } from "./nm-framing.ts";
 
 export const CHROMIUM_PINNED_ORIGIN = "chrome-extension://hehlgipomfminodhahcjbencblepjhah/";
@@ -159,7 +159,7 @@ export async function runNativeHostLogic(
   }
 
   try {
-    const result = readBrokerKeyFile(dirs);
+    const result = await readLiveBrokerKey(dirs);
     if (!result.ok) {
       console.error(`coati-native-host: ${result.reason}`);
       await safeReply({ type: "error", v: 1, code: result.reason });

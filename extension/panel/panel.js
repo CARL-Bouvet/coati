@@ -70,6 +70,7 @@ import { loadConversation, persistConversation, storable } from "./conversation-
 import { renderAll } from "./message-render.js";
 import {
   retryConnection,
+  retryFromBanner,
   applyStatus,
   applyBrokerFeatures,
   maybeRecheckProviderForFirstRun,
@@ -155,7 +156,7 @@ async function init() {
   els.openOptions.addEventListener("click", () => api.runtime.openOptionsPage());
   els.installProgram.addEventListener("click", openProgramTutorial);
   els.updateProgram.addEventListener("click", openProgramTutorial);
-  els.connectionBannerRetry.addEventListener("click", retryConnection);
+  els.connectionBannerRetry.addEventListener("click", retryFromBanner);
   els.neverConnectedAction.addEventListener("click", openAccessTutorial);
   wireHelpButton();
   els.readPage.addEventListener("click", onReadPageClick);

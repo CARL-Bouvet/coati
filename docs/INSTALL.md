@@ -15,7 +15,7 @@ The files are not signed with a paid developer certificate, so your system warns
 | Ubuntu, Debian, Mint | `.deb` package, command below (`coati_arm64.deb` on ARM). |
 | Fedora | `.rpm` package, command below (`coati-aarch64.rpm` on ARM). |
 | openSUSE | `.rpm` package, command below. |
-| Arch, Gentoo, other Linux | [One-line script](#other-systems): `curl -fsSL https://getcoati.com/install.sh \| sh`. |
+| Arch, Gentoo, other Linux | [One-line script](#other-systems), command below. |
 
 macOS refuses to open the installer the first time. On macOS 15, open System Settings → Privacy &
 Security, scroll down, click **Open Anyway** and confirm. On macOS 14, right-click the file and
@@ -43,10 +43,14 @@ One command downloads the script, checks the program's checksum and installs for
 without sudo. No file is left in your folder:
 
 ```sh
-curl -fsSL https://getcoati.com/install.sh | sh
+sh -c 'u=https://getcoati.com/install.sh; wget -qO- $u 2>/dev/null || curl -fsSL $u' | sh
 ```
 
-To read the script first: `curl -fsSLO https://getcoati.com/install.sh`, read it, then `sh install.sh`.
+It works in sh, bash, zsh and fish. It takes `wget` when installed (Ubuntu and Debian desktops have no
+`curl`), else `curl`; with neither it prints `curl: not found` and installs nothing. The examples below use
+`curl`: with only `wget`, put `wget -qO-` in place of the `curl` command and its options.
+
+To read the script first: `curl -fsSLO https://getcoati.com/install.sh` (or `wget https://getcoati.com/install.sh`), read it, then `sh install.sh`.
 
 Set `COATI_VERSION` for a specific release: `curl -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh`.
 To take the script and the program from the same release, fetch the script from that release's tag and pass the same tag:
@@ -156,7 +160,15 @@ restart. It creates `~/.config/coati/config.json` and `~/.local/share/coati/` on
 
 ### Flatpak or Snap
 
-A sandboxed browser can't launch the native host. Manual pairing, off by default:
+The program links these sandboxed browsers by itself: Chromium and Brave from Snap, and Brave,
+Chrome, Chromium and Edge from Flatpak (user or system install). It copies itself into the folder
+the browser may run files from (`~/snap/chromium/common`, `~/snap/brave/common`, `~/.var/app/<id>`),
+with a launcher and a copy of its key, refreshed at every start. A browser installed later is
+linked when its extension first looks for the program, or at your next sign-in. Brave from Snap is
+linked once it has been opened once. `--uninstall` removes these files.
+
+Other sandboxed browsers, Firefox from Snap or Flatpak included, can't launch the native host.
+Manual pairing, off by default:
 
 1. In `~/.config/coati/config.json`, set `"legacyPairing": true`, then
    `systemctl --user restart coati-broker`.

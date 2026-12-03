@@ -22,9 +22,10 @@ const KEY_GET_REQUEST = { type: "key.get", v: 1 };
  * @throws whenever the call doesn't produce a valid key — host not
  *   installed/running, wrong id, `{"type":"error",...}` (any code —
  *   "broker-not-running", "forbidden-caller", "bad-request", "internal"),
- *   malformed reply, or the 5s deadline. The caller treats every rejection
- *   the same way: state "no-host" (see service-worker.js), never inspecting
- *   the browser's own rejection message — it varies by browser/version
+ *   malformed reply, or the 5s deadline. Only our host's own
+ *   "broker-not-running" is told apart (Error message "broker-not-running":
+ *   the host ran, so the program is installed, just not running); the browser's
+ *   own rejection message is never inspected — it varies by browser/version
  *   (docs/PROTOCOL.md: "Browser error messages are not parsed").
  */
 export async function requestBrokerKeyFromHost(api, timeoutMs = NATIVE_HOST_TIMEOUT_MS) {
@@ -33,6 +34,7 @@ export async function requestBrokerKeyFromHost(api, timeoutMs = NATIVE_HOST_TIME
     new Promise((_, reject) => setTimeout(() => reject(new Error("native-host-timeout")), timeoutMs)),
   ]);
 
+  if (reply?.type === "error" && reply.code === "broker-not-running") throw new Error("broker-not-running");
   if (!reply || typeof reply !== "object" || reply.type !== "key" || !isHex64(reply.key)) {
     throw new Error("native-host-bad-reply");
   }

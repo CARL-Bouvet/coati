@@ -1669,7 +1669,7 @@
     "message": "Ou téléchargez un paquet :"
   },
   "welcome_program_sandbox": {
-    "message": "Le programme de Coati tourne, mais ce navigateur ne peut pas le lancer : installé en Snap ou en Flatpak (comme Chromium ou Firefox sur Ubuntu), il est enfermé dans un bac à sable. Utilisez Chrome, Brave ou Edge installé depuis son propre paquet."
+    "message": "Le programme local tourne, mais il n'est pas encore relié à ce navigateur. Relancez l'installation du programme local ci-dessous : elle relie tous les navigateurs installés."
   },
   "welcome_program_linux_open": {
     "message": "Ouvrez le fichier téléchargé pour l'installer."
@@ -2428,7 +2428,7 @@
     "message": "Programme local trop ancien"
   },
   "common_status_sandboxed": {
-    "message": "Navigateur non pris en charge"
+    "message": "Navigateur pas encore relié"
   },
   "program_missing": {
     "message": "Coati ne trouve pas son programme local sur cet ordinateur."
