@@ -273,6 +273,15 @@
     ],
     services: SERVICES_CLAUDE_AND_FREE_ROUTER,
   };
+  // Long names in the pill: an OpenRouter free model, and a local Ollama tag pulled from Hugging Face.
+  var MODELS_LONG_ONLINE = Object.assign({}, MODELS_LOCAL_AND_ONLINE, {
+    current: { provider: "openai-compat", model: FREE_LLAMA.id },
+  });
+  var LONG_OLLAMA_TAG = "hf.co/bartowski/Qwen2.5-Coder-32B-Instruct-GGUF:Q4_K_M";
+  var MODELS_LONG_LOCAL = Object.assign({}, MODELS_LOCAL_AND_ONLINE, {
+    current: { provider: "ollama", model: LONG_OLLAMA_TAG },
+    entries: [{ provider: "ollama", model: LONG_OLLAMA_TAG, local: true, sizeBytes: 19_851_336_256 }].concat(MODELS_LOCAL_AND_ONLINE.entries),
+  });
   // ChatGPT plan in use: the pill reads « ChatGPT · model » with the plan mention.
   var MODELS_CHATGPT = {
     current: { provider: "chatgpt", model: "gpt-5.1" },
@@ -458,6 +467,30 @@
       prompts: [],
       providerStatus: PROVIDER_OK,
       models: MODELS_LOCAL_AND_ONLINE,
+    },
+
+    // Long model names: the pill reads them in full, wrapping inside its own box.
+    "model-pill-long": {
+      status: "connected",
+      tab: YOUTUBE_TAB,
+      extraction: { context: extractionContextFor(YOUTUBE_TAB, "youtube") },
+      faviconUrl: FAVICON,
+      storageLocal: { "coati:conversation": [], "coati:attachPage": true },
+      prompts: [],
+      providerStatus: { provider: "openai-compat", state: "ok", reason: "ready", baseUrl: OPENROUTER },
+      models: MODELS_LONG_ONLINE,
+      settings: settingsFor("openai-compat", FREE_LLAMA.id),
+    },
+    "model-pill-long-local": {
+      status: "connected",
+      tab: YOUTUBE_TAB,
+      extraction: { context: extractionContextFor(YOUTUBE_TAB, "youtube") },
+      faviconUrl: FAVICON,
+      storageLocal: { "coati:conversation": [], "coati:attachPage": true },
+      prompts: [],
+      providerStatus: PROVIDER_OK,
+      models: MODELS_LONG_LOCAL,
+      settings: settingsFor("ollama", LONG_OLLAMA_TAG),
     },
 
     // Menu open: Ollama's models open (sizes, verdicts, qwen3 « réfléchit, plus lent »), Claude API and

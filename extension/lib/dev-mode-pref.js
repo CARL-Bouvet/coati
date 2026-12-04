@@ -1,8 +1,7 @@
-// Coati — "Dev mode" preference (no panel dependency, so the options page can
-// import it too): storage key, default, and the one-time
-// confirmation dialog, shared between the panel's switch (site-card head)
-// and the options page's checkbox — ONE preference, ONE storage key, same
-// pattern as the former #attachPage switch it replaces (coati:attachPage).
+// Coati — "Dev mode" and "Developer info" preferences (no panel dependency,
+// so the options page can import the "Developer info" key): storage keys,
+// defaults, and the one-time confirmation dialog of the panel's "Dev mode"
+// switch (site-card head), the only place Dev mode is set.
 //
 // Not a secret (project rule 17): a feature preference, fine in
 // chrome.storage.local, same family as POINT_EFFECT_KEY (point-effect.js).

@@ -3,9 +3,12 @@
 // Compared by eye with scripts/stamp.sh's output to catch testing against a
 // stale unpacked build.
 //
-// Shared by the panel footer and the settings page. The file list MUST stay
-// identical to scripts/stamp.sh (FILES), or the hashes stop being comparable —
+// Shared by the panel footer and Settings > About, through buildInfoText(),
+// so both read the same line. The file list MUST stay identical to
+// scripts/stamp.sh (FILES), or the hashes stop being comparable —
 // broker/test/ui-options-page.test.ts fails if they drift apart.
+
+import { t } from "./i18n.js";
 
 export const FINGERPRINT_FILES = [
   "_locales/en/messages.json",
@@ -136,7 +139,7 @@ export const FINGERPRINT_FILES = [
 
 /** @param {{ runtime: { getURL(path: string): string } }} api
  * @returns {Promise<string>} 7 hex chars. Rejects if any file can't be read. */
-export async function computeCodeFingerprint(api) {
+async function computeCodeFingerprint(api) {
   const buffers = await Promise.all(
     FINGERPRINT_FILES.map((path) => fetch(api.runtime.getURL(path)).then((res) => res.arrayBuffer())),
   );
@@ -151,4 +154,13 @@ export async function computeCodeFingerprint(api) {
   const digest = await crypto.subtle.digest("SHA-256", concatenated);
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   return hex.slice(0, 7);
+}
+
+/** The version line, e.g. "v0.1.6 · a1b2c3d". */
+export async function buildInfoText(api) {
+  const version = api.runtime.getManifest().version;
+  const fingerprint = await computeCodeFingerprint(api).catch(() => null);
+  return fingerprint
+    ? t("panel_build_fingerprint", [version, fingerprint])
+    : t("panel_build_fingerprint_unavailable", [version]);
 }

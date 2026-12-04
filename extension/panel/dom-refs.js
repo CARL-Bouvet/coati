@@ -25,7 +25,6 @@ export const els = {
   firstRunTitle: document.getElementById("firstRunTitle"),
   firstRunNeverConnected: document.getElementById("firstRunNeverConnected"),
   firstRunSteps: document.getElementById("firstRunSteps"),
-  firstRunLang: document.getElementById("firstRunLang"),
   neverConnected: document.getElementById("neverConnected"),
   neverConnectedAction: document.getElementById("neverConnectedAction"),
   siteCard: document.getElementById("siteCard"),

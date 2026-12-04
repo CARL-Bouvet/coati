@@ -95,7 +95,7 @@ export function onDone(message) {
     msg.streaming = false;
     msg.progress = undefined;
     msg.pageReading = undefined;
-    msg.pageMention = buildPageMention(msg.pageOnDemand === true, message);
+    msg.pageMention = buildPageMention(msg.readsPage === true, message);
     msg.limits = message.limits;
     msg.reasoned = message.reasoned;
     msg.usage = message.usage;

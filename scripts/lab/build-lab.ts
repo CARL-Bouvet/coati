@@ -402,7 +402,7 @@ async function main() {
       ["welcome/welcome.html?state=access-claude-fold", "welcome"],
       ["options.html?state=nominal", "options"],
       ["panel/panel.html?state=conversation", "panel"],
-      ["prompts/prompts.html?state=all-sites", "prompts"],
+      ["prompts/prompts.html?state=with-user", "prompts"],
       ["runlog/runlog.html?id=lab&amp;state=full", "runlog"],
     ]
       .map(([path, label]) => `<li><a href="${tree}/${path}&amp;zones=1">zones · ${label}</a></li>`)

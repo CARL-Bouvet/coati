@@ -383,8 +383,8 @@ async function gateVisionSupport(
   return true;
 }
 
-/** Shared preamble for the two streaming request types that carry their
- * content up front (summarize, and a `chat` with no `page`): gate, then
+/** Shared preamble for the two streaming request types answered without the
+ * marker loop (summarize, and a `chat` dispatch.ts routes here): gate, then
  * optionally gate vision, fit `context` to the model's window, then
  * buildPrompt/runStream. `done.page` reports the part that was read. */
 export function handleStreamingRequest(
@@ -773,6 +773,7 @@ export function handleChatPageOnDemand(
     logItemsCount: 0,
     hasImage: false,
     tooLargeText: message.text,
+    budgetContext: message.context,
   });
   if (!gated) return;
   const { provider, providerOpts, startedAt } = gated;
@@ -991,6 +992,15 @@ async function runChatPageOnDemandLoop(
       lang,
     );
 
+  // Page content, sent up front or in a page.content, is fitted to the model's window and reported in done.page.
+  const fitPage = (level: "text" | "dev", context: Context, read: boolean) =>
+    fitPageContent(level, context, 0, (c) => rebuild(c, read), provider, providerOpts, (message.history?.length ?? 0) > 0);
+  if (message.context) {
+    const fit = await fitPage("text", message.context, false);
+    pageContext = fit.context;
+    pageReport = fit.report;
+  }
+
   // A search the user asked for (the button) skips the first model call.
   let forced: PageMarker | undefined = message.searchQuery !== undefined ? { type: "search", query: message.searchQuery } : undefined;
   let built = rebuild();
@@ -1201,15 +1211,7 @@ async function runChatPageOnDemandLoop(
         await fail("context-too-large", error, "error:context-too-large");
         return;
       }
-      const fit = await fitPageContent(
-        answer.level,
-        answer.context,
-        0,
-        (c) => rebuild(c, true),
-        provider,
-        providerOpts,
-        (message.history?.length ?? 0) > 0,
-      );
+      const fit = await fitPage(answer.level, answer.context, true);
       pageReport = fit.report;
       runStepNote(message.id, { answer: "page", chars: fit.report.sentChars });
       pageContext = fit.context;

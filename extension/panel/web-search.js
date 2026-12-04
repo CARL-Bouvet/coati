@@ -16,7 +16,7 @@ import { pageReadIn } from "./history.js";
 import { sendClientMessage, armRequestDeadline } from "./request-watch.js";
 import { extractFromTab } from "./page-extract.js";
 import { currentPageUrl } from "./page-detect.js";
-import { ALL_SITES_ORIGINS } from "./read-button.js";
+import { ALL_SITES_ORIGINS } from "../lib/suggestions-data.js";
 
 const SEARCH_MAX_RESULTS = 8;
 const SEARCH_MAX_PER_QUESTION = 4;

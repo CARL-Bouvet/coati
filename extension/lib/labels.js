@@ -184,11 +184,12 @@ function pageReadPart(page) {
   return t("panel_page_mention_part_start", [String(percentOf(page.sentChars, page.chars)), need, fit]);
 }
 
-/** The discreet line under a finished answer (docs/PROTOCOL.md `done.page`).
- * Without `done.page`, only an answer that could have asked for the page
- * on demand (`pageOnDemand`) says it did not read it.
- * @returns {string|undefined} */
-export function buildPageMention(pageOnDemand, message) {
+/** The discreet line under a finished answer (docs/PROTOCOL.md `done.page`):
+ * read when page content reached the model, did not read otherwise. A local
+ * program that sends no `done.page` still read the page attached up front
+ * (`readsPage`), with no part to tell.
+ * @returns {string} */
+export function buildPageMention(readsPage, message) {
   const usage = message.usage || {};
   const total = (usage.inputTokens || 0) + (usage.outputTokens || 0);
   // `uncounted`: the total is a floor ("at least"); with nothing counted, the line says so instead of a false 0.
@@ -199,7 +200,7 @@ export function buildPageMention(pageOnDemand, message) {
     return atLeast ? t(key.replace("panel_page_mention_", "panel_limits_") + "_at_least", [kTokens]) : t(key, [kTokens]);
   };
   const page = message.page;
-  if (!page) return mention(pageOnDemand ? "panel_page_mention_not_read" : "panel_limits_tokens");
+  if (!page) return mention(readsPage ? "panel_page_mention_read_text" : "panel_page_mention_not_read");
   const base = mention(page.level === "dev" ? "panel_page_mention_read_dev" : "panel_page_mention_read_text");
   const part = pageReadPart(page);
   return part ? `${base} · ${part}` : base;

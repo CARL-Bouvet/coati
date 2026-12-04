@@ -6,11 +6,8 @@
 import { describe, expect, jest, test } from "bun:test";
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
-import {
-  readButtonState,
-  ALL_SITES_ORIGINS,
-  READ_BUTTON_TEXT,
-} from "../../extension/panel/read-button.js";
+import { readButtonState, READ_BUTTON_TEXT } from "../../extension/panel/read-button.js";
+import { ALL_SITES_ORIGINS } from "../../extension/lib/suggestions-data.js";
 import { firstRunChecks, markFor } from "../../extension/panel/first-run.js";
 import { requestBrokerKeyFromHost } from "../../extension/lib/native-host.js";
 import { programProbe, programState, waitForProgram } from "../../extension/lib/program-probe.js";
@@ -172,22 +169,22 @@ describe("voie B — static invariants", () => {
   });
 });
 
-describe("Mes prompts under an \"all sites\" grant (T42, amendment 30/09 bis)", () => {
-  const src = readFileSync(join(EXT, "prompts", "prompts.js"), "utf8");
+describe("Settings site list under an \"all sites\" grant (T42)", () => {
+  const src = readFileSync(join(EXT, "options", "site-toggles.js"), "utf8");
 
   test("the way back removes exactly the two all-sites patterns, nothing per-site", () => {
     const start = src.indexOf("function revokeAllSites()");
     const body = src.slice(start, src.indexOf("\n}\n", start));
     expect(start).toBeGreaterThan(-1);
     expect(body).toContain("remove({ origins: ALL_SITES_ORIGINS })");
-    expect(body).not.toContain("permissionPatternsFor");
+    expect(src).toContain('import { ALL_SITES_ORIGINS } from "../lib/suggestions-data.js";');
   });
 
-  test("locked switches: on, aria-disabled, described by the notice, clicks ignored", () => {
-    expect(src).toMatch(/if \(allSitesGranted\) \{\s*btn\.setAttribute\("aria-checked", "true"\)/);
-    expect(src).toContain('btn.setAttribute("aria-describedby", "allSitesText")');
-    expect(src).toMatch(/handleActiveSwitchClick\(btn\) \{\s*if \(btn\.getAttribute\("aria-disabled"\) === "true"\) return;/);
-    const html = readFileSync(join(EXT, "prompts", "prompts.html"), "utf8");
+  test("the all-sites patterns are never rows; per-site rows show on and locked", () => {
+    expect(src).toMatch(/\.filter\(\s*\(pattern\) => !ALL_SITES_ORIGINS\.includes\(pattern\)/);
+    expect(src).toContain("checkbox.checked = allSites || grantedOrigins.includes(pattern);");
+    expect(src).toContain("checkbox.disabled = allSites;");
+    const html = readFileSync(join(EXT, "options.html"), "utf8");
     expect(html).toContain('id="allSitesText"');
     expect(html).toContain('id="allSitesRevoke"');
   });

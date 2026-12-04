@@ -36,8 +36,10 @@ export function handleMessage(
       // it did without `page` (byte-identical: `context` wins, `page` is
       // simply never looked at).
       // A chat that may ask for a search (`abilities`) or run one at once
-      // (`searchQuery`) takes the same path, with or without a page.
-      const asksSearch = !message.image && (message.abilities !== undefined || message.searchQuery !== undefined);
+      // (`searchQuery`) takes the same path, with or without a page; one that
+      // continues a reading (`readPart`) is answered directly.
+      const asksSearch =
+        !message.image && !message.readPart && (message.abilities !== undefined || message.searchQuery !== undefined);
       if ((message.page && !message.context) || asksSearch) {
         handleChatPageOnDemand(ws, message, active, settingsCtx, lang, connState);
         return;

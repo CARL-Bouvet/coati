@@ -1,5 +1,5 @@
 // Coati options page — model (current model + two tabs "On this computer" /
-// "Online"), page reading default, shortcut, sites, history,
+// "Online"), developer info, shortcut, sites, history,
 // about, and the legacy pairing-secret paste field (Flatpak/Snap browsers
 // with no native messaging — docs/PROTOCOL.md,
 // "Legacy mode: legacyPairing").
@@ -14,21 +14,13 @@
 
 import { api, IS_GECKO } from "./lib/browser-compat.js";
 import { RETENTION_DAYS_KEY, parseStoredRetentionDays } from "./panel/retention.js";
-import {
-  DEV_MODE_KEY,
-  DEV_INFO_KEY,
-  parseStoredDevInfo,
-  DEV_MODE_ACKNOWLEDGED_KEY,
-  parseStoredDevMode,
-  parseStoredDevModeAcknowledged,
-  confirmDevModeActivation,
-} from "./lib/dev-mode-pref.js";
+import { DEV_INFO_KEY, parseStoredDevInfo } from "./lib/dev-mode-pref.js";
 import { t, applyI18n, reloadOnLanguageChange } from "./lib/i18n-page.js";
 import { initTheme, buildThemeMenu } from "./lib/theme-pref.js";
 import { mountLanguageSelector } from "./lib/language-selector.js";
 import { els } from "./options/dom-refs.js";
 import { setupShortcut, showAbout } from "./options/shortcut-about.js";
-import { renderSiteToggles } from "./options/site-toggles.js";
+import { renderSiteToggles, revokeAllSites } from "./options/site-toggles.js";
 import { watchSections } from "./options/section-nav.js";
 import { applyStatus, requestSettings, handleBrokerMessage, wireModelSettings } from "./options/model-core.js";
 
@@ -65,47 +57,17 @@ async function init() {
     ? t("options_sites_help_gecko")
     : t("options_sites_help_chrome");
 
-  const data = await api.storage.local.get([RETENTION_DAYS_KEY, DEV_MODE_KEY, DEV_INFO_KEY]);
+  const data = await api.storage.local.get([RETENTION_DAYS_KEY, DEV_INFO_KEY]);
   const retentionDays = parseStoredRetentionDays(data[RETENTION_DAYS_KEY]);
   els.retention.value = retentionDays === null ? "never" : String(retentionDays);
-  // Same storage key as the panel's "Dev mode" switch (lib/dev-mode-pref.js) —
-  // ONE preference. Default off (unlike the former attachPage default of
-  // "on"): dev mode sends more data and may expose personal data, so it
-  // never turns itself on silently.
-  setSwitch(els.devMode, parseStoredDevMode(data[DEV_MODE_KEY]));
   setSwitch(els.devInfo, parseStoredDevInfo(data[DEV_INFO_KEY]));
-  // First-ever activation goes through the same risk/cost confirmation
-  // dialog as the panel's switch (reused from lib/dev-mode-pref.js, not duplicated).
-  // Declined: the switch stays off, nothing is written.
-  els.devMode.addEventListener("click", async () => {
-    if (els.devMode.getAttribute("aria-checked") === "true") {
-      setSwitch(els.devMode, false);
-      api.storage.local.set({ [DEV_MODE_KEY]: false });
-      return;
-    }
-    const acknowledged = await api.storage.local
-      .get(DEV_MODE_ACKNOWLEDGED_KEY)
-      .then((d) => parseStoredDevModeAcknowledged(d[DEV_MODE_ACKNOWLEDGED_KEY]))
-      .catch(() => false);
-    if (!acknowledged) {
-      const confirmed = await confirmDevModeActivation(document);
-      if (!confirmed) return;
-      await api.storage.local.set({ [DEV_MODE_ACKNOWLEDGED_KEY]: true }).catch(() => {});
-    }
-    setSwitch(els.devMode, true);
-    api.storage.local.set({ [DEV_MODE_KEY]: true });
-  });
   els.devInfo.addEventListener("click", () => {
     const next = els.devInfo.getAttribute("aria-checked") !== "true";
     setSwitch(els.devInfo, next);
     api.storage.local.set({ [DEV_INFO_KEY]: next });
   });
-  // The panel writes the same key too: adopt its value if changed while
-  // this page is open.
+  // Another open Settings page may change it: adopt its value.
   api.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && DEV_MODE_KEY in changes) {
-      setSwitch(els.devMode, parseStoredDevMode(changes[DEV_MODE_KEY].newValue));
-    }
     if (area === "local" && DEV_INFO_KEY in changes) {
       setSwitch(els.devInfo, parseStoredDevInfo(changes[DEV_INFO_KEY].newValue));
     }
@@ -145,6 +107,7 @@ async function init() {
   applyStatus(initial?.state ?? "unknown", initial?.version);
   if (initial?.state === "connected") requestSettings();
 
+  els.allSitesRevoke.addEventListener("click", revokeAllSites);
   await renderSiteToggles();
   api.permissions.onAdded.addListener(renderSiteToggles);
   api.permissions.onRemoved.addListener(renderSiteToggles);
@@ -173,7 +136,7 @@ async function applyPastedKey(value) {
   els.token.value = "";
 }
 
-/** The dev switches are `role="switch"` buttons, as in the panel (panel/dev-mode.js). */
+/** The "Developer info" switch is a `role="switch"` button, as in the panel (panel/dev-mode.js). */
 function setSwitch(button, checked) {
   button.setAttribute("aria-checked", String(checked));
   button.classList.toggle("c-switch--on", checked);

@@ -439,21 +439,6 @@
       "a": { "content": "$1", "example": "40" }
     }
   },
-  "panel_limits_tokens": {
-    "message": "$KTOKENS$ k token",
-    "placeholders": {
-      "ktokens": { "content": "$1", "example": "3.2" }
-    }
-  },
-  "panel_limits_tokens_uncounted": {
-    "message": "未统计 token"
-  },
-  "panel_limits_tokens_at_least": {
-    "message": "至少 $KTOKENS$ k token",
-    "placeholders": {
-      "ktokens": { "content": "$1", "example": "3.2" }
-    }
-  },
   "panel_limits_memory_overflow": {
     "message": "模型超出了其记忆容量（$USED$ k / $TOTAL$ k token），已读内容的一部分被遗忘。",
     "placeholders": {
@@ -478,15 +463,6 @@
   },
   "dev_mode_confirm_turn_on": {
     "message": "开启"
-  },
-  "options_dev_mode_title": {
-    "message": "开发者模式"
-  },
-  "options_dev_mode_checkbox": {
-    "message": "允许模型读取页面完整的 HTML 结构"
-  },
-  "options_dev_mode_help": {
-    "message": "面板中「开发者模式」开关的初始值。发送更多数据（成本更高），且可能暴露页面上的个人信息。"
   },
   "options_dev_info_label": {
     "message": "开发者信息"
@@ -866,18 +842,6 @@
   "panel_first_run_mark_pending": {
     "message": "进行中"
   },
-  "panel_first_run_lang": {
-    "message": "语言：$LANG$",
-    "placeholders": {
-      "lang": {
-        "content": "$1",
-        "example": "简体中文"
-      }
-    }
-  },
-  "panel_first_run_lang_change": {
-    "message": "更改"
-  },
   "neverConnectedTitle": {
     "message": "尚未连接 AI 模型"
   },
@@ -1023,9 +987,6 @@
   "options_about_version": {
     "message": "版本"
   },
-  "options_about_fingerprint": {
-    "message": "代码指纹"
-  },
   "options_about_license": {
     "message": "许可证"
   },
@@ -1055,6 +1016,12 @@
   },
   "options_sites_help_chrome": {
     "message": "在这些网站上，Chrome 允许 Coati 检测当前网站：面板将立即提供相应按钮。"
+  },
+  "options_all_sites_line": {
+    "message": "Coati 可访问所有网站，仅在您点击时才读取页面。"
+  },
+  "options_all_sites_revoke": {
+    "message": "恢复按网站设置"
   },
   "options_provider_desc_ollama": {
     "message": "在本机运行的模型：数据不离开本机。"
@@ -1740,12 +1707,6 @@
   "prompts_intro": {
     "message": "每个网站对应一个分组，存放其提示词：包含 Coati 的建议和您自己的提示词，按您选择的顺序排列。"
   },
-  "prompts_all_sites_line": {
-    "message": "Coati 可访问所有网站，仅在您点击时才读取页面。"
-  },
-  "prompts_all_sites_revoke": {
-    "message": "恢复按网站设置"
-  },
   "prompts_banner_no_token": {
     "message": "本地程序未连接 — 请打开扩展程序设置进行配对。"
   },
@@ -1757,9 +1718,6 @@
   },
   "prompts_restore_suggestions": {
     "message": "恢复 Coati 的建议"
-  },
-  "prompts_active_switch": {
-    "message": "启用"
   },
   "prompts_action_title": {
     "message": "内置操作：读取视频字幕"

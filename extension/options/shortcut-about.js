@@ -5,7 +5,7 @@
 
 import { api, IS_GECKO } from "../lib/browser-compat.js";
 import { shortcutKeys, actionShortcut } from "../lib/shortcut.js";
-import { computeCodeFingerprint } from "../lib/build-fingerprint.js";
+import { buildInfoText } from "../lib/build-fingerprint.js";
 import { t } from "../lib/i18n-page.js";
 import { els } from "./dom-refs.js";
 import { clearChildren } from "./dom-helpers.js";
@@ -62,8 +62,5 @@ async function renderShortcut() {
 // --- About ------------------------------------------------------------------
 
 export async function showAbout() {
-  els.aboutVersion.textContent = api.runtime.getManifest().version;
-  const fingerprint = await computeCodeFingerprint(api).catch(() => null);
-  els.aboutFingerprint.textContent = fingerprint ?? t("panel_unavailable");
+  els.aboutVersion.textContent = await buildInfoText(api);
 }
-

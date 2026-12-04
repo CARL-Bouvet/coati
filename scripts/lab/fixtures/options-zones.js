@@ -17,7 +17,7 @@ window.__COATI_LAB_ZONE_MAP__ = [
   { selector: "#otherAddress", zone: "R2f", name: "Autre adresse", rank: "tertiary" },
   { selector: "#capBlock", zone: "R2g", name: "Plafond de dépense", rank: "tertiary" },
   { selector: "#modelField", zone: "R2h", name: "Choix du modèle (hors liste)", rank: "secondary" },
-  { selector: "#devModeSection", zone: "R3", name: "Mode dev", rank: "secondary" },
+  { selector: "#devInfoSection", zone: "R3", name: "Infos pour développeurs", rank: "secondary" },
   { selector: "#themeSection", zone: "R4", name: "Thème", rank: "tertiary" },
   { selector: "#shortcutSection", zone: "R5", name: "Raccourci clavier", rank: "tertiary" },
   { selector: "#sitesSection", zone: "R6", name: "Sites activés", rank: "secondary" },

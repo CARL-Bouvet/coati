@@ -407,8 +407,8 @@ holds, so it answers the same question from that part alone.
 ## Search
 
 Offered to the model only when the `chat` carries `abilities` including `"search"` (the panel sets
-it when the browser can search) or a `searchQuery`; a `chat` with an `image` and no `page` is answered directly and ignores
-both. The model works in steps, one marker per reply, each alone or
+it when the browser can search) or a `searchQuery`; a `chat` with an `image` and no `page`, or with `readPart`, is answered
+directly and ignores both. The model works in steps, one marker per reply, each alone or
 mid-answer; anything else stays ordinary text. Detection, abort and `discard` work exactly as for
 the page markers (same detector, same place).
 

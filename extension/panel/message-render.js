@@ -27,7 +27,7 @@ import { api } from "../lib/browser-compat.js";
 import { isClickableSource } from "../lib/search-results.js";
 import { linkContext } from "../lib/link-safety.js";
 import { currentPageUrl } from "./page-detect.js";
-import { ALL_SITES_ORIGINS } from "./read-button.js";
+import { ALL_SITES_ORIGINS } from "../lib/suggestions-data.js";
 import { pendingSearchQuery, answerSearchConfirm } from "./web-search.js";
 import { refreshAllSitesGranted, refreshReadButton } from "./first-run-wiring.js";
 import {

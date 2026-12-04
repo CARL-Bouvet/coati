@@ -297,12 +297,6 @@
   list-style: none;
 }
 
-.first-run-lang {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-s);
-  color: var(--muted);
-}
-
 .first-run-step {
   display: flex;
   align-items: flex-start;

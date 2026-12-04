@@ -28,7 +28,7 @@
     <!-- Section menu: the current section is marked by options/section-nav.js. -->
     <nav id="sectionNav" class="section-nav" data-i18n-aria-label="options_nav_label" aria-label="Settings sections">
       <a class="c-row" href="#modelSection" data-i18n="options_model_title">Model</a>
-      <a class="c-row" href="#devModeSection" data-i18n="options_dev_mode_title">Dev mode</a>
+      <a class="c-row" href="#devInfoSection" data-i18n="options_dev_info_label">Developer info</a>
       <a class="c-row" href="#shortcutSection" data-i18n="options_shortcut_title">Keyboard shortcut</a>
       <a class="c-row" href="#sitesSection" data-i18n="options_sites_title">Activated sites</a>
       <a class="c-row" href="#historySection" data-i18n="options_history_title">History</a>
@@ -81,29 +81,12 @@
         </div>
       </section>
 
-      <!-- 2. Default of the panel's "Dev mode" switch (docs/PROTOCOL.md
-           "Page on demand"): the same switch, same storage key; and the
-           "Developer info" switch (model limits under answers). -->
-      <section id="devModeSection" class="section" aria-labelledby="h-dev-mode">
-        <h2 id="h-dev-mode" class="c-title" data-i18n="options_dev_mode_title">Dev mode</h2>
+      <!-- 2. "Developer info" switch: model limits and "See the run" under answers. -->
+      <section id="devInfoSection" class="section" aria-labelledby="h-dev-info">
+        <h2 id="h-dev-info" class="c-title" data-i18n="options_dev_info_label">Developer info</h2>
         <div class="setting-row">
-          <div>
-            <p id="devModeLabel" class="setting-label" data-i18n="options_dev_mode_checkbox">Let the model read the page's full HTML structure</p>
-            <p id="devModeHelp" class="help" data-i18n="options_dev_mode_help">
-              Starting value of the panel's "Dev mode" switch. Sends more data (higher cost) and may expose personal
-              data present on the page.
-            </p>
-          </div>
-          <button id="devMode" class="c-switch" type="button" role="switch" aria-checked="false" aria-labelledby="devModeLabel" aria-describedby="devModeHelp">
-            <span class="c-switch-track" aria-hidden="true"><span class="c-switch-thumb"></span></span>
-          </button>
-        </div>
-        <div class="setting-row">
-          <div>
-            <p id="devInfoLabel" class="setting-label" data-i18n="options_dev_info_label">Developer info</p>
-            <p id="devInfoHelp" class="help" data-i18n="options_dev_info_help">Under each answer: the limits the model hit, how much of it fits in the graphics card, and the "See the run" button. Does not change what the model reads.</p>
-          </div>
-          <button id="devInfo" class="c-switch" type="button" role="switch" aria-checked="false" aria-labelledby="devInfoLabel" aria-describedby="devInfoHelp">
+          <p id="devInfoHelp" class="help" data-i18n="options_dev_info_help">Under each answer: the limits the model hit, how much of it fits in the graphics card, and the "See the run" button. Does not change what the model reads.</p>
+          <button id="devInfo" class="c-switch" type="button" role="switch" aria-checked="false" aria-labelledby="h-dev-info" aria-describedby="devInfoHelp">
             <span class="c-switch-track" aria-hidden="true"><span class="c-switch-thumb"></span></span>
           </button>
         </div>
@@ -124,10 +107,15 @@
         </p>
       </section>
 
-      <!-- 4. Per-site host permissions + link to the prompt library. -->
+      <!-- 4. Per-site host permissions, the "all sites" grant (options/site-toggles.js)
+           + link to the prompt library. -->
       <section id="sitesSection" class="section" aria-labelledby="h-sites">
         <h2 id="h-sites" class="c-title" data-i18n="options_sites_title">Activated sites</h2>
         <p id="siteTogglesHelp" class="help"></p>
+        <div id="allSitesNotice" class="notice all-sites-notice" hidden>
+          <p id="allSitesText" data-i18n="options_all_sites_line">Coati has access to all sites, and only reads a page when you click.</p>
+          <button id="allSitesRevoke" class="c-button c-button--small" type="button" data-i18n="options_all_sites_revoke">Go back to per-site</button>
+        </div>
         <ul id="siteToggles" class="site-toggles"></ul>
         <p class="help">
           <span data-i18n="options_sites_link_intro">The prompts suggested on each site are set in</span>
@@ -164,8 +152,6 @@
         <dl class="about-list">
           <dt data-i18n="options_about_version">Version</dt>
           <dd id="aboutVersion">…</dd>
-          <dt data-i18n="options_about_fingerprint">Code fingerprint</dt>
-          <dd><code id="aboutFingerprint">…</code></dd>
           <dt data-i18n="options_about_license">License</dt>
           <dd>AGPL-3.0</dd>
           <dt data-i18n="options_about_source">Source code</dt>

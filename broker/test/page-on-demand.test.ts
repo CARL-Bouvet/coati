@@ -547,7 +547,7 @@ describe("page on demand — re-run flow with a fake provider", () => {
     ws.close();
   });
 
-  test("a chat with context and readPart reads from the offset; the part is reported", async () => {
+  test("a chat with context and readPart reads from the offset, abilities or not; the part is reported", async () => {
     const server = boot(fakeOnDemandProvider("fixture-pod-part"));
     const ws = await connect(server);
     const messages = collectMessages(ws);
@@ -559,6 +559,7 @@ describe("page on demand — re-run flow with a fake provider", () => {
         text: "q",
         context: { kind: "page", text, facts: [{ label: "a", value: "b" }] },
         readPart: { from: 100_000, level: "text" },
+        abilities: ["search"],
       }),
     );
     const done: any = await waitFor(messages, (m) => m.type === "done");
@@ -566,6 +567,25 @@ describe("page on demand — re-run flow with a fake provider", () => {
     ws.send(JSON.stringify({ type: "summarize", id: "part2", context: { kind: "page", text }, readPart: { from: 299_000, level: "text" } }));
     const last: any = await waitFor(messages, (m: any) => m.type === "done" && m.id === "part2");
     expect(last.page).toEqual({ level: "text", chars: 300_000, from: 299_000, sentChars: 1_000, truncated: false });
+    ws.close();
+  });
+
+  test("a chat with context and abilities fits the page sent up front and reports it", async () => {
+    const prompts: string[] = [];
+    const fake = fakeOnDemandProvider("fixture-pod-upfront");
+    const server = boot({ ...fake, streamAnswer: (built, opts) => (prompts.push(built.prompt), fake.streamAnswer(built, opts)) });
+    const ws = await connect(server);
+    const messages = collectMessages(ws);
+    const ask = async (id: string, text: string) => {
+      ws.send(JSON.stringify({ type: "chat", id, text: "q", context: { kind: "page", text }, abilities: ["search"] }));
+      return (await waitFor(messages, (m: any) => (m.type === "done" || m.type === "error") && m.id === id)) as any;
+    };
+    expect((await ask("up1", "short page")).page).toEqual({ level: "text", chars: 10, from: 0, sentChars: 10, truncated: false });
+    const long = await ask("up2", `${"l".repeat(99)}\n`.repeat(3_000));
+    expect(long.page).toMatchObject({ level: "text", chars: 300_000, from: 0, truncated: true });
+    expect(long.page.sentChars % 100).toBe(0);
+    expect(prompts[1]!.length).toBeLessThan(long.page.sentChars + 10_000);
+    expect(await ask("up3", "x".repeat(MAX_PAGE_CHARS + 1))).toMatchObject({ type: "error", code: "context-too-large" });
     ws.close();
   });
 

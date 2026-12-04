@@ -3,21 +3,17 @@
 // read-button.js / first-run.js; this section only gathers the facts
 // (permissions, storage.local preferences, connection and provider state)
 // and renders.
-import { t } from "../lib/i18n-page.js";
-import { getUiLangState } from "../lib/i18n-page.js";
-import { currentLanguageName } from "../lib/language-selector.js";
 import { api } from "../lib/browser-compat.js";
 import { openModelSetup, openWelcome } from "../lib/welcome-tab.js";
 import { openProgramUpdate } from "../lib/program-download.js";
 import { els } from "./dom-refs.js";
 import { panelState } from "./panel-state.js";
 import { suggestionsFor, siteKeyFor } from "../lib/suggestions.js";
-import { permissionPatternsFor } from "../lib/suggestions-data.js";
+import { permissionPatternsFor, ALL_SITES_ORIGINS } from "../lib/suggestions-data.js";
 import { hostFromUrl } from "./card-state.js";
 import { startTour } from "./tour.js";
 import {
   readButtonState,
-  ALL_SITES_ORIGINS,
   ALL_SITES_DECLINED_KEY,
   READ_BUTTON_USED_KEY,
 } from "./read-button.js";
@@ -30,7 +26,7 @@ import {
 } from "./first-run.js";
 import { currentConnState, programState, providerState } from "./model-status.js";
 import { AUTH_REQUIRED_TEXT } from "./recovery-blocks.js";
-import { currentTabId, langSelector } from "./panel.js";
+import { currentTabId } from "./panel.js";
 import { knownOrigin, currentPageUrl, currentFavIconUrl, redetectTab } from "./page-detect.js";
 
 // Coati's own icon, shown in the button's ring when the site's favicon is
@@ -239,25 +235,8 @@ export function renderFirstRun() {
     firstRunStep("program", checks.program, openProgramTutorial),
     firstRunStep("model", checks.model, () => openModelSetup()),
   );
-  renderFirstRunLang();
   els.firstRun.hidden = false;
   renderNeverConnected(); // first-run card visible: stays hidden (no stacking)
-}
-
-// Discreet one-line language mention in the first-run card (U1, "Defaults
-// decided upfront": "Language: English · change" is enough). "change"
-// opens the same menu as the header's language button.
-async function renderFirstRunLang() {
-  const state = await getUiLangState();
-  els.firstRunLang.replaceChildren(
-    document.createTextNode(`${t("panel_first_run_lang", [currentLanguageName(state)])} · `),
-  );
-  const change = document.createElement("button");
-  change.type = "button";
-  change.className = "c-link";
-  change.textContent = t("panel_first_run_lang_change");
-  change.addEventListener("click", () => langSelector.open());
-  els.firstRunLang.appendChild(change);
 }
 
 /** Copies `command` and flashes the copied/failed label on `button`. */

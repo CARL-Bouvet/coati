@@ -60,8 +60,8 @@ import { api } from "../lib/browser-compat.js";
 import { debounce } from "./debounce.js";
 import { bindAutogrow } from "./composer-autogrow.js";
 import { isRedetectDuplicate, parseActionClickedTabId } from "./redetect-dedupe.js";
-import { computeCodeFingerprint } from "../lib/build-fingerprint.js";
-import { t, applyI18n, reloadOnLanguageChange } from "../lib/i18n-page.js";
+import { buildInfoText } from "../lib/build-fingerprint.js";
+import { applyI18n, reloadOnLanguageChange } from "../lib/i18n-page.js";
 import { initTheme } from "../lib/theme-pref.js";
 import { mountLanguageSelector } from "../lib/language-selector.js";
 import { openModelSetup } from "../lib/welcome-tab.js";
@@ -137,7 +137,7 @@ applyI18n(document);
 // persists it to storage — otherwise this clears it, same as closing and
 // reopening the panel.
 reloadOnLanguageChange();
-export const langSelector = mountLanguageSelector(document.getElementById("langSelectorMount"));
+mountLanguageSelector(document.getElementById("langSelectorMount"));
 
 // Design-variant hook for captures only — inert unless the panel's own address carries
 // `?variant=a|b|c`; theme.css keys its variants off this attribute.
@@ -238,13 +238,13 @@ async function init() {
     if (changeInfo.url == null && changeInfo.status == null) return;
     debouncedRedetectFromMetadata(tabId);
   });
-  // The "Mes prompts" page (T42) toggles permissions too — keep the panel's
-  // own "Activer" link (T43) in sync whether the change came from here or
-  // from there. Re-detect from metadata, not just the link: a grant made while
-  // the panel sits on that very site is what makes its address legible — without
-  // this the card stayed on "This page" until the next tab switch or
-  // navigation (Reddit activated from the page). Metadata-only,
-  // never a page read (rule 5); redetectTabFromMetadata() refreshes the link.
+  // Settings' site list toggles permissions too — keep the panel's own
+  // "Activate this site" button (T43) in sync whether the change came from
+  // here or from there. Re-detect from metadata, not just the button: a grant
+  // made while the panel sits on that very site is what makes its address
+  // legible, or the card would stay on "This page" until the next tab switch
+  // or navigation. Metadata-only, never a page read (rule 5);
+  // redetectTabFromMetadata() refreshes the button.
   // Skipped right after a full read of this same tab (the read button's own
   // grant fires onAdded while its read is running): the metadata-only pass
   // would reset the fresher DOM-derived state (pageKind) that read produced.
@@ -256,9 +256,9 @@ async function init() {
   };
   api.permissions.onAdded.addListener(onPermissionsChanged);
   api.permissions.onRemoved.addListener(onPermissionsChanged);
-  // The options page writes the same key (same shared preference, dev-
-  // mode.js): adopt its value, or the next persistConversation() would
-  // overwrite it with the stale in-memory one.
+  // Another panel (another window) writes DEV_MODE_KEY, Settings writes
+  // DEV_INFO_KEY: adopt their values, or the next persistConversation() would
+  // overwrite Dev mode with the stale in-memory one.
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (DEV_MODE_KEY in changes) {
@@ -308,24 +308,7 @@ async function init() {
     refreshReadButton();
   }
 
-  await showBuildInfo();
-}
-
-// --- Build fingerprint (deliverable C1) ------------------------------------
-//
-// Twice in one day, testing continued against a stale unpacked build with
-// nothing on screen to reveal it. This computes a hash of the code the
-// browser ACTUALLY loaded (fetched at runtime via chrome.runtime.getURL, not
-// read from disk) so a mismatch with `scripts/stamp.sh`'s output — run
-// against the files on disk — is visible in one glance, no devtools needed.
-
-async function showBuildInfo() {
-  els.buildInfo.textContent = "";
-  const version = api.runtime.getManifest().version;
-  const fingerprint = await computeCodeFingerprint(api).catch(() => null);
-  els.buildInfo.textContent = fingerprint
-    ? t("panel_build_fingerprint", [version, fingerprint])
-    : t("panel_build_fingerprint_unavailable", [version]);
+  els.buildInfo.textContent = await buildInfoText(api);
 }
 
 function onRuntimeMessage(message, sender) {

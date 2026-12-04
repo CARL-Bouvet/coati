@@ -1,6 +1,6 @@
-// Coati — "Dev mode" switch in the panel. The preference itself (storage
-// keys, parsing, confirmation dialog) lives in lib/dev-mode-pref.js, shared
-// with the options page.
+// Coati — "Dev mode" switch in the panel, the only place that preference is
+// set. Its storage keys, parsing and confirmation dialog live in
+// lib/dev-mode-pref.js.
 
 import { els } from "./dom-refs.js";
 import { panelState } from "./panel-state.js";
@@ -34,11 +34,11 @@ export function isDevModeChecked() {
  * preference would do nothing) and keeps its checked state in sync with
  * `panelState.devModePreference`. Applies the `mode-dev` root class (CSS
  * hook for a later styling pass — no restyling in this change) regardless
- * of whether the switch itself is currently shown, so a preference set from
- * the options page still takes effect even before this panel has heard
- * hello-ok. Called whenever either input changes: broker features
- * (applyBrokerFeatures()) or the preference itself (the click handler, or a
- * chrome.storage.onChanged event from the options page). */
+ * of whether the switch itself is currently shown, so a stored preference
+ * still takes effect even before this panel has heard hello-ok. Called
+ * whenever either input changes: broker features (applyBrokerFeatures()) or
+ * the preference itself (the click handler, or a chrome.storage.onChanged
+ * event from another panel). */
 export function updateDevModeUi() {
   els.devMode.hidden = !hasFeature("pageOnDemand");
   setDevModeChecked(panelState.devModePreference);

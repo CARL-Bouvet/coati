@@ -4,7 +4,6 @@
 window.__COATI_LAB_ZONE_MAP__ = [
   { selector: ".page-head", zone: "M0", name: "Bandeau de titre", rank: "tertiary" },
   { selector: "#connectionBanner", zone: "M1", name: "Bandeau de connexion", rank: "secondary" },
-  { selector: "#allSitesNotice", zone: "M2", name: "Accès à tous les sites", rank: "secondary" },
   { selector: "#board", zone: "M3", name: "Cases des prompts", rank: "primary" },
   { selector: "#board .prompt-case--head", zone: "M3a", name: "Case « Sur tous les sites »", rank: "secondary" },
   { selector: "#board .prompt-case:not(.prompt-case--head)", zone: "M3b", name: "Case d'un site", rank: "primary" },

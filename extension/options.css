@@ -118,10 +118,6 @@ code { font-size: var(--text-s); }
   gap: var(--space-4);
 }
 
-.setting-label { font-weight: 600; }
-
-.setting-row .help { margin-top: var(--space-1); }
-
 /* --- 1. Model ------------------------------------------------------------ */
 
 .service-state[data-tone="todo"] { color: var(--warning); }
@@ -323,6 +319,18 @@ kbd {
 }
 
 .site-toggle input { margin: 0; }
+
+.site-toggle label:has(input:disabled) { cursor: default; }
+
+/* "All sites" granted: the line, its button after it (under it when narrow). */
+.all-sites-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.all-sites-notice > p { flex: 1 1 20em; }
 
 .about-list {
   display: grid;

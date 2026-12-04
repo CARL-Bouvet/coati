@@ -439,21 +439,6 @@
       "a": { "content": "$1", "example": "40" }
     }
   },
-  "panel_limits_tokens": {
-    "message": "$KTOKENS$ k tokens",
-    "placeholders": {
-      "ktokens": { "content": "$1", "example": "3.2" }
-    }
-  },
-  "panel_limits_tokens_uncounted": {
-    "message": "Tokens not counted"
-  },
-  "panel_limits_tokens_at_least": {
-    "message": "At least $KTOKENS$ k tokens",
-    "placeholders": {
-      "ktokens": { "content": "$1", "example": "3.2" }
-    }
-  },
   "panel_limits_memory_overflow": {
     "message": "The model went past its memory ($USED$ k of $TOTAL$ k tokens); part of what it had read was forgotten.",
     "placeholders": {
@@ -478,15 +463,6 @@
   },
   "dev_mode_confirm_turn_on": {
     "message": "Turn on"
-  },
-  "options_dev_mode_title": {
-    "message": "Dev mode"
-  },
-  "options_dev_mode_checkbox": {
-    "message": "Let the model read the page's full HTML structure"
-  },
-  "options_dev_mode_help": {
-    "message": "Starting value of the panel's \"Dev mode\" switch. Sends more data (higher cost) and may expose personal data present on the page."
   },
   "options_dev_info_label": {
     "message": "Developer info"
@@ -866,18 +842,6 @@
   "panel_first_run_mark_pending": {
     "message": "in progress"
   },
-  "panel_first_run_lang": {
-    "message": "Language: $LANG$",
-    "placeholders": {
-      "lang": {
-        "content": "$1",
-        "example": "English"
-      }
-    }
-  },
-  "panel_first_run_lang_change": {
-    "message": "change"
-  },
   "neverConnectedTitle": {
     "message": "No AI model connected yet"
   },
@@ -1023,9 +987,6 @@
   "options_about_version": {
     "message": "Version"
   },
-  "options_about_fingerprint": {
-    "message": "Code fingerprint"
-  },
   "options_about_license": {
     "message": "License"
   },
@@ -1055,6 +1016,12 @@
   },
   "options_sites_help_chrome": {
     "message": "On these sites, Chrome lets Coati see which site is open: the panel immediately offers the right buttons."
+  },
+  "options_all_sites_line": {
+    "message": "Coati has access to all sites, and only reads a page when you click."
+  },
+  "options_all_sites_revoke": {
+    "message": "Go back to per-site"
   },
   "options_provider_desc_ollama": {
     "message": "A model that runs on your machine: nothing leaves it."
@@ -1740,12 +1707,6 @@
   "prompts_intro": {
     "message": "A case holds a site's prompts: Coati's suggestions and yours, mixed together, in the order you choose."
   },
-  "prompts_all_sites_line": {
-    "message": "Coati has access to all sites, and only reads a page when you click."
-  },
-  "prompts_all_sites_revoke": {
-    "message": "Go back to per-site"
-  },
   "prompts_banner_no_token": {
     "message": "Local program not connected — open the extension's settings to pair it."
   },
@@ -1757,9 +1718,6 @@
   },
   "prompts_restore_suggestions": {
     "message": "Restore Coati's suggestions"
-  },
-  "prompts_active_switch": {
-    "message": "Active"
   },
   "prompts_action_title": {
     "message": "Built-in action: reads the video's captions"

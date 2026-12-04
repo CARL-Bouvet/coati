@@ -98,6 +98,10 @@ function permissionPatternForHost(host, scheme) {
   return NO_SUBDOMAIN_HOSTS.has(host) ? `${scheme}://${host}/*` : `${scheme}://*.${host}/*`;
 }
 
+// The one "all sites" request of T42: explicit schemes,
+// never `*://` (Chrome silently rejects it).
+export const ALL_SITES_ORIGINS = ["http://*/*", "https://*/*"];
+
 /**
  * Match patterns to request/check with chrome.permissions for a given site key
  * (docs/DECISIONS.md T42/T43). Pure — no chrome.*.

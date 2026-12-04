@@ -1,11 +1,11 @@
-/* "My prompts" page — layout only. Cards, rows, switch, buttons, fields and
- * focus come from lib/components.css, so the page speaks the side panel's
+/* "My prompts" page — layout only. Cards, rows, buttons, fields and focus
+ * come from lib/components.css, so the page speaks the side panel's
  * component language.
  *
  * Layout: the dark band, then one column (max 1200 px): the intro with the
- * resting coati on its right, the "all sites" notice, and the board — a grid
- * of site cards, the "On all sites" card first and full width. 16 px between
- * cards, 8 px inside them. */
+ * resting coati on its right, and the board — a grid of site cards, the
+ * "On all sites" card first and full width. 16 px between cards, 8 px inside
+ * them. */
 
 * { box-sizing: border-box; }
 
@@ -79,19 +79,6 @@ p { margin: 0; }
   .intro::after { opacity: 0.16; }
 }
 
-/* --- "All sites" notice -------------------------------------------------- */
-
-.all-sites-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.all-sites-text { flex: 1 1 20em; }
-
-.all-sites-revoke { flex: none; }
-
 /* --- Board --------------------------------------------------------------- */
 
 .board {
@@ -139,19 +126,8 @@ p { margin: 0; }
   }
 }
 
-/* Site name left, "Active" switch right; a long name wraps the switch to
- * its own line rather than squeezing it. */
-.prompt-case-head-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.prompt-case-head-row .prompt-case-title {
-  flex: 1;
-  min-width: 0;
+/* A long site name ends in an ellipsis rather than widening its card. */
+.prompt-case > .prompt-case-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

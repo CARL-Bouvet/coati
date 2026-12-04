@@ -439,21 +439,6 @@
       "a": { "content": "$1", "example": "40" }
     }
   },
-  "panel_limits_tokens": {
-    "message": "$KTOKENS$ k tokens",
-    "placeholders": {
-      "ktokens": { "content": "$1", "example": "3.2" }
-    }
-  },
-  "panel_limits_tokens_uncounted": {
-    "message": "Tokens non comptés"
-  },
-  "panel_limits_tokens_at_least": {
-    "message": "Au moins $KTOKENS$ k tokens",
-    "placeholders": {
-      "ktokens": { "content": "$1", "example": "3.2" }
-    }
-  },
   "panel_limits_memory_overflow": {
     "message": "Le modèle a dépassé sa mémoire ($USED$ k sur $TOTAL$ k tokens) ; une partie de ce qu’il avait lu a été oubliée.",
     "placeholders": {
@@ -478,15 +463,6 @@
   },
   "dev_mode_confirm_turn_on": {
     "message": "Activer"
-  },
-  "options_dev_mode_title": {
-    "message": "Mode dev"
-  },
-  "options_dev_mode_checkbox": {
-    "message": "Autoriser le modèle à lire la structure HTML complète de la page"
-  },
-  "options_dev_mode_help": {
-    "message": "Valeur de départ de l'interrupteur « Mode dev » du panneau. Envoie plus de données (coût plus élevé) et peut exposer des données personnelles présentes sur la page."
   },
   "options_dev_info_label": {
     "message": "Infos pour développeurs"
@@ -866,18 +842,6 @@
   "panel_first_run_mark_pending": {
     "message": "en cours"
   },
-  "panel_first_run_lang": {
-    "message": "Langue : $LANG$",
-    "placeholders": {
-      "lang": {
-        "content": "$1",
-        "example": "Français"
-      }
-    }
-  },
-  "panel_first_run_lang_change": {
-    "message": "changer"
-  },
   "neverConnectedTitle": {
     "message": "Aucun modèle d'IA n'est encore connecté"
   },
@@ -1023,9 +987,6 @@
   "options_about_version": {
     "message": "Version"
   },
-  "options_about_fingerprint": {
-    "message": "Empreinte du code"
-  },
   "options_about_license": {
     "message": "Licence"
   },
@@ -1055,6 +1016,12 @@
   },
   "options_sites_help_chrome": {
     "message": "Sur ces sites, Chrome laisse Coati voir quel site est ouvert : le panneau propose tout de suite les bons boutons."
+  },
+  "options_all_sites_line": {
+    "message": "Coati a accès à tous les sites, et ne lit une page qu'à votre clic."
+  },
+  "options_all_sites_revoke": {
+    "message": "Revenir au site par site"
   },
   "options_provider_desc_ollama": {
     "message": "Un modèle qui tourne sur votre machine : rien n'en sort."
@@ -1740,12 +1707,6 @@
   "prompts_intro": {
     "message": "Une case range les prompts d'un site : les suggestions de Coati et les vôtres, mêlés, dans l'ordre que vous choisissez."
   },
-  "prompts_all_sites_line": {
-    "message": "Coati a accès à tous les sites, et ne lit une page qu'à votre clic."
-  },
-  "prompts_all_sites_revoke": {
-    "message": "Revenir au site par site"
-  },
   "prompts_banner_no_token": {
     "message": "Programme local non connecté — ouvrez les réglages de l'extension pour l'appairer."
   },
@@ -1757,9 +1718,6 @@
   },
   "prompts_restore_suggestions": {
     "message": "Rétablir les suggestions de Coati"
-  },
-  "prompts_active_switch": {
-    "message": "Actif"
   },
   "prompts_action_title": {
     "message": "Action intégrée : lit les sous-titres de la vidéo"

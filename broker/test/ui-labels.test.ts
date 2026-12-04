@@ -97,7 +97,7 @@ describe("buildPageMention / nextReadPart", () => {
   test("uncounted usage: says so instead of showing a figure", () => {
     const usage = { inputTokens: 0, outputTokens: 0, uncounted: true };
     expect(buildPageMention(false, { page: page({}), usage })).toBe("A lu la page · tokens non comptés");
-    expect(buildPageMention(true, { usage })).toBe("N'a pas lu la page · tokens non comptés");
+    expect(buildPageMention(false, { usage })).toBe("N'a pas lu la page · tokens non comptés");
   });
 
   test("first part: percent, what the page needs and what the model reads", () => {
@@ -117,10 +117,10 @@ describe("buildPageMention / nextReadPart", () => {
     expect(nextReadPart(end)).toBeUndefined();
   });
 
-  test("no done.page: the page-on-demand line, else the token count alone", () => {
-    expect(buildPageMention(false, { usage: { inputTokens: 9000, outputTokens: 1000 } })).toBe("10 k tokens");
-    expect(buildPageMention(false, { usage: { inputTokens: 900, outputTokens: 100, uncounted: true } })).toMatch(/^Au moins 1[.,]0 k tokens$/);
-    expect(buildPageMention(true, {})).toContain("N'a pas lu la page");
+  test("no done.page: did not read the page, unless it went up front (older local program)", () => {
+    expect(buildPageMention(false, { usage: { inputTokens: 9000, outputTokens: 1000 } })).toBe("N'a pas lu la page · 10 k tokens");
+    expect(buildPageMention(false, { usage: { inputTokens: 900, outputTokens: 100, uncounted: true } })).toMatch(/^N'a pas lu la page · au moins 1[.,]0 k tokens$/);
+    expect(buildPageMention(true, { usage: { inputTokens: 9000, outputTokens: 1000 } })).toBe("A lu la page · 10 k tokens");
   });
 });
 

@@ -691,33 +691,31 @@
       autoAction: { steps: [{ type: "click", selector: ".test-button", delayMs: 30 }] },
     },
 
-    // docs/PROTOCOL.md "Page on demand" — options page "Dev mode" section
-    // (shares the panel's storage key, dev-mode.js), off.
-    "dev-mode-off": {
+    // "Developer info" switch on.
+    "dev-info-on": {
       status: "connected",
       settings: NOMINAL_SETTINGS,
-      storageLocal: { "coati:retentionDays": 30, "coati:devMode": false },
+      storageLocal: { "coati:retentionDays": 30, "coati:devInfo": true },
       permissions: ["https://www.youtube.com/*"],
     },
 
-    // Same section, on (already acknowledged — the panel and this page
-    // share coati:devModeAcknowledged too).
-    "dev-mode-on": {
+    // T42 — "all sites" granted from the panel: the notice and its way back
+    // in the site list, never two "*" rows; the per-site rows on and locked.
+    "all-sites": {
       status: "connected",
       settings: NOMINAL_SETTINGS,
-      storageLocal: { "coati:retentionDays": 30, "coati:devMode": true, "coati:devModeAcknowledged": true },
-      permissions: ["https://www.youtube.com/*"],
+      storageLocal: { "coati:retentionDays": 30 },
+      permissions: ["http://*/*", "https://*/*", "https://www.youtube.com/*", "https://exemple-actu.fr/*"],
     },
 
-    // First-ever activation from the options page: same confirmation
-    // dialog as the panel's switch (confirmDevModeActivation(), reused —
-    // not duplicated), reached the same way a user reaches it.
-    "dev-mode-confirm": {
+    // Same page after "Back to site by site" (clicked on load): the notice
+    // goes, the per-site grants stay as they were.
+    "all-sites-revoked": {
       status: "connected",
       settings: NOMINAL_SETTINGS,
-      storageLocal: { "coati:retentionDays": 30, "coati:devMode": false },
-      permissions: ["https://www.youtube.com/*"],
-      autoAction: { steps: [{ type: "click", selector: "#devMode", delayMs: 30 }] },
+      storageLocal: { "coati:retentionDays": 30 },
+      permissions: ["http://*/*", "https://*/*", "https://www.youtube.com/*", "https://exemple-actu.fr/*"],
+      autoAction: { steps: [{ type: "click", selector: "#allSitesRevoke", delayMs: 30 }] },
     },
   };
 

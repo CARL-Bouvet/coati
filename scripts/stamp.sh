@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Prints the same code fingerprint the panel computes at runtime
-# (extension/panel/panel.js, computeCodeFingerprint), but from the files on
-# disk instead of what the browser actually loaded. A human compares the two
-# in one glance to catch testing against stale unpacked code (deliverable C1
-# — twice in one day was lost to exactly that before this existed).
+# Prints the same code fingerprint the panel footer and Settings > About show
+# at runtime (extension/lib/build-fingerprint.js), but from the files on disk
+# instead of what the browser actually loaded. A human compares the two in one
+# glance to catch testing against stale unpacked code.
 #
 #   ./scripts/stamp.sh
 #
-# The file list and order below MUST stay identical to panel.js's
+# The file list and order below MUST stay identical to build-fingerprint.js's
 # FINGERPRINT_FILES — same paths, same order, same "concatenate raw bytes,
 # SHA-256, first 7 hex chars" — or the two hashes are not comparable.
 

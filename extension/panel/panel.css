@@ -102,19 +102,24 @@ textarea {
   display: none;
 }
 
+/* No width cap: the brand row bounds the pill, so a long name (an OpenRouter id, a Hugging Face tag)
+ * wraps instead of being cut, its place dropping under it first. The caret sits out of the flow in
+ * the right padding, never alone on a line. A 1em radius keeps the round ends on one line. */
 .model-pill {
+  position: relative;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.4em;
+  column-gap: 0.4em;
   min-width: 0;
-  max-width: 14em;
-  padding: 2px var(--space-2);
+  padding: 2px calc(var(--space-2) + 0.4em + 8px) 2px var(--space-2);
   border: 1px solid var(--header-surface);
-  border-radius: 999px;
+  border-radius: 1em;
   background: var(--surface);
   color: var(--fg);
   font-size: var(--text-s);
   line-height: 1.4;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -132,10 +137,7 @@ textarea {
 }
 
 .model-pill-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
@@ -147,8 +149,10 @@ textarea {
 /* Caret drawn in CSS: no glyph to translate, same colour as the text. */
 .model-pill::after {
   content: "";
-  flex: none;
-  align-self: center;
+  position: absolute;
+  inset-block: 0;
+  right: var(--space-2);
+  margin-block: auto;
   width: 0;
   height: 0;
   border-left: 4px solid transparent;

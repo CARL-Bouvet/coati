@@ -22,10 +22,6 @@ export const READ_BUTTON_TEXT = {
   refusedNoteUnknownSite: t("panel_read_button_refused_note_unknown_site"),
 };
 
-// The one "all sites" request of T42: explicit schemes,
-// never `*://` (Chrome silently rejects it).
-export const ALL_SITES_ORIGINS = ["http://*/*", "https://*/*"];
-
 // storage.local keys — preferences, never secrets (project rule 17).
 export const ALL_SITES_DECLINED_KEY = "coati:allSitesDeclined";
 export const READ_BUTTON_USED_KEY = "coati:readButtonUsed";

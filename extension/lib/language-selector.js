@@ -29,16 +29,8 @@ function itemLabel(lang) {
   return lang === UI_LANG_AUTO ? t("lang_name_auto") : t(NAME_KEY[lang]);
 }
 
-/** The resolved language's own endonym ("English", "Français", "简体中文") —
- * used by panel.js's first-run card's one-line language mention. */
-export function currentLanguageName(state) {
-  return itemLabel(state.lang ?? "en");
-}
-
 /** Mounts a compact button + menu into `container` (appended as its last
- * child). Returns `{ refresh() }` to re-read the current preference (e.g.
- * after a storage round-trip elsewhere) — menus already self-refresh on
- * every uiLang change via onLanguageChange(). */
+ * child). The menu repaints itself on every uiLang change. */
 export function mountLanguageSelector(container, { compact = true } = {}) {
   const wrapper = document.createElement("div");
   wrapper.className = compact ? "lang-selector" : "lang-selector lang-selector--full";
@@ -150,6 +142,4 @@ export function mountLanguageSelector(container, { compact = true } = {}) {
   api.storage?.onChanged?.addListener?.((changes, areaName) => {
     if (areaName === "local" && UI_LANG_STORAGE_KEY in changes) refresh();
   });
-
-  return { refresh, open: openMenu };
 }

@@ -11,10 +11,8 @@ export const panelState = {
   /** @type {Array<{id: string, role: 'user'|'assistant'|'system', text: string}>} */
   conversation: [],
   activeRequestId: null,
-  // "Dev mode" switch (replaces the former "Read the page"/"See the
-  // screen" toggles) — same single-key, options-page-shared preference as
-  // DEV_MODE_KEY (dev-mode.js). Off by default; the panel switch and the
-  // options checkbox are the SAME preference, never two.
+  // "Dev mode" switch (dev-mode.js), stored under DEV_MODE_KEY with the
+  // conversation so the last choice is kept. Off by default.
   devModePreference: false,
   // "Developer info" preference (DEV_INFO_KEY): model limits under answers.
   devInfo: false,

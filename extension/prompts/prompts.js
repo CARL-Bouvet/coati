@@ -6,9 +6,8 @@
 // comes from a stored value the user or a page extraction produced.
 
 import { api } from "../lib/browser-compat.js";
-import { SITES, permissionPatternsFor } from "../lib/suggestions-data.js";
+import { SITES } from "../lib/suggestions-data.js";
 import { armOrConfirm } from "../panel/confirm-arm.js";
-import { ALL_SITES_ORIGINS } from "../panel/read-button.js";
 import Sortable from "../vendor/sortable/sortable.esm.js";
 import { coatiItemsForSite, computeCaseItems as computeCaseItemsPure, buildCaseDescriptors as buildCaseDescriptorsPure, replaceInOrder } from "./prompts-cases.js";
 import { t, applyI18n, reloadOnLanguageChange } from "../lib/i18n-page.js";
@@ -23,31 +22,11 @@ applyI18n(document);
 // recorded in the mission report.
 const ARM_TIMEOUT_MS = 4000;
 
-// --- "All sites" (docs/DECISIONS.md T42) ---
-// User-facing strings grouped here, from _locales/<lang>/messages.json.
-// A mutable object rather than a fresh const so U1's live language switch
-// (onLanguageChange below) can refresh it in place — every reader
-// (init()'s one-time paint, render()'s board rebuild) reads through this
-// same reference.
-const ALL_SITES_TEXT = {
-  line: t("prompts_all_sites_line"),
-  revoke: t("prompts_all_sites_revoke"),
-};
-
 const els = {
   connectionBanner: document.getElementById("connectionBanner"),
   connectionBannerText: document.getElementById("connectionBannerText"),
   board: document.getElementById("board"),
-  allSitesNotice: document.getElementById("allSitesNotice"),
-  allSitesText: document.getElementById("allSitesText"),
-  allSitesRevoke: document.getElementById("allSitesRevoke"),
 };
-
-// True while the optional "all sites" host permission is held (granted from
-// the panel's "Read this page" button, T50). A per-site pattern can't be
-// removed from under that broader grant, so the per-site switches then show
-// "on", locked, and the one way back is the notice's own button.
-let allSitesGranted = false;
 
 // --- State -------------------------------------------------------------
 // `prompts`/`prefsSites` mirror the broker exactly (docs/PROTOCOL.md
@@ -119,12 +98,6 @@ reloadOnLanguageChange();
 async function init() {
   initTheme();
   api.runtime.onMessage.addListener(onRuntimeMessage);
-  els.allSitesText.textContent = ALL_SITES_TEXT.line;
-  els.allSitesRevoke.textContent = ALL_SITES_TEXT.revoke;
-  els.allSitesRevoke.addEventListener("click", revokeAllSites);
-  api.permissions.onAdded.addListener(refreshAllActiveSwitches);
-  api.permissions.onRemoved.addListener(refreshAllActiveSwitches);
-  await refreshAllActiveSwitches();
   const status = await api.runtime.sendMessage({ type: "coati:get-status" }).catch(() => null);
   applyStatus(status?.state ?? "unknown");
   requestAll();
@@ -227,7 +200,6 @@ function render() {
   }
 
   initSortables();
-  refreshAllActiveSwitches();
 
   if (editing) {
     const textarea = document.getElementById("promptEditorBody");
@@ -304,14 +276,10 @@ function buildCaseElement(descriptor, items) {
   section.className = "c-card prompt-case";
   section.dataset.site = descriptor.key;
 
-  const headRow = document.createElement("div");
-  headRow.className = "prompt-case-head-row";
   const heading = document.createElement("h2");
   heading.className = "c-title prompt-case-title";
   heading.textContent = descriptor.title;
-  headRow.appendChild(heading);
-  headRow.appendChild(buildActiveSwitch(descriptor.key));
-  section.appendChild(headRow);
+  section.appendChild(heading);
 
   const list = buildRowsList(descriptor.key, items);
   if (items.length === 0) {
@@ -333,92 +301,6 @@ function buildCaseElement(descriptor, items) {
   }
 
   return section;
-}
-
-// --- "Active" switch -------
-// One per SITE case (popular or user's own) — never in the head case, which
-// has no single site key to activate. The shared `.c-switch`.
-
-function buildActiveSwitch(siteKey) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "c-switch prompt-case-switch";
-  btn.setAttribute("role", "switch");
-  btn.setAttribute("aria-checked", "false");
-  btn.dataset.site = siteKey;
-
-  const track = document.createElement("span");
-  track.className = "c-switch-track";
-  track.setAttribute("aria-hidden", "true");
-  const thumb = document.createElement("span");
-  thumb.className = "c-switch-thumb";
-  track.appendChild(thumb);
-
-  const text = document.createElement("span");
-  text.textContent = t("prompts_active_switch");
-
-  btn.appendChild(track);
-  btn.appendChild(text);
-  btn.addEventListener("click", () => handleActiveSwitchClick(btn));
-  return btn;
-}
-
-// Click is the user gesture chrome.permissions.request needs — the request
-// (or remove) call below happens synchronously off this handler, before any
-// await, exactly like panel.js's onReadPageClick().
-function handleActiveSwitchClick(btn) {
-  if (btn.getAttribute("aria-disabled") === "true") return; // locked under "all sites"
-  const siteKey = btn.dataset.site;
-  const patterns = permissionPatternsFor(siteKey);
-  if (patterns.length === 0) return;
-  if (btn.getAttribute("aria-checked") === "true") {
-    api.permissions
-      .remove({ origins: patterns })
-      .catch(() => {})
-      .then(() => refreshActiveSwitch(btn));
-  } else {
-    api.permissions
-      .request({ origins: patterns })
-      .catch(() => false) // refused -> stays off, no error UI
-      .then(() => refreshActiveSwitch(btn));
-  }
-}
-
-async function refreshActiveSwitch(btn) {
-  // aria-disabled, not `disabled`: the switch stays focusable, so its
-  // accessible description (the notice line) is still announced.
-  if (allSitesGranted) {
-    btn.setAttribute("aria-checked", "true");
-    btn.classList.add("c-switch--on");
-    btn.setAttribute("aria-disabled", "true");
-    btn.setAttribute("aria-describedby", "allSitesText");
-    return;
-  }
-  btn.removeAttribute("aria-disabled");
-  btn.removeAttribute("aria-describedby");
-  const patterns = permissionPatternsFor(btn.dataset.site);
-  const granted = patterns.length > 0 && (await api.permissions.contains({ origins: patterns }).catch(() => false));
-  if (allSitesGranted) return; // granted meanwhile — the branch above already ran
-  btn.setAttribute("aria-checked", String(granted));
-  btn.classList.toggle("c-switch--on", granted);
-}
-
-// Re-read the "all sites" grant and every switch, on load and on
-// permissions.onAdded/onRemoved (the panel's read button grants too, and
-// this page must reflect that).
-async function refreshAllActiveSwitches() {
-  allSitesGranted = await api.permissions.contains({ origins: ALL_SITES_ORIGINS }).catch(() => false);
-  els.allSitesNotice.hidden = !allSitesGranted;
-  els.board.querySelectorAll(".prompt-case-switch").forEach((btn) => refreshActiveSwitch(btn));
-}
-
-// "Revenir au site par site": drops only the two "all sites" patterns —
-// per-site grants made earlier stay exactly as they were.
-function revokeAllSites() {
-  api.permissions
-    .remove({ origins: ALL_SITES_ORIGINS })
-    .catch(() => false)
-    .then(() => refreshAllActiveSwitches());
 }
 
 function buildRowElement(caseKey, item, index, total) {
