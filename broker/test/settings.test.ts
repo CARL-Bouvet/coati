@@ -1292,7 +1292,9 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     expect(q.get("redirect_uri")).toBe(`http://127.0.0.1:${server.port}/auth/callback`);
 
     const before = calls.tokens.length;
+    const failed = nextMessage(ws); // read the failure push here, or the next start() may receive it
     expect((await callback(server, ok(again, "&client_id=oaiapp_other"))).status).toBe(400);
+    expect(await failed).toMatchObject({ type: "oauth.failed", service: "chatgpt" });
     expect(calls.tokens).toHaveLength(before);
 
     const third = await start(ws);
