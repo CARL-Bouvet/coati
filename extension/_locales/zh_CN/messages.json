@@ -1698,6 +1698,9 @@
   "welcome_pin_step2_gecko": {
     "message": "点击「Coati」旁边的齿轮图标，然后选择「固定到工具栏」。"
   },
+  "welcome_pin_already": {
+    "message": "在任意网页上点击地址栏右侧的 Coati 图标，然后提出您的问题。"
+  },
   "prompts_page_title": {
     "message": "我的提示词 — Coati"
   },

@@ -141,6 +141,9 @@ async function start() {
     sandboxNote.hidden = !sandboxed;
   }
 
+  // Chrome pins a new extension to the toolbar: step 3's "pin" step would unpin the icon.
+  const pinned = (await api.action?.getUserSettings?.().catch(() => null))?.isOnToolbar === true;
+
   const view = mountSteps();
 
   // --- The first run: one accordion ---------------------------------------------
@@ -152,8 +155,9 @@ async function start() {
       titled: false,
     });
 
-    // Step 3: pin the icon, then use it on any page.
+    // Step 3: pin the icon (unless it already is), then use it on any page.
     function firstBody() {
+      if (pinned) return el("p", "welcome-step-text", t("welcome_pin_already"));
       const list = el("ol", "welcome-list-text");
       const suffix = IS_GECKO ? "gecko" : "chromium";
       for (const key of ["welcome_pin_step1", `welcome_pin_step2_${suffix}`, "welcome_pin_step3"]) list.append(el("li", null, t(key)));

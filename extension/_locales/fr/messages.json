@@ -1698,6 +1698,9 @@
   "welcome_pin_step2_gecko": {
     "message": "Cliquez sur la roue dentée à côté de « Coati », puis sur « Épingler à la barre d'outils »."
   },
+  "welcome_pin_already": {
+    "message": "Sur une page, cliquez sur l'icône de Coati, à droite de la barre d'adresse, et posez votre question."
+  },
   "prompts_page_title": {
     "message": "Mes prompts — Coati"
   },

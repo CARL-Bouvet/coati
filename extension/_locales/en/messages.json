@@ -1698,6 +1698,9 @@
   "welcome_pin_step2_gecko": {
     "message": "Click the gear icon next to \"Coati\", then \"Pin to Toolbar\"."
   },
+  "welcome_pin_already": {
+    "message": "On any page, click Coati's icon, to the right of the address bar, and ask your question."
+  },
   "prompts_page_title": {
     "message": "My prompts — Coati"
   },
