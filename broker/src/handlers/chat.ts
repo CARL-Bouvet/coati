@@ -75,8 +75,10 @@ export const MAX_CONCURRENT_STREAMS = 3;
  * factored out of runStream's own catch block so the page-on-demand loop
  * (handleChatPageOnDemand below) classifies a provider failure the exact
  * same way, for any provider, without duplicating the branching chain. */
-function classifyProviderError(err: unknown): { code: ErrorCode; retryAfterSec?: number; outcome: string; message: string } {
+function classifyProviderError(err: unknown): { code: ErrorCode; retryAfterSec?: number; outcome: string; message: string; logReason: string } {
   const message = err instanceof Error ? err.message : String(err);
+  // The journal never gets a service's own text: an error that carries some names its fixed part.
+  const logReason = (err as { logReason?: string } | undefined)?.logReason ?? message;
   const code: ErrorCode = isAuthRequiredError(err)
     ? "auth-required"
     : isQuotaExceededError(err)
@@ -96,7 +98,7 @@ function classifyProviderError(err: unknown): { code: ErrorCode; retryAfterSec?:
                   : "internal";
   const retryAfterSec = err instanceof RateLimitedError ? err.retryAfterSec : undefined;
   const outcome = err instanceof ModelTimeoutError ? "timeout" : isModelStalledError(err) ? "stalled" : `error:${code}`;
-  return { code, retryAfterSec, outcome, message };
+  return { code, retryAfterSec, outcome, message, logReason };
 }
 
 /** Gap between two `progress` thinking notifications of one call. */
@@ -261,9 +263,9 @@ async function runStream(
       send(ws, { type: "error", id, code: "cancelled", message: "request cancelled", ...(await tally?.end()) });
       logRequestCompleted(id, "cancelled", Date.now() - startedAt);
     } else {
-      const { code, retryAfterSec, outcome, message } = classifyProviderError(err);
+      const { code, retryAfterSec, outcome, message, logReason } = classifyProviderError(err);
       send(ws, { type: "error", id, code, message, ...(retryAfterSec !== undefined ? { retryAfterSec } : {}), ...(await tally?.end()) });
-      logRequestCompleted(id, outcome, Date.now() - startedAt, message);
+      logRequestCompleted(id, outcome, Date.now() - startedAt, logReason);
     }
   } finally {
     progress.stop();
@@ -1059,8 +1061,8 @@ async function runChatPageOnDemandLoop(
         return;
       }
       if (result.outcome === "error") {
-        const { code, retryAfterSec, outcome, message: msg } = classifyProviderError(result.err);
-        await fail(code, msg, outcome, retryAfterSec !== undefined ? { retryAfterSec } : {}, msg);
+        const { code, retryAfterSec, outcome, message: msg, logReason } = classifyProviderError(result.err);
+        await fail(code, msg, outcome, retryAfterSec !== undefined ? { retryAfterSec } : {}, logReason);
         return;
       }
       if (result.outcome === "ok" && result.empty && !answerNow && calls < CHAT_MAX_MODEL_TURNS && (runs.length > 0 || pageRead)) {

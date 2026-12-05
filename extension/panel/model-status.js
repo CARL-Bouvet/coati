@@ -152,16 +152,13 @@ function showStatus(state) {
   applyConnectionBanner(state);
   if (state === "connected") {
     maybeRequestProviderStatus();
-    if (!modelsReply && !modelsRequestId) {
-      requestModels();
-      // Read-only: the human names of modules (e.g. claude-cli) for the
-      // menu's online entries live only in `settings.available`.
-      api.runtime.sendMessage({ type: "coati:client-message", payload: { type: "settings.get", id: newId() } });
-    }
+    if (!modelsReply && !modelsRequestId) requestModels();
   } else {
     closeModelMenu(false);
     els.modelPicker.hidden = true;
     modelsReply = null;
+    fullReply = null;
+    modelsFullAt = 0;
     // A restarted local program (or Ollama) starts cold: warm up again.
     warmedModel = null;
     warmupRequestId = null;
@@ -344,14 +341,23 @@ function formatProviderStatus(message) {
 // question. Asked when the panel reaches "connected" (opening the panel),
 // again whenever a `settings` message reports another provider/model (a
 // switch made here, in the settings page or in the tutorial), and when the
-// panel regains focus — at most every MODELS_REFRESH_MIN_MS. Never on a
-// timer. One click in the menu = settings.set {provider, model}, applied to
-// all of Coati (the local program's config), no reload.
+// panel regains focus — at most every MODELS_REFRESH_MIN_MS. These reads cover
+// the active service only; the other services are read (`all`) when the menu
+// opens, at most every MODELS_REFRESH_MIN_MS too. Never on a timer. One click in
+// the menu = settings.set {provider, model}, applied to all of Coati (the local
+// program's config), no reload.
 
 let modelsRequestId = null;
 export let modelsReply = null;
 let modelsRequestedAt = 0;
+// When the last read of every service left, whether the read on its way is one, and the last full
+// reply: a reply without `all` leaves the other services out, which then keep what that reply said.
+let modelsFullAt = 0;
+let modelsRequestAll = false;
+let fullReply = null;
 let modelSwitchRequestId = null;
+// The `settings.get` sent as the menu opens: its reply reports no change made elsewhere.
+let settingsRequestId = null;
 // True once an older local program has answered
 // `error` to models.list — the pill then shows a calm "update the local
 // program" state (renderStaleBrokerPill()) instead of hiding.
@@ -440,12 +446,40 @@ export function openOllamaSpeedup() {
   openModelSetup(OLLAMA_SPEEDUP_HASH);
 }
 
-export function requestModels() {
+export function requestModels(all = false) {
   if (currentConnState !== "connected") return;
+  // A read of every service still on its way is replaced by another one, never narrowed.
+  if (modelsRequestId && modelsRequestAll) all = true;
   const id = newId();
   modelsRequestId = id;
+  modelsRequestAll = all;
   modelsRequestedAt = Date.now();
-  api.runtime.sendMessage({ type: "coati:client-message", payload: { type: "models.list", id } });
+  if (all) modelsFullAt = modelsRequestedAt;
+  api.runtime.sendMessage({ type: "coati:client-message", payload: { type: "models.list", id, ...(all ? { all: true } : {}) } });
+}
+
+/** The menu lists every service: read them all as it opens, with the module names `settings` gives. */
+function readAllServices() {
+  if (currentConnState !== "connected" || modelsUnsupported || Date.now() - modelsFullAt < MODELS_REFRESH_MIN_MS) return;
+  requestModels(true);
+  settingsRequestId = newId();
+  api.runtime.sendMessage({ type: "coati:client-message", payload: { type: "settings.get", id: settingsRequestId } });
+}
+
+const SERVICE_FACTS = ["catalog", "catalogHidden", "modelsCheckedAt", "modelsCheckable", "account", "error"];
+
+/** A reply without `all` read Ollama and the active service only: the other services and providers
+ * keep what the last full reply said of them. */
+function withKnownServices(reply) {
+  if (reply.all) fullReply = reply;
+  if (reply.all || !fullReply) return reply;
+  const services = reply.services?.map((service) => {
+    const before = service.active ? undefined : fullReply.services?.find((s) => s.provider === service.provider && s.baseUrl === service.baseUrl);
+    if (!before) return service;
+    return { ...service, ...Object.fromEntries(SERVICE_FACTS.filter((fact) => fact in before).map((fact) => [fact, before[fact]])) };
+  });
+  const others = (fullReply.entries ?? []).filter((entry) => entry.provider !== "ollama" && entry.provider !== reply.current?.provider);
+  return { ...reply, entries: [...(reply.entries ?? []), ...others], ...(services ? { services } : {}) };
 }
 
 export function maybeRefreshModels() {
@@ -548,6 +582,7 @@ export function openModelMenu() {
   els.modelPill.setAttribute("aria-expanded", "true");
   modelMenu.focusChecked();
   document.addEventListener("click", onModelMenuOutsideClick, true);
+  readAllServices();
 }
 
 export function closeModelMenu(refocus) {
@@ -648,6 +683,8 @@ export function interceptOwnError(message) {
     if (!modelsReply) {
       modelsUnsupported = true;
       renderModelPicker();
+      // The pill names the model from `settings` instead.
+      api.runtime.sendMessage({ type: "coati:client-message", payload: { type: "settings.get", id: newId() } });
     }
     return true;
   }
@@ -663,11 +700,9 @@ export function onModelWarmupResult(message) {
   if (message.id === warmupRequestId) warmupRequestId = null; // nothing to show, whatever the state
 }
 
-// docs/PROTOCOL.md "settings" — a response to the options page's own
-// request, broadcast here like every other broker message (U2); this panel
-// never asks for it itself, but opportunistically keeps the openai-compat
-// baseUrl when it overhears one, for currentProviderLinks() above
-// No secret in this message
+// docs/PROTOCOL.md "settings" — this panel's own reply (asked as the model menu opens, and by a program
+// without `models.list`) or the options page's, broadcast here like every other broker message. Its
+// openai-compat baseUrl serves currentProviderLinks() above. No secret in this message
 // (docs/PROTOCOL.md: "never a secret").
 export function onSettingsMessage(message) {
   currentProviderBaseUrl = typeof message.baseUrl === "string" ? message.baseUrl : undefined;
@@ -685,7 +720,7 @@ export function onSettingsMessage(message) {
   if (message.id && message.id === modelSwitchRequestId) {
     modelSwitchRequestId = null;
     afterModelChange();
-  } else {
+  } else if (message.id !== settingsRequestId) {
     onSettingsOverheard(message);
   }
 }
@@ -699,7 +734,7 @@ export function onModelsMessage(message) {
   // between two refreshes) means the status suffix next to "Connected" may
   // be stale too — re-check it.
   const prevCurrent = modelsReply?.current;
-  modelsReply = message;
+  modelsReply = withKnownServices(message);
   renderModelPicker();
   // After a switch too: the `models` reply that follows names the new one.
   maybeWarmup();

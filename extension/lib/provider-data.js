@@ -31,7 +31,8 @@
 //                list (body field holding the entries), next (body field holding the next page's
 //                token, sent back as `pageToken`), id / name (entry fields), stripPrefix (cut from
 //                the id), chat (rule: the entry can chat), price ({ prompt, completion }: paths to
-//                the USD-per-token rates), maker ("id-prefix": the `author/` part of the id),
+//                the USD-per-token rates, in one object whose every field is a price: a model is
+//                free only when all are zero), maker ("id-prefix": the `author/` part of the id),
 //                vision (rule: the model reads images). A rule is { path, has } (passes unless
 //                the value is a list without `has`) or { path, not } (passes unless the value
 //                equals `not`); paths are dotted ("architecture.output_modalities").

@@ -3,11 +3,11 @@
 # GitHub release, verifies its SHA-256 checksum, then runs its own installer
 # for the current user. Never uses sudo. Made to be piped: it reads no input.
 #
-#   sh -c 'u=https://getcoati.com/install.sh; wget -qO- $u 2>/dev/null || curl -fsSL $u' | sh
-#   curl -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run
-#   curl -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh
+#   sh -c 'u=https://getcoati.com/install.sh; command -v curl >/dev/null && exec curl --proto =https --tlsv1.2 -fsSL $u; wget -qO- $u' | sh
+#   curl --proto '=https' --tlsv1.2 -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run
+#   curl --proto '=https' --tlsv1.2 -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh
 #
-# The first command takes wget when installed, else curl; the others use curl
+# The first command takes curl, and wget only when curl is absent; the others use curl
 # (wget -qO- works in its place). Extra arguments go to the program (--dry-run
 # prints what would change).
 set -eu
@@ -15,8 +15,8 @@ set -eu
 main() {
   case "${1:-}" in
     -h | --help)
-      echo "Usage: curl -fsSL https://getcoati.com/install.sh | sh -s -- [--dry-run]"
-      echo "With only wget, use wget -qO- in place of curl -fsSL."
+      echo "Usage: curl --proto '=https' --tlsv1.2 -fsSL https://getcoati.com/install.sh | sh -s -- [--dry-run]"
+      echo "With only wget, use wget -qO- in place of curl and its options."
       echo "COATI_VERSION=v0.1.6 picks a specific release."
       exit 0 ;;
   esac

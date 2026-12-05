@@ -43,16 +43,17 @@ One command downloads the script, checks the program's checksum and installs for
 without sudo. No file is left in your folder:
 
 ```sh
-sh -c 'u=https://getcoati.com/install.sh; wget -qO- $u 2>/dev/null || curl -fsSL $u' | sh
+sh -c 'u=https://getcoati.com/install.sh; command -v curl >/dev/null && exec curl --proto =https --tlsv1.2 -fsSL $u; wget -qO- $u' | sh
 ```
 
-It works in sh, bash, zsh and fish. It takes `wget` when installed (Ubuntu and Debian desktops have no
-`curl`), else `curl`; with neither it prints `curl: not found` and installs nothing. The examples below use
-`curl`: with only `wget`, put `wget -qO-` in place of the `curl` command and its options.
+It works in sh, bash, zsh and fish. It takes `curl` (HTTPS only, TLS 1.2 or later) and `wget` only when
+`curl` is absent (Ubuntu and Debian desktops have no `curl`), never after a `curl` failure; with neither it
+prints `wget: not found` and installs nothing. The examples below use `curl`: with only `wget`, put
+`wget -qO-` in place of `curl` and its options.
 
-To read the script first: `curl -fsSLO https://getcoati.com/install.sh` (or `wget https://getcoati.com/install.sh`), read it, then `sh install.sh`.
+To read the script first: `curl --proto '=https' --tlsv1.2 -fsSLO https://getcoati.com/install.sh` (or `wget https://getcoati.com/install.sh`), read it, then `sh install.sh`.
 
-Set `COATI_VERSION` for a specific release: `curl -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh`.
+Set `COATI_VERSION` for a specific release: `curl --proto '=https' --tlsv1.2 -fsSL https://getcoati.com/install.sh | COATI_VERSION=v0.1.6 sh`.
 To take the script and the program from the same release, fetch the script from that release's tag and pass the same tag:
 
 ```sh
@@ -60,7 +61,7 @@ TAG=v0.1.6
 curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/CARL-Bouvet/coati/$TAG/site/install.sh" | COATI_VERSION=$TAG sh
 ```
 
-Extra arguments go to the program: `curl -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run`
+Extra arguments go to the program: `curl --proto '=https' --tlsv1.2 -fsSL https://getcoati.com/install.sh | sh -s -- --dry-run`
 prints what would change.
 
 ## Add the extension

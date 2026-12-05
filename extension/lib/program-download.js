@@ -6,10 +6,11 @@
 import { api } from "./browser-compat.js";
 
 // A shell command, not text: it stays out of the locales. Pasted as is into sh, bash,
-// zsh and fish (no bare parentheses, which fish reads as a command substitution): wget
-// when installed (Ubuntu and Debian desktops have no curl), else curl, which reports
-// "not found" when neither exists. Behaviour pinned by broker/test/installers.test.ts.
-export const INSTALL_COMMAND = "sh -c 'u=https://getcoati.com/install.sh; wget -qO- $u 2>/dev/null || curl -fsSL $u' | sh"; // i18n-allow: shell command
+// zsh and fish (no bare parentheses, which fish reads as a command substitution): curl
+// first, HTTPS only and TLS 1.2 or later; wget only when curl is absent (Ubuntu and Debian
+// desktops have no curl), never after a curl failure: BusyBox wget checks no certificate.
+// Behaviour pinned by broker/test/installers.test.ts.
+export const INSTALL_COMMAND = "sh -c 'u=https://getcoati.com/install.sh; command -v curl >/dev/null && exec curl --proto =https --tlsv1.2 -fsSL $u; wget -qO- $u' | sh"; // i18n-allow: shell command
 export const RELEASE_DOWNLOAD_BASE = "https://github.com/CARL-Bouvet/coati/releases/latest/download/";
 export const INSTALL_DOC_URL = "https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md#other-systems";
 export const SNAP_DOC_URL = "https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md#flatpak-or-snap";

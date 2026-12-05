@@ -41,11 +41,11 @@
     <section aria-labelledby="title">
       <div class="wrap">
         <h1 id="title">Privacy policy</h1>
-        <p class="note">Last updated 11 November 2026.</p>
+        <p class="note">Last updated 5 December 2026.</p>
         <p>This policy covers the Coati browser extension and its local program, <code>coati-broker</code>, which runs on your computer. Coati has no server of its own. We do not receive any of the data described below, so we cannot sell or share it.</p>
 
         <h2>What the extension handles</h2>
-        <p>Coati reads a page and contacts a model only when you ask a question. In the background, the extension only keeps its connection to the local program open, on your computer. For each question, the following goes to the model you configured:</p>
+        <p>Coati reads a page only when you ask a question. In the background, the extension only keeps its connection to the local program open, on your computer. For each question, the following goes to the model you chose:</p>
         <ul>
           <li>your question;</li>
           <li>the page text or HTML, only when the model asks for it to answer you. Every answer says whether the page was read;</li>
@@ -61,13 +61,27 @@
           <li>When the model searches the web, the queries go to your browser's default search engine, and the result pages the model opens are fetched by your browser and read like the current page.</li>
         </ul>
 
+        <h2>Other requests to online services</h2>
+        <p>Without a question, the local program also contacts the online services you set up, each with its own key and only at that service's address. These requests carry no question, page or conversation:</p>
+        <ul>
+          <li>when the panel opens or comes back to the front, at most every 10 seconds: the model list of the service in use, which also shows whether its key still works, and on OpenRouter the state of your account;</li>
+          <li>when you open the model menu in the panel, the settings or the welcome page, and when you save or test a key: the model lists of the services you set up;</li>
+          <li>after you save a Gemini or OpenRouter key, and when you ask to check the models again: a one-word question to each free model, so that Coati lists only the models that answer. On OpenRouter a model counts as free when all of its prices are zero, and these questions use the account's free requests (50 a day without credit). Gemini publishes no prices, so every listed model is asked: if billing is turned on for the key, these questions are billed;</li>
+          <li>when you sign in to OpenRouter or ChatGPT from Coati, when you sign out of ChatGPT, and when the ChatGPT sign-in needs renewing: the sign-in exchange with that service.</li>
+        </ul>
+
         <h2>What is stored, and where</h2>
         <ul>
           <li>API keys: in the local program's configuration, on your computer. The extension never holds them. The configuration and key files are restricted to your user account (and the computer's administrators).</li>
-          <li>Pairing key, which lets the extension prove itself to the local program: in the browser's session storage (<code>chrome.storage.session</code>) only.</li>
+          <li>Pairing key, which lets the extension prove itself to the local program: drawn again each time the local program starts, kept in a file of the local program restricted to your user account, and in the browser's session storage (<code>chrome.storage.session</code>).</li>
+          <li>For a browser installed as a Snap or a Flatpak, which cannot start a program outside its sandbox: a copy of the local program, a launcher and a copy of the pairing key, in that browser's own folder. The local program does this for each Snap or Flatpak browser of the Chromium family it finds (Chromium and Brave as Snap; Brave, Chrome, Chromium and Edge as Flatpak), whether or not Coati is installed in it. The key copy is replaced at each start and deleted when the program stops. Any program running inside that browser's sandbox can read it. Uninstalling the local program removes these copies.</li>
+          <li>Results of the model check (which models answered): in the local program's configuration, with a hash of the key they were made with, never the key itself.</li>
           <li>Conversation: in the browser's local storage, unencrypted, for 30 days by default. You can change this in the settings, or clear the conversation. No key or other secret is stored there.</li>
         </ul>
         <p>Uninstalling the local program removes the program. Its configuration and keys stay on your computer unless you uninstall with <code>--purge</code> (see the <a href="https://github.com/CARL-Bouvet/coati/blob/main/docs/INSTALL.md#5-uninstall">install guide</a>).</p>
+
+        <h2>The local program's log</h2>
+        <p>The local program keeps a log on your computer: on Linux in your user journal (<code>journalctl --user -u coati-broker</code>), on macOS in <code>~/Library/Logs/Coati/</code>. For each question it records an identifier, the steps (model calls, page reads, searches), the outcome and the duration; for each request to a service, the method, the host and the path of the address; for a failed request, the HTTP status and the error code and type the service gave; for the model check, each model's name and verdict. It never records your questions, the pages, the answers, your keys or the services' error messages.</p>
 
         <h2>What Coati does not do</h2>
         <ul>
@@ -77,7 +91,7 @@
         </ul>
 
         <h2>Third parties</h2>
-        <p>The model provider you choose and your search engine receive what is described above, under their own privacy policies. Free online models may keep what you send them: check the provider's privacy settings before sending anything confidential.</p>
+        <p>The services you set up and your search engine receive what is described above, under their own privacy policies. Free online models may keep what you send them: check the provider's privacy settings before sending anything confidential.</p>
 
         <h2>Source code</h2>
         <p>Coati is open source under AGPL-3.0. Everything on this page can be checked in the <a href="https://github.com/CARL-Bouvet/coati">source code</a> and in its <a href="https://github.com/CARL-Bouvet/coati/blob/main/SECURITY.md">security notes</a>.</p>

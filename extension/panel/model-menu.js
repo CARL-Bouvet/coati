@@ -20,9 +20,12 @@ function button(className, text) {
   return node;
 }
 
-/** The same nodes in the same order are left alone: a re-drawn node would lose the keyboard. */
+/** Only the nodes that came or went are touched: a re-drawn node would lose the keyboard. */
 function sync(parent, nodes) {
-  if (nodes.length !== parent.children.length || nodes.some((node, i) => parent.children[i] !== node)) parent.replaceChildren(...nodes);
+  for (const child of [...parent.children]) if (!nodes.includes(child)) child.remove();
+  nodes.forEach((node, i) => {
+    if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
+  });
 }
 
 /**

@@ -401,7 +401,10 @@ export function parseClientMessage(raw: string): ParseResult {
       return { ok: true, message: { type: "provider.status", id } };
     }
     case "models.list": {
-      return { ok: true, message: { type: "models.list", id } };
+      if (parsed.all !== undefined && parsed.all !== true) {
+        return { ok: false, error: { code: "bad-request", message: "models.list: all must be true", id } };
+      }
+      return { ok: true, message: { type: "models.list", id, ...(parsed.all ? { all: true as const } : {}) } };
     }
     case "model.warmup": {
       return { ok: true, message: { type: "model.warmup", id } };

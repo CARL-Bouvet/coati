@@ -3,7 +3,7 @@
 // fichiers temporaires".
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, statSync, lstatSync, symlinkSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, lstatSync, symlinkSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync } from "node:fs";
@@ -103,6 +103,22 @@ describe("broker-key.json file", () => {
     writeBrokerKeyFile({ dataDir }, generateBrokerKey(), process.pid, new Date().toISOString());
     deleteBrokerKeyFileIfOwned({ dataDir }, process.pid); // matching pid: removed
     expect(existsSync(join(dataDir, "broker-key.json"))).toBe(false);
+  });
+
+  test.skipIf(process.platform === "win32")("deleteBrokerKeyFileIfOwned neither blocks on a FIFO nor reads through a link, and removes neither", () => {
+    const dataDir = makeTmpDir("coati-key-planted-");
+    const path = join(dataDir, "broker-key.json");
+    Bun.spawnSync(["mkfifo", path]);
+    deleteBrokerKeyFileIfOwned({ dataDir }, process.pid);
+    expect(lstatSync(path).isFIFO()).toBe(true);
+    unlinkSync(path);
+    symlinkSync("/dev/zero", path);
+    deleteBrokerKeyFileIfOwned({ dataDir }, process.pid);
+    expect(lstatSync(path).isSymbolicLink()).toBe(true);
+    unlinkSync(path);
+    writeFileSync(path, JSON.stringify({ pid: process.pid, pad: "x".repeat(5000) }));
+    deleteBrokerKeyFileIfOwned({ dataDir }, process.pid); // larger than a key file: not ours
+    expect(existsSync(path)).toBe(true);
   });
 });
 

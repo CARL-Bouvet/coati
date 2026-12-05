@@ -8,7 +8,7 @@ import { readFileSync, existsSync, unlinkSync, chmodSync, lstatSync } from "node
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { hardenDir, atomicWriteFileSync } from "./fs-atomic.ts";
+import { hardenDir, atomicWriteFileSync, readSmallFile } from "./fs-atomic.ts";
 import { FIXED_PORT, type Dirs } from "./config.ts";
 
 export const BROKER_KEY_FILENAME = "broker-key.json";
@@ -109,20 +109,10 @@ export type ReadBrokerKeyResult =
  * `broker-not-running` outcome (docs/PROTOCOL.md), never an exception. */
 export function readBrokerKeyFile(dirs: Pick<Dirs, "dataDir">, alive = isSameAccountProcessAlive): ReadBrokerKeyResult {
   const path = brokerKeyPath(dirs);
-  // Lstat before ever reading — a symlink planted at
-  // this path (see isRegularFileLstat's comment) must never be followed by
-  // the native host, which runs with the caller's own privileges and would
-  // otherwise happily hand back the content of an arbitrary file as if it
-  // were the broker key.
-  if (existsSync(path) && !isRegularFileLstat(path)) {
-    return { ok: false, reason: "broker-not-running" };
-  }
-  let raw: string;
-  try {
-    raw = readFileSync(path, "utf8");
-  } catch {
-    return { ok: false, reason: "broker-not-running" };
-  }
+  // A link planted at this path is never followed and a FIFO never blocks (readSmallFile): the native
+  // host, which runs with the caller's own privileges, must not hand back another file as the key.
+  const raw = readSmallFile(path);
+  if (raw === undefined) return { ok: false, reason: "broker-not-running" };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -169,17 +159,17 @@ export async function readLiveBrokerKey(
 }
 
 /** Deletes broker-key.json on clean shutdown (SIGTERM/SIGINT), but ONLY if
- * the file's own `pid` still matches `pid` — docs/PROTOCOL.md.
+ * the file's own `pid` still matches `pid` — docs/PROTOCOL.md. A link, a FIFO or
+ * an oversized file at that path (a browser sandbox folder) is not read and not removed.
  * Never throws (best-effort — a broker exiting must not crash on this). */
 export function deleteBrokerKeyFileIfOwned(dirs: Pick<Dirs, "dataDir">, pid: number): void {
   const path = brokerKeyPath(dirs);
   try {
-    const raw = readFileSync(path, "utf8");
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (parsed.pid !== pid) return;
+    const raw = readSmallFile(path);
+    if (raw === undefined || (JSON.parse(raw) as Record<string, unknown>).pid !== pid) return;
     unlinkSync(path);
   } catch {
-    // Absent, unreadable, malformed: nothing to clean up.
+    // Malformed: nothing to clean up.
   }
 }
 

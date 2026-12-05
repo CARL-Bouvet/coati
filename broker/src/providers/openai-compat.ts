@@ -36,7 +36,7 @@ import { quotaFailureRemembered, rememberChatFailure, testCodeOf, type Availabil
 import { t, DEFAULT_LANG } from "../messages.ts";
 import { openRouterApiBase } from "../oauth.ts";
 import { loggedFetch } from "../logging.ts";
-import { isChecking, isCheckedModel, isCheckedService, isInsufficientQuotaBody, isZeroQuotaBody, runModelCheck, shortMessage, storeChatFailure, withChecks } from "./model-check.ts";
+import { errorCodes, isChecking, isCheckedModel, isCheckedService, isInsufficientQuotaBody, isZeroQuotaBody, runModelCheck, storeChatFailure, withChecks } from "./model-check.ts";
 import { bundledNotChat, bundledPrice, serviceFor, type CatalogRule, type CatalogSpec } from "../provider-data.ts";
 import type { CatalogModel, OpenRouterAccount } from "../protocol.ts";
 
@@ -228,8 +228,7 @@ async function readCatalog(baseUrl: string, apiKey: string | undefined): Promise
     if (typeof raw.created === "number" && raw.created > 0) entry.created = raw.created;
     const slash = id.indexOf("/");
     if (spec.maker === "id-prefix" && slash > 0) entry.maker = id.slice(0, slash);
-    const rates = spec.price && ratesOf(valueAt(raw, spec.price.prompt), valueAt(raw, spec.price.completion));
-    const known = rates ? { usdPerToken: rates, price: rates.prompt === 0 && rates.completion === 0 ? "free" : "paid" } : spec.price ? undefined : bundledPrice(service?.id, id);
+    const known = spec.price ? priceOf(raw, spec.price) : bundledPrice(service?.id, id);
     if (known) Object.assign(entry, known);
     models.push(entry);
   }
@@ -273,14 +272,27 @@ function fetchCatalog(baseUrl: string, apiKey: string | undefined): Promise<Cata
   return read;
 }
 
+/** A number or a numeric string as a number; NaN for anything else. */
+const numberOf = (v: unknown): number => ((typeof v === "string" && v.trim() !== "") || typeof v === "number" ? Number(v) : NaN);
+
 /** USD-per-token rates (numbers or numeric strings); undefined when either is missing, not a number or
  * negative (a variable price): the price is then unknown, never free. */
 function ratesOf(...values: unknown[]): CatalogModel["usdPerToken"] {
-  const [prompt, completion] = values.map((v) =>
-    (typeof v === "string" && v.trim() !== "") || typeof v === "number" ? Number(v) : NaN,
-  );
+  const [prompt, completion] = values.map(numberOf);
   if (![prompt, completion].every((r) => Number.isFinite(r) && r >= 0)) return undefined;
   return { prompt, completion };
+}
+
+/** What an entry's price object says (the parent of the `prompt` path: `pricing`, with the per-request,
+ * image, web search, cache... fields next to the token rates). Free only when every field of it is
+ * zero; free per token but billed by another field is paid, with no per-token rate to show. */
+function priceOf(raw: RawModel, price: { prompt: string; completion: string }): Pick<CatalogModel, "usdPerToken" | "price"> | undefined {
+  const rates = ratesOf(valueAt(raw, price.prompt), valueAt(raw, price.completion));
+  if (!rates) return undefined;
+  if (rates.prompt || rates.completion) return { usdPerToken: rates, price: "paid" };
+  const fields = valueAt(raw, price.prompt.split(".").slice(0, -1).join("."));
+  const free = Object.values(fields && typeof fields === "object" ? fields : {}).every((v) => numberOf(v) === 0);
+  return free ? { usdPerToken: rates, price: "free" } : { price: "paid" };
 }
 
 /** Gemini answers a bad key with 400 (`API_KEY_INVALID`), not 401. */
@@ -610,7 +622,7 @@ export function* parseSseLine(line: string, state: SseState = {}): Generator<Ans
       // above) — never the raw provider detail used only for the match above.
       throw new ProviderOverloadedError(OPENAI_COMPAT_PROVIDER_OVERLOADED_MESSAGE);
     }
-    throw new ModelUnavailableError(message);
+    throw Object.assign(new ModelUnavailableError(message), { logReason: "stream error" });
   }
 
   if (choice?.finish_reason === "length") state.stop = "length";
@@ -807,7 +819,8 @@ async function* streamChat(
         }
       })();
       const bodyText = await response.text().catch(() => "");
-      console.error(`coati-broker: ${new URL(baseUrl).origin} answered HTTP ${response.status}: ${shortMessage(bodyText, opts.apiKey)}`);
+      const codes = errorCodes(bodyText, opts.apiKey);
+      console.error(`coati-broker: ${new URL(baseUrl).origin} answered HTTP ${response.status}${codes && ` ${codes}`}`);
       storeChatFailure(baseUrl, opts.apiKey, model, response.status, bodyText);
       // An insufficient_quota body is about credit whatever the status, a 401 included.
       if (isInsufficientQuotaBody(bodyText)) {
@@ -829,7 +842,7 @@ async function* streamChat(
       // attached — only ever reclassified when this request actually
       // carried one, so an unrelated 400 mentioning "image" isn't misread.
       if (response.status === 400 && images.length > 0 && /image|vision|multimodal/i.test(bodyText)) {
-        throw new VisionUnsupportedError(`server rejected the attached image: ${bodyText.slice(0, 300)}`);
+        throw Object.assign(new VisionUnsupportedError(`server rejected the attached image: ${bodyText.slice(0, 300)}`), { logReason: "server rejected the attached image" });
       }
       if (response.status === 402) {
         // OpenRouter's "in-flight budget" 402 carries a Retry-After header

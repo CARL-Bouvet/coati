@@ -149,12 +149,14 @@ export function requestSettings() {
 export function requestModels() {
   if (modelsRequestId || status !== "connected") return;
   modelsRequestId = newId();
-  sendClientMessage({ type: "models.list", id: modelsRequestId });
+  sendClientMessage({ type: "models.list", id: modelsRequestId, all: true });
 }
 
-/** A fresh `models` reply, from this page's request or the block's. */
+/** A fresh `models` reply: this page's own, or another page's that read every service (a reply
+ * without `all` leaves out the providers other than the active one). */
 function applyModels(reply) {
   if (reply.id === modelsRequestId) modelsRequestId = null;
+  else if (!reply.all) return;
   modelsReply = reply;
   modelsUnsupported = false;
   renderModelSection({ fromModels: true });

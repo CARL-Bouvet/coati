@@ -23,7 +23,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import pkg from "../../package.json";
 import { BROKER_KEY_FILENAME, deleteBrokerKeyFileIfOwned, readBrokerKeyFile } from "../broker-key.ts";
-import { atomicWriteFileSync } from "../fs-atomic.ts";
+import { atomicWriteFileSync, readSmallFile } from "../fs-atomic.ts";
 import {
   type Action,
   type Cli,
@@ -111,11 +111,9 @@ function inTree<T>(root: string, dir: string, create: boolean, use: (at: (name: 
 
 const lstatIf = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
-/** Atomic write, refused over anything but this user's regular file; false when already up to date. */
+/** Atomic write; a link or a FIFO planted at `path` is replaced, never followed or read. False when already up to date. */
 function writeOwn(path: string, data: string | Buffer, mode: number): boolean {
-  const st = lstatIf(path);
-  if (st && (!st.isFile() || st.uid !== process.getuid?.())) throw new Error(`${path} is not a file of yours`);
-  if (st && typeof data === "string" && (st.mode & 0o777) === mode && readFileSync(path, "utf8") === data) return false;
+  if (typeof data === "string" && ((lstatIf(path)?.mode ?? 0) & 0o777) === mode && readSmallFile(path) === data) return false;
   atomicWriteFileSync(path, data, mode);
   return true;
 }

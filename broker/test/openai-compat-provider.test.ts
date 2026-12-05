@@ -124,9 +124,14 @@ describe("openai-compat SSE line parsing", () => {
     expect([...parseSseLine(": comment")]).toEqual([]);
   });
 
-  test("an in-band error object throws ModelUnavailableError", () => {
+  test("an in-band error object throws ModelUnavailableError: its text for the panel, a fixed reason for the journal", () => {
     const line = `data: ${JSON.stringify({ error: { message: "model not found" } })}`;
     expect(() => [...parseSseLine(line)]).toThrow(ModelUnavailableError);
+    try {
+      [...parseSseLine(line)];
+    } catch (err) {
+      expect(err).toMatchObject({ message: "model not found", logReason: "stream error" });
+    }
   });
 
   test("parseSseStream reassembles a full answer across chunk boundaries", async () => {
@@ -1022,10 +1027,19 @@ describe("openai-compat model check", () => {
       const got = classifyAnswer(...args);
       expect([got.verdict, got.reason]).toEqual([verdict, reason]);
     }
-    const shown = classifyAnswer(429, quota, key).message;
-    expect(shown).toBe("You exceeded your current quota (key ***). Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3-pro");
-    expect(classifyAnswer(503, "x".repeat(500)).message).toHaveLength(200);
-    expect(classifyAnswer(503, "a\nb").message).toBe("a?b");
+  });
+
+  test("the journal keeps the code and type of an answer, never its message, its body or a part of the key", () => {
+    const masked = `{"error":{"message":"Incorrect API key provided: ${key.slice(0, 4)}****${key.slice(-4)}.","type":"invalid_request_error","code":"invalid_api_key"}}`;
+    const echo = `{"detail":[{"type":"missing","loc":["body","model"],"msg":"Field required","input":{"messages":[{"content":"Say OK."}]}}]}`;
+    expect(classifyAnswer(401, masked, key).codes).toBe("code=invalid_api_key type=invalid_request_error");
+    expect(classifyAnswer(422, echo, key).codes).toBe("");
+    expect(classifyAnswer(422, `{"error":{"message":"Say OK.","code":422}}`).codes).toBe("code=422");
+    expect(classifyAnswer(429, quota, key).codes).toBe("code=429");
+    expect(classifyAnswer(503, "x".repeat(500), key).codes).toBe("");
+    // Only an integer or an identifier that does not hold the key is kept.
+    expect(classifyAnswer(400, JSON.stringify({ error: { code: "a\nb", type: `t-${key}` } }), key).codes).toBe("");
+    expect(classifyAnswer(400, JSON.stringify({ error: { code: 1.5, type: "x".repeat(65) } })).codes).toBe("");
   });
 
   describe("against a service", () => {
@@ -1048,13 +1062,13 @@ describe("openai-compat model check", () => {
       }
     };
 
-    test("a failed chat is logged without the key, then its model is hidden for that key only, no extra request", async () => {
+    test("a failed chat is logged by status and code only, then its model is hidden for that key only, no extra request", async () => {
       expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models).toHaveLength(2);
       const log = spyOn(console, "error").mockImplementation(() => {});
       expect(await chat(key)).toBeInstanceOf(ModelMissingError);
       const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => !l.includes(": outgoing "));
       log.mockRestore();
-      expect(lines).toEqual([`coati-broker: https://generativelanguage.googleapis.com answered HTTP 404: This model models/gem-a is no longer available to new users.`]);
+      expect(lines).toEqual([`coati-broker: https://generativelanguage.googleapis.com answered HTTP 404 code=404`]);
       expect(urls.filter((u) => u.startsWith("POST"))).toHaveLength(1);
       expect(await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).toEqual({ models: [{ id: "gem-b" }], unavailable: 1, checkable: true });
       expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: "AIza-other" })).models.map((m) => m.id)).toEqual(["gem-a", "gem-b"]);
@@ -1069,12 +1083,34 @@ describe("openai-compat model check", () => {
       expect((await openaiCompatProvider.listCatalog!({ baseUrl: base, apiKey: key })).models).toHaveLength(2);
     });
 
+    test("a check line holds the status and the answer's code and type, and a model id cannot forge a journal line", async () => {
+      const openRouter = "https://openrouter.ai/api/v1";
+      __setFetchImplForTests((async (url: string) =>
+        String(url).endsWith("/chat/completions")
+          ? new Response(`{"error":{"message":"echoed input","code":"model_not_found","type":"invalid_request_error"}}`, { status: 404 })
+          : Response.json({ data: [{ id: "m/free\ncoati-broker: grant via=forged", pricing: { prompt: "0", completion: "0" } }] })) as unknown as typeof fetch);
+      const log = spyOn(console, "error").mockImplementation(() => {});
+      ensureModelCheck({ baseUrl: openRouter, apiKey: "sk-or-v1-x" }, true);
+      while (isChecking(openRouter)) await Bun.sleep(5);
+      const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes(": HTTP "));
+      log.mockRestore();
+      expect(lines).toEqual(["coati-broker: model check https://openrouter.ai m/free?coati-broker: grant via=forged: HTTP 404 hidden unavailable code=model_not_found type=invalid_request_error"]);
+    });
+
     test("a check asks only a model that costs nothing: on a free-tier service, priced free or unpriced while the service publishes no prices", async () => {
       const openRouter = "https://openrouter.ai/api/v1";
       const openAi = "https://api.openai.com/v1";
-      const priced = (prompt: string) => ({ pricing: { prompt, completion: prompt } });
+      const priced = (prompt: string, others: Record<string, string> = {}) => ({ pricing: { prompt, completion: prompt, ...others } });
       const lists: Record<string, unknown> = {
-        [`${openRouter}/models`]: { data: [{ id: "m/free:free", ...priced("0") }, { id: "m/paid", ...priced("0.000001") }, { id: "m/unpriced" }] },
+        [`${openRouter}/models`]: {
+          data: [
+            { id: "m/free:free", ...priced("0") },
+            { id: "m/all-zero", ...priced("0", { request: "0", image: "0", web_search: "0" }) },
+            { id: "m/per-request", ...priced("0", { request: "0.001" }) },
+            { id: "m/paid", ...priced("0.000001") },
+            { id: "m/unpriced" },
+          ],
+        },
         [`${openAi}/models`]: { data: [{ id: "gpt-4o" }, { id: "gpt-not-in-the-prices" }] },
         "https://api.mistral.ai/v1/models": { data: [{ id: "labs-leanstral-1-5-1" }] },
         "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000": list,
@@ -1102,7 +1138,7 @@ describe("openai-compat model check", () => {
         while (isChecking(baseUrl)) await Bun.sleep(5);
       }
       log.mockRestore();
-      expect(asked.sort()).toEqual(["generativelanguage.googleapis.com gem-a", "generativelanguage.googleapis.com gem-b", "openrouter.ai m/free:free"]);
+      expect(asked.sort()).toEqual(["generativelanguage.googleapis.com gem-a", "generativelanguage.googleapis.com gem-b", "openrouter.ai m/all-zero", "openrouter.ai m/free:free"]);
       // A refusal of a chat on a model the check may not ask is not stored either.
       await openaiCompatProvider.listCatalog!({ baseUrl: openAi, apiKey: "sk-x" });
       refuse = true;

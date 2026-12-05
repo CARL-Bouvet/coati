@@ -511,6 +511,7 @@ describe("settings.test", () => {
               { id: "maker-c/router", pricing: { prompt: "-1", completion: "-1" } },
               { id: "maker-d/painter", architecture: { output_modalities: ["image"] } },
               { id: "maker-e/odd", pricing: { prompt: "0", completion: "n/a" } },
+              { id: "maker-f/per-request", pricing: { prompt: "0", completion: "0", request: "0.01", image: "0" } },
             ],
           })) as unknown as typeof fetch);
     __setClaudeApiFetch((async () =>
@@ -521,13 +522,15 @@ describe("settings.test", () => {
     await nextMessage(ws);
     ws.send(JSON.stringify({ type: "settings.set", id: "cat1", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1", model: "maker-a/model-1:free" }));
     const openRouter = (await nextMessage(ws)) as SettingsMessage;
-    expect(openRouter.models).toEqual(["maker-a/model-1:free", "maker-b/model-2", "maker-c/router", "maker-e/odd"]);
+    expect(openRouter.models).toEqual(["maker-a/model-1:free", "maker-b/model-2", "maker-c/router", "maker-e/odd", "maker-f/per-request"]);
     expect(openRouter.catalog).toEqual([
       { id: "maker-a/model-1:free", name: "Maker A: Model 1 (free)", maker: "maker-a", created: 1760000000, price: "free", usdPerToken: { prompt: 0, completion: 0 } },
       { id: "maker-b/model-2", maker: "maker-b", created: 1750000000, price: "paid", usdPerToken: { prompt: 0.000001, completion: 0 } },
       // A negative (variable) or non-numeric rate: price unknown, never free.
       { id: "maker-c/router", maker: "maker-c" },
       { id: "maker-e/odd", maker: "maker-e" },
+      // Zero per token but billed per request: paid, with no per-token rate.
+      { id: "maker-f/per-request", maker: "maker-f", price: "paid" },
     ]);
     expect(openRouter.catalogHidden).toEqual({ notChat: 1 });
     ws.send(JSON.stringify({ type: "settings.test", id: "cat1t", provider: "openai-compat", baseUrl: "https://openrouter.ai/api/v1" }));
@@ -684,10 +687,10 @@ describe("settings.test — model check", () => {
     log.mockRestore();
     const origin = "coati-broker: model check https://generativelanguage.googleapis.com";
     expect(lines[0]).toBe(`${origin}: started, 7 models`);
-    expect(lines).toContain(`${origin} gem-quota: HTTP 429 hidden no-plan: quota for key ***, limit: 0, model: x`);
-    expect(lines).toContain(`${origin} gem-busy: HTTP 503 kept busy: high demand`);
+    expect(lines).toContain(`${origin} gem-quota: HTTP 429 hidden no-plan code=429`);
+    expect(lines).toContain(`${origin} gem-busy: HTTP 503 kept busy code=503`);
     expect(lines).toContain(`${origin} gem-ok: HTTP 200 available -`);
-    expect(lines).toContain(`${origin} gem-inband: HTTP 200/429 hidden no-plan: limit: 0`);
+    expect(lines).toContain(`${origin} gem-inband: HTTP 200/429 hidden no-plan code=429`);
     expect(lines.at(-1)).toMatch(new RegExp(`^${origin}: done in \\d+\\.\\d s, 1 available, 2 kept, 4 hidden$`));
     expect(lines.join("\n")).not.toContain(key);
 
@@ -1417,7 +1420,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     st = await begin({ service: "openrouter" });
     await failed(`code=CODE-SECRET&state=${st}&client_id=${CLIENT}`, "pending attempt is for the other service", "invalid");
     st = await begin();
-    await failed(`error=access_denied&error_description=user%20said%20no&state=${st}`, "callback error=access_denied (user said no)", "denied");
+    await failed(`error=access_denied&error_description=user%20said%20no&state=${st}`, "callback error=access_denied", "denied");
     st = await begin();
     await failed(`error=server_error&state=${st}`, "callback error=server_error", "invalid");
     st = await begin();
@@ -1431,7 +1434,7 @@ describe("oauth.start chatgpt + /auth/callback", () => {
     // The exchange is refused: OpenAI's own words come back with the code and verifier masked, and the issued id is kept.
     fake.tokenReply = (form) => ({ status: 400, body: { error: "invalid_grant", error_reason: "code_spent", error_description: `code ${form.get("code")} verifier ${form.get("code_verifier")} spent` } });
     st = await begin();
-    await failed(`code=CODE-SECRET&state=${st}&client_id=${CLIENT}`, "code exchange rejected (400 invalid_grant: code_spent: code [redacted] verifier [redacted] spent)", "refused");
+    await failed(`code=CODE-SECRET&state=${st}&client_id=${CLIENT}`, "code exchange rejected (400 invalid_grant: code_spent)", "refused");
     secrets.push(calls.tokens[0]!.get("code_verifier")!);
     expect(calls.tokens[0]!.get("code")).toBe("CODE-SECRET");
     expect(await start(ws).then((u) => u.searchParams.get("client_id"))).toBe(CLIENT);

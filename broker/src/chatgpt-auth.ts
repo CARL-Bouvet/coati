@@ -264,8 +264,8 @@ export async function exchangeCode(a: { clientId: string; code: string; verifier
       state = { ...current(), clientId: a.clientId };
       save();
     }
-    // Only OpenAI's non-secret `error`, `error_reason` and `error_description`, with this attempt's secrets masked, cut to 200.
-    const text = [error ?? (status === 200 ? "no tokens" : undefined), str(json.error_reason), str(json.error_description)].filter(Boolean).join(": ");
+    // Only OpenAI's `error` and `error_reason` codes, with this attempt's secrets masked; never its free text.
+    const text = [error ?? (status === 200 ? "no tokens" : undefined), str(json.error_reason)].filter(Boolean).join(": ");
     const detail = sanitizeLogValue([a.code, a.verifier].reduce((t, secret) => t.split(secret).join("[redacted]"), text));
     throw new ChatGptAuthError(`code exchange rejected (${status}${detail ? ` ${detail}` : ""})`, "refused");
   }

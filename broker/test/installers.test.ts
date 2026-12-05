@@ -381,6 +381,12 @@ describe("apply against a throwaway prefix", () => {
     for (const w of written) expect(removed).toContain(w);
   });
 
+  test("planUninstall stops the program before it unlinks the sandboxes", () => {
+    const sandboxes = [{ root: "/h", dir: "snap/chromium/common", create: false }];
+    const order = kinds(planUninstall({ os: "linux", home: "/h", system: false, service: true, purge: false, configDir: "c", dataDir: "d", sandboxes }));
+    expect(order.filter((k) => k !== "remove")).toEqual(["run:systemctl", "run:systemctl", "stop-broker", "sandbox"]);
+  });
+
   test("serve-time sync: detected browser gets a manifest, identical is untouched, a live foreign path is kept", () => {
     // Linux paths below; syncUserManifests uses the host OS.
     if (process.platform !== "linux" || process.getuid?.() === 0) return;
@@ -442,11 +448,11 @@ describe("site/install.sh", () => {
   // The command the welcome page shows, typed as is into each installed shell. PATH holds only
   // `sh` and the fake tools: they print a one-line script instead of downloading.
   const shells = ["sh", "bash", "zsh", "fish"].flatMap((s) => Bun.which(s) ?? []);
-  const typeCommand = (shell: string, tools: string[]) => {
+  const typeCommand = (shell: string, tools: string[], curlFails = false) => {
     const bin = mkdtempSync(join(tmpdir(), "coati-path-"));
     try {
       symlinkSync(Bun.which("sh")!, join(bin, "sh"));
-      for (const t of tools) writeFileSync(join(bin, t), `#!/bin/sh\necho "echo OK_${t} $*"\n`, { mode: 0o755 });
+      for (const t of tools) writeFileSync(join(bin, t), t === "curl" && curlFails ? "#!/bin/sh\nexit 22\n" : `#!/bin/sh\necho "echo OK_${t} $*"\n`, { mode: 0o755 });
       const run = Bun.spawnSync([shell, "-c", INSTALL_COMMAND], { env: { PATH: bin, HOME: bin } });
       return { out: run.stdout.toString(), err: run.stderr.toString() };
     } finally {
@@ -454,14 +460,16 @@ describe("site/install.sh", () => {
     }
   };
 
-  test.skipIf(process.platform === "win32")("INSTALL_COMMAND takes wget, else curl, else says so (sh, bash, zsh, fish when installed)", () => {
+  test.skipIf(process.platform === "win32")("INSTALL_COMMAND takes curl over HTTPS, wget only without curl, else says so (sh, bash, zsh, fish when installed)", () => {
     const url = "https://getcoati.com/install.sh";
+    const curl = `OK_curl --proto =https --tlsv1.2 -fsSL ${url}\n`;
     for (const shell of shells) {
       expect(typeCommand(shell, ["wget"]).out).toBe(`OK_wget -qO- ${url}\n`);
       const curlOnly = typeCommand(shell, ["curl"]);
-      expect(curlOnly.out).toBe(`OK_curl -fsSL ${url}\n`);
+      expect(curlOnly.out).toBe(curl);
       expect(curlOnly.err).toBe(""); // no "wget: not found" before a good install
-      expect(typeCommand(shell, ["wget", "curl"]).out).toBe(`OK_wget -qO- ${url}\n`);
+      expect(typeCommand(shell, ["wget", "curl"]).out).toBe(curl);
+      expect(typeCommand(shell, ["wget", "curl"], true).out).toBe(""); // a curl failure never reaches wget
       const none = typeCommand(shell, []);
       expect(none.out).toBe("");
       expect(none.err).toContain("not found");
@@ -548,6 +556,16 @@ describe("Snap and Flatpak browsers", () => {
       removeKeyMirrors(process.pid);
       expect(existsSync(join(snap, "coati/broker-key.json"))).toBe(false);
       expect(existsSync(join(flat, "coati/broker-key.json"))).toBe(false);
+
+      // A FIFO or a link to a device planted at a mirror's key path: neither blocks nor is read; removal
+      // leaves it alone, the next write replaces it.
+      Bun.spawnSync(["mkfifo", join(snap, "coati/broker-key.json")]);
+      symlinkSync("/dev/zero", join(flat, "coati/broker-key.json"));
+      removeKeyMirrors(process.pid);
+      expect(lstatSync(join(snap, "coati/broker-key.json")).isFIFO()).toBe(true);
+      expect(lstatSync(join(flat, "coati/broker-key.json")).isSymbolicLink()).toBe(true);
+      link();
+      for (const s of [snap, flat]) expect(lstatSync(join(s, "coati/broker-key.json")).isFile()).toBe(true);
 
       // S/coati swapped for a symlink: that browser is skipped, nothing goes through it.
       const elsewhere = join(top, "elsewhere");

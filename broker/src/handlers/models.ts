@@ -2,12 +2,14 @@
 // "Host capacity + fit classification". Split out of
 // server.ts.
 //
-// Builds the payload for a `models` reply: queries every configured source
+// Builds the payload for a `models` reply: queries the configured sources
 // independently (each failure is isolated, reported in `sources`) and returns
 // the flat list of usable models, plus each online service's own catalog
-// (`services`). Every online service is listed once, in parallel; the flat
+// (`services`). The online services are read once, in parallel; the flat
 // entries of claude-api, chatgpt and a loopback openai-compat come from that
-// same read. Sources:
+// same read. Without `all` only the active service is read (the others stay
+// in `services`, bare) and sources 2 and 3 cover the active provider alone, so
+// a service the user left receives no request. Sources:
 //   1. Ollama — always queried, regardless of the active provider.
 //   2. openai-compat — if config.baseUrl is loopback, its listed models; if
 //      remote with a stored key and a remembered model, one static entry.
@@ -27,8 +29,8 @@ import { readService } from "./settings.ts";
 
 /** The online services set up, active or not, in this order: claude-api with a key, chatgpt signed in,
  * the openai-compat addresses with a stored key or on this machine. Each one's list is read once, all at
- * the same time; a failure stays in that service's `error`. */
-async function buildServices(config: CoatiConfig): Promise<ModelsService[]> {
+ * the same time (the active one alone unless `all`); a failure stays in that service's `error`. */
+async function buildServices(config: CoatiConfig, all: boolean): Promise<ModelsService[]> {
   const active = config.provider ?? DEFAULT_CONFIG.provider!;
   const addresses = [...new Set([...(config.compatServices ?? []).map((svc) => svc.baseUrl), config.baseUrl])];
   const wanted: Array<Pick<ModelsService, "provider" | "baseUrl" | "model" | "active">> = [
@@ -51,25 +53,27 @@ async function buildServices(config: CoatiConfig): Promise<ModelsService[]> {
       const provider = getProvider(service.provider);
       const opts = { baseUrl: service.baseUrl, apiKey: resolveApiKey({ ...config, baseUrl: service.baseUrl }, service.provider) };
       if (service.provider !== "openai-compat" && !(await provider?.isAvailable(opts).then((r) => r.available, () => false))) return undefined;
-      return { ...service, ...(model ? { model } : {}), ...(await readService(provider, service.provider, opts)) };
+      const listed = { ...service, ...(model ? { model } : {}) };
+      return all || service.active ? { ...listed, ...(await readService(provider, service.provider, opts)) } : listed;
     }),
   );
   return read.filter((service): service is ModelsService => service !== undefined);
 }
 
-export async function buildModelsPayload(config: CoatiConfig): Promise<{
+export async function buildModelsPayload(config: CoatiConfig, all = false): Promise<{
   current: { provider: ProviderId; model: string | undefined };
   entries: ModelEntry[];
   sources: ModelSource[];
   host: HostCapacity | null;
   services?: ModelsService[];
+  all?: true;
 }> {
   const currentProvider = config.provider ?? DEFAULT_CONFIG.provider!;
   const entries: ModelEntry[] = [];
   const sources: ModelSource[] = [];
   let currentModel = config.model;
   // Started now, so the services answer while Ollama does.
-  const servicesRead = buildServices(config).catch(() => [] as ModelsService[]);
+  const servicesRead = buildServices(config, all).catch(() => [] as ModelsService[]);
 
   // --- Source 1: Ollama — always queried -----------------------------------
   try {
@@ -101,7 +105,7 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
   }
 
   // --- Source 2: openai-compat ---------------------------------------------
-  if (config.baseUrl) {
+  if (config.baseUrl && (all || currentProvider === "openai-compat")) {
     if (isLoopbackHost(config.baseUrl)) {
       const listed = (await servicesRead).find((s) => s.provider === "openai-compat" && s.baseUrl === config.baseUrl);
       if (!listed || listed.error) {
@@ -133,7 +137,7 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
 
   // --- Sources 3+: claude-api and loaded module providers ------------------
   for (const p of getProviders()) {
-    if (p.id === "ollama" || p.id === "openai-compat") continue;
+    if (p.id === "ollama" || p.id === "openai-compat" || (!all && p.id !== currentProvider)) continue;
     const pOpts = {
       ollamaUrl: config.ollamaUrl,
       apiKey: resolveApiKey(config, p.id as ProviderId),
@@ -203,5 +207,6 @@ export async function buildModelsPayload(config: CoatiConfig): Promise<{
     sources,
     host,
     ...(services.length ? { services } : {}),
+    ...(all ? { all: true as const } : {}),
   };
 }

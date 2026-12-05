@@ -251,12 +251,13 @@ export interface ProviderStatusMessage {
   id: string;
 }
 
-// "Available models list". Lists all usable
-// models from every configured source, regardless of the active provider.
-// Builds the UI; this message only provides the data.
+// "Available models list". Lists the usable models: Ollama's and the active
+// service's, plus every other configured service with `all`.
 export interface ModelsListMessage {
   type: "models.list";
   id: string;
+  /** Read every configured online service, not only the active one. */
+  all?: true;
 }
 
 // "Model warm-up". Asks the broker to

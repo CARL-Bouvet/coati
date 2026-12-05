@@ -22,9 +22,11 @@ import {
   constants,
   existsSync,
   fchmodSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
+  readSync,
   renameSync,
   unlinkSync,
   writeSync,
@@ -94,6 +96,30 @@ export function atomicWriteFileSync(path: string, data: string | Buffer, mode: n
     closeSync(fd);
   }
   renameSync(tmpPath, path);
+}
+
+/** Largest file `readSmallFile` returns; the key file, the launcher and the manifest are all under 1 KiB. */
+const SMALL_FILE_MAX = 4096;
+
+/**
+ * The text of a small regular file at a path someone else may have planted (a browser sandbox folder).
+ * Opened `O_NOFOLLOW|O_NONBLOCK`, so a link is not followed and a FIFO does not block; judged on the
+ * descriptor; read at most SMALL_FILE_MAX bytes. `undefined` for a link, a FIFO, a device, a directory, a
+ * larger file, an absent or an unreadable path: not our content.
+ */
+export function readSmallFile(path: string): string | undefined {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    if (!fstatSync(fd).isFile()) return undefined;
+    const buf = Buffer.alloc(SMALL_FILE_MAX + 1);
+    const length = readSync(fd, buf, 0, buf.length, 0);
+    return length > SMALL_FILE_MAX ? undefined : buf.toString("utf8", 0, length);
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 /** True iff `path` exists (any type) — thin wrapper so callers don't import

@@ -412,8 +412,11 @@ export interface ModelsMessage {
   sources: ModelSource[];
   /** Machine capacity. null when host.ts fails. */
   host: HostCapacity | null;
-  /** Every configured online service other than Ollama, active or not. Absent when none. */
+  /** Every configured online service other than Ollama, active or not. Absent when none. Without
+   * `all`, only the active one carries its facts. */
   services?: ModelsService[];
+  /** Present when the request asked for every service: a full reply. */
+  all?: true;
 }
 
 // Result of a `model.warmup` request.

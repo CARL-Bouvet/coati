@@ -477,10 +477,7 @@ export function planUninstall(o: UninstallOpts): Action[] {
     rm(unit);
     if (o.service && !o.system) run(["systemctl", "--user", "daemon-reload"]);
     if (o.system) SYSTEM_NMH.forEach(([, dir]) => rm(p.join(dir, HOST_NAME + ".json")));
-    else {
-      BROWSERS.linux.forEach(([, , config, nmh]) => rm(p.join(r, nmh ?? config + "/NativeMessagingHosts", HOST_NAME + ".json")));
-      o.sandboxes?.forEach((s) => acts.push({ kind: "sandbox", ...s }));
-    }
+    else BROWSERS.linux.forEach(([, , config, nmh]) => rm(p.join(r, nmh ?? config + "/NativeMessagingHosts", HOST_NAME + ".json")));
   } else if (o.os === "darwin") {
     const plist = p.join(r, "Library", "LaunchAgents", HOST_NAME + ".plist");
     if (o.service) run(["launchctl", "bootout", `gui/${o.uid ?? 501}`, plist]);
@@ -497,6 +494,8 @@ export function planUninstall(o: UninstallOpts): Action[] {
     for (const family of ["chromium", "firefox"]) rm(p.join(p.dirname(exe!), "native-host", `${HOST_NAME}.${family}.json`));
   }
   if (!o.system && !o.prefix) acts.push({ kind: "stop-broker", dataDir: o.dataDir, port: FIXED_PORT });
+  // Once the program is stopped: a running one links the sandboxes again.
+  o.sandboxes?.forEach((s) => acts.push({ kind: "sandbox", ...s }));
   if (exe && selfDeletes(o, exe)) {
     // A running exe cannot delete itself: a detached script does it once this process has exited.
     const dir = p.dirname(exe);

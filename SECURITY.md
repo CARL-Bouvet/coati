@@ -23,6 +23,10 @@ extension a key drawn fresh each time the broker starts (file mode 0600). The ke
 the connection: both sides prove they hold it with a mutual challenge (`docs/PROTOCOL.md`,
 "Handshake `v: 2`"). The broker ignores anything from a connection that has not made the proof,
 and allows 16 unproven connections at once. The extension keeps the key in session storage only.
+A browser installed as a Snap or a Flatpak cannot start the native host outside its sandbox: the
+broker copies itself, a launcher, the manifest and the key (0600, in a 0700 folder) into the folder
+of each Chromium-family Snap or Flatpak browser it finds, rewrites the key copy at each start and
+deletes it when it stops. No Flatpak permission is changed.
 
 **Local program.**
 - Listens on `127.0.0.1` only. A request with the wrong `Host`, or with a missing or foreign
@@ -78,6 +82,16 @@ and allows 16 unproven connections at once. The extension keeps the key in sessi
   they stay on your machine; with an online provider they go to that provider.
 - Search queries go to your browser's default search engine. Opened result pages are fetched by
   your browser.
+- Without a question, the broker sends an online service you set up only requests that list its
+  models or test its key, with that service's key: for the service in use when the panel opens or
+  comes back to the front (at most every 10 s), for every service you set up when the model menu,
+  Settings or the welcome page opens. After a Gemini or OpenRouter key is saved, and on « Check the
+  models again », it asks each free model a one-word question (OpenRouter: every price field at
+  zero; Gemini, which publishes no prices: every listed model).
+- The broker's log (Linux: your user journal; macOS: `~/Library/Logs/Coati/`) records outcomes,
+  durations, the method, host and path of each request to a service, HTTP statuses with the
+  service's error code and type, and the model check's verdicts. It never records questions, page
+  content, answers, keys or the services' error messages.
 - Before dev-level HTML goes to an online model, Coati warns if it finds API keys, card numbers
   or IBANs. It never masks anything.
 - No telemetry, no analytics, no server of ours. The extension page may only connect to the local
@@ -108,8 +122,14 @@ and allows 16 unproven connections at once. The extension keeps the key in sessi
   Administrators); Coati does not re-check it afterwards. Moving the profile or editing
   permissions by hand can expose the key.
 - Traffic between the extension and the broker is `ws://`, readable only by your user or root.
-- Legacy pairing (Flatpak/Snap browsers) is off by default. When on, the secret is permanent and
-  readable by any program of your account (`docs/INSTALL.md` explains how to renew it).
+- The key copy in a Snap or Flatpak browser's folder can be read by anything running inside that
+  browser's sandbox, which can then pass the handshake as the extension does. The copy goes to
+  every Chromium-family Snap or Flatpak browser found, whether or not Coati is installed in it.
+- Legacy pairing is off by default, a last resort for a browser the broker cannot link. When on,
+  the secret is permanent and readable by any program of your account (`docs/INSTALL.md` explains
+  how to renew it).
+- With billing turned on for a Gemini key, the model check is billed: Gemini publishes no prices,
+  so every listed model gets its one-word question at each key save or check.
 - Release executables carry no Apple/Microsoft signature. `SHA256SUMS` checks integrity only
   (`docs/INSTALL.md`). Releases are built by CI with actions pinned by commit and a frozen
   lockfile.

@@ -16,8 +16,8 @@ export type CheckReason = "no-plan" | "limited" | "unavailable" | "not-chat" | "
 export interface CheckClass {
   verdict: "available" | "kept" | "hidden";
   reason?: CheckReason;
-  /** The provider's own short message, sanitized, never the key. */
-  message: string;
+  /** The answer's `error.code` / `error.type`, for the journal (errorCodes). */
+  codes: string;
 }
 export interface CheckRecord {
   verdict: "kept" | "hidden";
@@ -33,7 +33,6 @@ interface CheckEntry {
 const CHECK_TIMEOUT_MS = 20_000;
 const CHECK_CONCURRENCY = 6;
 const FIRST_EVENT_MAX_BYTES = 8192;
-const MESSAGE_MAX = 200;
 const FILE = "model-checks.json";
 
 /** A zero quota (Gemini's free plan on a model outside it): no wait will lift it. */
@@ -58,26 +57,33 @@ function firstError(bodyText: string): Record<string, unknown> | undefined {
   }
 }
 
-/** The provider's own short message: `error.message` of its JSON body, else the raw text; control
- * characters replaced, the key replaced by `***`, at most 200 characters. */
-export function shortMessage(bodyText: string, apiKey: string | undefined): string {
-  const text = firstError(bodyText)?.message;
-  const message = typeof text === "string" ? text : bodyText;
+const IDENTIFIER = /^[\w.:-]{1,64}$/;
+
+/** All the journal keeps of a failed provider call besides its HTTP status: `error.code` and `error.type`
+ * of the body (`code=… type=…`), each an integer or an identifier-shaped string that is not a part of the
+ * key. Never the message nor the raw body: they can echo the key (masked or not) or the request. */
+export function errorCodes(bodyText: string, apiKey: string | undefined): string {
+  const error = firstError(bodyText);
   const key = apiKey?.trim();
-  return sanitizeLogValue(key ? message.replaceAll(key, "***") : message).slice(0, MESSAGE_MAX);
+  const shown = (field: "code" | "type"): string => {
+    const value = error?.[field];
+    const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : typeof value === "string" && IDENTIFIER.test(value) ? sanitizeLogValue(value) : "";
+    return text && !(key && (text.includes(key) || key.includes(text))) ? `${field}=${text}` : "";
+  };
+  return [shown("code"), shown("type")].filter(Boolean).join(" ");
 }
 
 /** What an answer to the check request says of the model; `status` is "timeout" or "network" when
  * there was no answer. */
 export function classifyAnswer(status: number | "timeout" | "network", body = "", apiKey?: string): CheckClass {
-  if (typeof status === "string") return { verdict: "kept", reason: "busy", message: "" };
-  const message = shortMessage(body, apiKey);
-  if (status >= 200 && status < 300) return { verdict: "available", message };
-  if (status === 402 || isInsufficientQuotaBody(body) || (status === 429 && isZeroQuotaBody(body))) return { verdict: "hidden", reason: "no-plan", message };
-  if (status === 429) return { verdict: "kept", reason: "limited", message };
-  if (status === 401 || status === 403 || status === 404) return { verdict: "hidden", reason: "unavailable", message };
-  if (status >= 400 && status < 500) return { verdict: "hidden", reason: "not-chat", message };
-  return { verdict: "kept", reason: "busy", message };
+  if (typeof status === "string") return { verdict: "kept", reason: "busy", codes: "" };
+  const codes = errorCodes(body, apiKey);
+  if (status >= 200 && status < 300) return { verdict: "available", codes };
+  if (status === 402 || isInsufficientQuotaBody(body) || (status === 429 && isZeroQuotaBody(body))) return { verdict: "hidden", reason: "no-plan", codes };
+  if (status === 429) return { verdict: "kept", reason: "limited", codes };
+  if (status === 401 || status === 403 || status === 404) return { verdict: "hidden", reason: "unavailable", codes };
+  if (status >= 400 && status < 500) return { verdict: "hidden", reason: "not-chat", codes };
+  return { verdict: "kept", reason: "busy", codes };
 }
 
 const hashOf = (apiKey: string): string => createHash("sha256").update(apiKey.trim()).digest("hex");
@@ -276,7 +282,7 @@ export function runModelCheck(
         const { status, answer } = await askModel(fetchFn, requestBase, apiKey, id);
         count[answer.verdict]++;
         if (answer.verdict !== "available") result[id] = { verdict: answer.verdict, reason: answer.reason! } as CheckRecord;
-        console.error(`coati-broker: model check ${origin} ${id}: HTTP ${status} ${answer.verdict} ${answer.reason ?? "-"}${answer.message ? `: ${answer.message}` : ""}`);
+        console.error(`coati-broker: model check ${origin} ${sanitizeLogValue(id)}: HTTP ${status} ${answer.verdict} ${answer.reason ?? "-"}${answer.codes && ` ${answer.codes}`}`);
       }
     };
     await Promise.all(Array.from({ length: CHECK_CONCURRENCY }, worker));

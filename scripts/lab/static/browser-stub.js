@@ -165,6 +165,31 @@
     return Object.assign({ type: "prompts", items: promptsStore.slice() }, extra || {});
   }
 
+  // The broker's `models` reply: without `all`, Ollama and the active provider only, the other
+  // services bare.
+  function modelsReplyFor(payload) {
+    var reply = Object.assign({ type: "models", id: payload.id, host: null }, fixture.models);
+    if (fixture.echoSettingsSet && settingsStore && settingsStore.provider) {
+      reply.current = { provider: settingsStore.provider, model: settingsStore.model || null };
+    }
+    if (payload.all) {
+      reply.all = true;
+      return reply;
+    }
+    var active = reply.current && reply.current.provider;
+    reply.entries = (reply.entries || []).filter(function (entry) { return entry.provider === "ollama" || entry.provider === active; });
+    if (reply.services) {
+      reply.services = reply.services.map(function (service) {
+        if (service.active) return service;
+        var bare = { provider: service.provider };
+        if (service.baseUrl) bare.baseUrl = service.baseUrl;
+        if (service.model) bare.model = service.model;
+        return bare;
+      });
+    }
+    return reply;
+  }
+
   function prefsReply() {
     return { type: "prefs", sites: JSON.parse(JSON.stringify(prefsStore)) };
   }
@@ -357,11 +382,7 @@
         // settings.set, so a pick in the menu moves the checkmark.
         // `modelsDelayMs`: holds the reply, to show the "loading" state.
         setTimeout(function () {
-          var reply = Object.assign({ type: "models", id: payload.id, host: null }, fixture.models);
-          if (fixture.echoSettingsSet && settingsStore && settingsStore.provider) {
-            reply.current = { provider: settingsStore.provider, model: settingsStore.model || null };
-          }
-          dispatchToListeners({ type: "coati:broker-message", message: reply });
+          dispatchToListeners({ type: "coati:broker-message", message: modelsReplyFor(payload) });
         }, fixture.modelsDelayMs || 0);
       } else if (payload.type === "models.list" && fixture.modelsUnsupported) {
         // Simulates an older local program, which

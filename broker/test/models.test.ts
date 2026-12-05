@@ -379,6 +379,36 @@ describe("models.list — claude-api offers only what the API returns", () => {
     ws.close();
   });
 
+  test("an inactive claude-api is not asked without `all`; Ollama always is", async () => {
+    __setOllamaFetch(makeFakeOllamaFetch({ tags: [{ name: "llama-x", digest: "sha256:a", size: 2_000_000_000 }], show: {} }));
+    let asked = 0;
+    __setClaudeApiFetch((async () => {
+      asked++;
+      return new Response(JSON.stringify({ data: [{ id: "claude-sonnet-x" }] }), { status: 200 });
+    }) as unknown as typeof fetch);
+    const server = boot({ provider: "ollama", model: "llama-x", apiKeys: { "claude-api": "sk-ant-k" }, lastModels: { "claude-api": "claude-sonnet-x" } });
+    const ws = await connectAndAuth(server);
+
+    ws.send(JSON.stringify({ type: "models.list", id: "ia1" }));
+    const partial = (await nextMessage(ws)) as ModelsMessage;
+    expect(asked).toBe(0);
+    expect(partial.all).toBeUndefined();
+    expect(partial.services).toEqual([{ provider: "claude-api", model: "claude-sonnet-x" }]);
+    expect(partial.entries.map((e) => e.provider)).toEqual(["ollama"]);
+    expect(partial.sources).toEqual([{ provider: "ollama", state: "ok" }]);
+
+    ws.send(JSON.stringify({ type: "models.list", id: "ia2", all: true }));
+    const full = (await nextMessage(ws)) as ModelsMessage;
+    expect(asked).toBe(1);
+    expect(full.all).toBe(true);
+    expect(full.services![0]!.catalog).toEqual([{ id: "claude-sonnet-x" }]);
+    expect(full.entries.map((e) => e.provider)).toEqual(["ollama", "claude-api"]);
+
+    ws.send(JSON.stringify({ type: "models.list", id: "ia3", all: false }));
+    expect(await nextMessage(ws)).toMatchObject({ type: "error", code: "bad-request", id: "ia3" });
+    ws.close();
+  });
+
   test('a key that is not a key ("claude /login") is refused and not stored', async () => {
     const server = boot({ provider: "claude-api" });
     const ws = await connectAndAuth(server);
@@ -394,7 +424,7 @@ describe("models.list — claude-api offers only what the API returns", () => {
   });
 });
 
-// --- models.list: every configured online service, with its catalog ---------
+// --- models.list: the configured online services, with their catalog -------
 
 describe("models.list — services", () => {
   const OPENROUTER = "https://openrouter.ai/api/v1";
@@ -480,8 +510,8 @@ describe("models.list — services", () => {
       configDir,
     );
     const ws = await connectAndAuth(server);
-    const list = async () => {
-      ws.send(JSON.stringify({ type: "models.list", id: "sv1" }));
+    const list = async (all?: true) => {
+      ws.send(JSON.stringify({ type: "models.list", id: "sv1", ...(all ? { all } : {}) }));
       return (await nextMessage(ws)) as ModelsMessage;
     };
     return { ws, sent, list };
@@ -489,8 +519,9 @@ describe("models.list — services", () => {
 
   test("each configured service comes with its catalog as settings gives it, from free GET requests only", async () => {
     const { ws, sent, list } = await bootServices();
-    const msg = await list();
+    const msg = await list(true);
     const sentByList = [...sent];
+    expect(msg.all).toBe(true);
     const [claude, chatgpt, openRouter, mistral, lmStudio] = msg.services!;
     // A remote address without a key is not configured; a loopback one is.
     expect(msg.services).toHaveLength(5);
@@ -524,9 +555,34 @@ describe("models.list — services", () => {
     ws.close();
   });
 
+  test("without `all` only the active service is read: the others are listed bare, none is asked", async () => {
+    const { ws, sent, list } = await bootServices();
+    const msg = await list();
+    expect(msg.all).toBeUndefined();
+    expect(msg.services!.map((s) => s.baseUrl ?? s.provider)).toEqual(["claude-api", "chatgpt", OPENROUTER, MISTRAL, LM_STUDIO]);
+    expect(msg.services!.filter((s) => !s.active)).toEqual([
+      { provider: "claude-api", model: "claude-x-1" },
+      { provider: "chatgpt", model: "gpt-x" },
+      { provider: "openai-compat", baseUrl: MISTRAL, model: "mistral-test-x" },
+      { provider: "openai-compat", baseUrl: LM_STUDIO },
+    ]);
+    expect(msg.services!.find((s) => s.active)!.catalog).toHaveLength(1);
+    // Only OpenRouter, the active service, was asked: its list and its account.
+    expect(sent.sort()).toEqual([`GET ${OPENROUTER}/key`, `GET ${OPENROUTER}/models`]);
+    expect(msg.entries.filter((e) => e.provider === "claude-api" || e.provider === "chatgpt")).toEqual([]);
+    expect(msg.sources.map((s) => s.provider)).toEqual(["ollama", "openai-compat"]);
+    // Ollama still answers.
+    expect(msg.sources[0]).toEqual({ provider: "ollama", state: "ok" });
+    // `all` asks for the rest.
+    sent.length = 0;
+    expect((await list(true)).services!.every((s) => s.catalog)).toBe(true);
+    expect(sent.some((request) => request.includes("api.mistral.ai"))).toBe(true);
+    ws.close();
+  });
+
   test("a service whose list cannot be read gives its error, the others still come back", async () => {
     const { ws, list } = await bootServices({ claude: 401, chatgpt: 403, mistral: 503, lmStudio: "down" });
-    const msg = await list();
+    const msg = await list(true);
     const byAddress = (baseUrl?: string) => msg.services!.find((s) => s.baseUrl === baseUrl && (baseUrl || s.provider !== "openai-compat"));
     expect(msg.services!.map((s) => s.error)).toEqual(["auth-required", "auth-required", undefined, "provider-overloaded", "model-unavailable"]);
     expect(msg.services!.filter((s) => s.error).every((s) => s.catalog === undefined)).toBe(true);

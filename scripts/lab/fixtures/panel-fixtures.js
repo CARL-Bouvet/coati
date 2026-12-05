@@ -394,8 +394,8 @@
       ],
     };
   }
-  // `settings` answered to the panel's one settings.get: module labels for
-  // the menu's online entries (never the raw id « claude-cli »).
+  // `settings` answered to the panel's settings.get, sent as the model menu opens: module labels
+  // for the menu's online entries (never the raw id « claude-cli »).
   function settingsFor(provider, model) {
     return {
       provider: provider,

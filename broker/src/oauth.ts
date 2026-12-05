@@ -156,8 +156,7 @@ export function createOAuthFlow() {
       const failure = (why: string, reason: OAuthFailReason = "invalid", code?: MessageCode): Response => fail("chatgpt", { why, reason, lang: attempt.lang }, onFailed, code);
       const error = params.get("error");
       if (error) {
-        const description = params.get("error_description");
-        const why = `callback error=${sanitizeLogValue(error)}${description ? ` (${sanitizeLogValue(description)})` : ""}`;
+        const why = `callback error=${sanitizeLogValue(error)}`;
         return error === "access_denied" ? failure(why, "denied", "oauth.chatgpt-denied") : failure(why);
       }
       const code = params.get("code");

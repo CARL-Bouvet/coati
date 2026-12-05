@@ -223,10 +223,9 @@ export function handleMessage(
       return;
     }
     case "models.list": {
-      // Lists all usable models from every configured
-      // source, regardless of the active provider (root-cause fix for Ollama
-      // models disappearing when active provider is claude-cli).
-      void buildModelsPayload(settingsCtx.getConfig()).then((payload) => {
+      // Ollama's models whatever the active provider, the active service's, and every other
+      // configured service only when the page asks for `all`.
+      void buildModelsPayload(settingsCtx.getConfig(), message.all === true).then((payload) => {
         // A model chosen by its alias is stored by its full id.
         if (payload.current.model && payload.current.model !== settingsCtx.getConfig().model) {
           settingsCtx.applySettings({ model: payload.current.model });

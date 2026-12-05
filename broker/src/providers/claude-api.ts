@@ -285,7 +285,7 @@ export function* parseSseLine(
     case "error": {
       const error = obj.error as Record<string, unknown> | undefined;
       const message = typeof error?.message === "string" ? error.message : "Anthropic API stream error";
-      throw Object.assign(new Error(message), { streamErrorType: error?.type });
+      throw Object.assign(new Error(message), { streamErrorType: error?.type, logReason: "Anthropic API stream error" });
     }
     default:
       return; // ping, content_block_start/stop, etc. — nothing to do
@@ -476,7 +476,7 @@ async function* streamChat(
         // fine, Anthropic's 400 is specifically about the attached image —
         // only ever reclassified when this request actually carried one.
         if ((built.images?.length ?? 0) > 0 && /image/i.test(bodyText)) {
-          throw new VisionUnsupportedError(`Anthropic API rejected the attached image: ${bodyText.slice(0, 300)}`);
+          throw Object.assign(new VisionUnsupportedError(`Anthropic API rejected the attached image: ${bodyText.slice(0, 300)}`), { logReason: "Anthropic API rejected the attached image" });
         }
         // Any other 400 is a malformed/unsupported
         // request, not an internal Coati bug — model-unavailable names the
